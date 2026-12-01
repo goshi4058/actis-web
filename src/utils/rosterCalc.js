@@ -495,3 +495,39 @@ export function connectionCandidates(roster, trains, trainsById, settings = DEFA
     .sort((a, b) => a.departure - b.departure)
     .slice(0, limit)
 }
+
+// ---------------------------------------------------------
+// 運用の続き（まとめて追加用）
+// ---------------------------------------------------------
+
+export function operationOf(train) {
+  for (const value of [train?.unyo, train?.operation, train?.operationNo, train?.operationNumber, train?.unyoNo]) {
+    const text = value === undefined || value === null ? "" : String(value).trim()
+    if (text && text !== "null" && text !== "undefined") {
+      return text
+    }
+  }
+  return ""
+}
+
+// 行路の最後の列車と同じ運用で、そのあとに走る列車（時刻順）
+export function operationFollowers(roster, trains, trainsById, limit = 12) {
+  const analysis = analyzeRoster(roster, trainsById)
+  const lastTrain = [...analysis.rows].reverse().find(row => row.kind === "train" && row.train && row.end !== null)
+  if (!lastTrain) {
+    return { operation: "", trains: [] }
+  }
+  const operation = operationOf(lastTrain.train)
+  if (!operation) {
+    return { operation: "", trains: [] }
+  }
+  const used = new Set(rosterItems(roster).filter(item => item.type === "train").map(item => String(item.trainId)))
+  const list = trains
+    .filter(train => !used.has(String(train.id)) && operationOf(train) === operation)
+    .map(train => ({ train, start: stopStations(train)[0]?.departure ?? null }))
+    .filter(entry => entry.start !== null && entry.start >= lastTrain.end - 1e-6)
+    .sort((a, b) => a.start - b.start)
+    .slice(0, limit)
+    .map(entry => entry.train)
+  return { operation, trains: list }
+}

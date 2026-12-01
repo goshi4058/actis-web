@@ -152,6 +152,10 @@
 .rs-box-label-bg { fill: #fff; stroke-width: 1.5; }
 .rs-box-no { fill: #14202b; font-family: var(--ax-mono); font-size: 12px; font-weight: 800; }
 .rs-box-type { font-size: 9.5px; font-weight: 700; }
+.rs-box-hitarea { fill: transparent; }
+.rs-box.interactive .rs-box-hit { cursor: pointer; }
+.rs-box.interactive .rs-box-hit:hover .rs-box-hitarea { fill: rgba(31, 138, 112, .08); }
+.rs-box-selected { fill: rgba(31, 138, 112, .14); stroke: #1f8a70; stroke-width: 1.5; }
 
 @media (max-width: 1280px) {
   .rs-split { grid-template-columns: minmax(0, 1fr); }
@@ -259,6 +263,52 @@
 .rs-picker-toggle { display: inline-flex; align-items: center; gap: 5px; color: var(--ax-text-2); font-size: 12.5px; white-space: nowrap; }
 .rs-picker-toggle input { accent-color: var(--ax-accent); }
 .rs-picker-item { gap: 8px; }
+
+/* ---------- 選択・まとめて追加・行路の管理（v0.4.0） ---------- */
+.rs-row { cursor: default; }
+.rs-row.sel { background: var(--ax-accent-weak) !important; box-shadow: inset 3px 0 0 var(--ax-accent); }
+
+.rs-box-hint { max-width: 360px; margin: 8px 0 0; color: var(--ax-text-3); font-size: 12px; }
+.rs-action { max-width: 380px; margin-top: 10px; padding: 12px; border: 1px solid var(--ax-accent); border-radius: var(--ax-radius-sm); background: var(--ax-accent-weak); }
+.rs-action-title { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-bottom: 6px; font-size: 13px; }
+.rs-action-title .sub { color: var(--ax-text-2); font-size: 12px; }
+.rs-action-label { margin: 8px 0 4px; color: var(--ax-text-2); font-size: 11.5px; font-weight: 650; }
+.rs-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.rs-action .rs-chip { display: inline-flex; align-items: baseline; gap: 5px; width: auto; min-height: 28px; padding: 0 9px; border: 1px solid var(--ax-line-strong); border-radius: 999px; background: var(--ax-surface); color: var(--ax-text); font-size: 12.5px; font-weight: 600; }
+.rs-action .rs-chip small { color: var(--ax-text-3); font-size: 10.5px; }
+.rs-action .rs-chip:hover { border-color: var(--ax-accent); background: var(--ax-surface); }
+.rs-action .rs-chip.on { border-color: var(--ax-accent); background: var(--ax-accent); color: #fff; }
+.rs-action .rs-chip.on small { color: #d8f3ea; }
+.rs-action-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+
+.rs-followers { background: #f3f8f6; }
+.rs-follow-list { display: grid; gap: 6px; }
+.rs-follow { display: flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 6px 0 10px; border: 1px solid var(--ax-line); border-radius: var(--ax-radius-sm); background: var(--ax-surface); }
+.rs-follow .sub { color: var(--ax-text-3); font-size: 12px; }
+.rs-follow .rs-follow-btn { margin-left: auto; }
+
+.rs-picker-item input { accent-color: var(--ax-accent); pointer-events: none; }
+.rs-picker-item.picked { background: var(--ax-accent-weak); }
+.rs-picker-foot { align-items: center; }
+.rs-picker-foot > span { flex: 1; }
+
+.rs-list-tools { display: grid; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--ax-line); }
+.rs-list-tools .ax-field { min-width: 0; height: 30px; }
+.rs-list-tools .ax-seg { justify-self: start; }
+.rs-group { border-top: 1px solid var(--ax-line); }
+.rs-list .rs-group-head { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 32px; padding: 0 12px; border: 0; border-radius: 0; background: var(--ax-surface-2); color: var(--ax-text-2); font-size: 12px; font-weight: 600; text-align: left; }
+.rs-list .rs-group-head:hover { background: var(--ax-line); }
+.rs-group-head b { color: var(--ax-text); }
+.rs-group-head > span:not(.rs-badge) { color: var(--ax-text-3); font-family: var(--ax-mono); }
+.rs-group-chev { transition: transform .15s; }
+.rs-group-chev.open { transform: rotate(90deg); }
+.rs-list-foot { padding: 10px 12px 12px; border-top: 1px solid var(--ax-line); }
+.rs-bulk { display: grid; gap: 7px; font-size: 12.5px; }
+.rs-bulk-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.rs-bulk-row input { width: 64px; height: 30px; padding: 0 6px; }
+.rs-bulk-row input[type="number"] { width: 58px; font-family: var(--ax-mono); text-align: right; }
+.rs-bulk-group { height: 30px; padding: 0 8px; }
+.rs-group-input { width: 120px; height: 32px; padding: 0 9px; font-size: 13px; }
 
 /* ---------- 全行路の一覧 ---------- */
 .rs-section { margin-bottom: 14px; overflow: hidden; }

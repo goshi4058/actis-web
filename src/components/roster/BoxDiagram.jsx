@@ -48,12 +48,12 @@ function buildLayout(rows, stationOrder) {
   // 直前の列車が右から来たときは、時間の表示を左側に出す（列車番号の箱と重ならないように）
   let side = "right"
 
-  const stay = (until, kind = "stay", label = "") => {
+  const stay = (until, kind = "stay", label = "", index = null) => {
     if (!station) return
     const minutes = time !== null && until !== null ? until - time : null
     if (kind === "stay" && (minutes === null || minutes <= 0)) return
     const h = stayHeight(minutes)
-    shapes.push({ type: "v", kind, x: xOf(station), y1: y, y2: y + h, minutes, label, side })
+    shapes.push({ type: "v", kind, x: xOf(station), y1: y, y2: y + h, minutes, label, side, station, t1: time, t2: until, index })
     y += h
     if (until !== null) time = until
   }
@@ -87,6 +87,7 @@ function buildLayout(rows, stationOrder) {
         x2: xOf(row.to),
         t1: row.start,
         t2: row.end,
+        index: row.index,
         trainNo: row.train?.trainNo || row.item.trainNo || "",
         trainType: row.train?.typeShort || row.train?.type || "",
         color: trainTypeColor(row.train),
@@ -106,7 +107,7 @@ function buildLayout(rows, stationOrder) {
       stay(row.start)
       const end = row.end ?? row.start
       const label = type === "break" ? "休憩" : "待機"
-      stay(row.start !== null && end > row.start ? end : null, type, label)
+      stay(row.start !== null && end > row.start ? end : null, type, label, row.index)
       return
     }
 
@@ -122,7 +123,10 @@ function buildLayout(rows, stationOrder) {
   return { order, shapes, width, height, xOf }
 }
 
-function BoxDiagram({ analysis, stationOrder, compact = false }) {
+// onSelect(selection) で選択を知らせる
+//   列車・休憩・待機: { type: "item", index }（index は行路データ上の位置）
+//   駅にいる時間:     { type: "stay", station, start, end }
+function BoxDiagram({ analysis, stationOrder, compact = false, selected = null, onSelect = null }) {
   const hasTrain = analysis.rows.some(row => row.kind === "train" && row.segment && row.start !== null)
 
   if (!hasTrain) {
@@ -132,7 +136,7 @@ function BoxDiagram({ analysis, stationOrder, compact = false }) {
   const { order, shapes, width, height, xOf } = buildLayout(analysis.rows, stationOrder)
 
   return (
-    <div className={`rs-box ${compact ? "compact" : ""}`}>
+    <div className={`rs-box ${compact ? "compact" : ""} ${onSelect ? "interactive" : ""}`}>
       <svg
         viewBox={`0 0 ${width} ${height}`}
         width={compact ? "100%" : width}
@@ -152,8 +156,20 @@ function BoxDiagram({ analysis, stationOrder, compact = false }) {
         <line x1={LEFT} x2={width - LEFT} y1={HEAD_H} y2={HEAD_H} className="rs-box-axis" />
 
         {/* 駅にいる時間（縦線） */}
-        {shapes.filter(s => s.type === "v").map((s, i) => (
-          <g key={`v${i}`}>
+        {shapes.filter(s => s.type === "v").map((s, i) => {
+          const isItem = s.index !== null && s.index !== undefined
+          const isSelected = selected && (isItem
+            ? selected.type === "item" && selected.index === s.index
+            : selected.type === "stay" && selected.station === s.station && selected.start === s.t1)
+          const clickable = onSelect && s.kind !== "link"
+          return (
+          <g
+            key={`v${i}`}
+            className={clickable ? "rs-box-hit" : undefined}
+            onClick={clickable ? () => onSelect(isItem ? { type: "item", index: s.index } : { type: "stay", station: s.station, start: s.t1, end: s.t2 }) : undefined}
+          >
+            {isSelected && <rect x={s.x - 9} y={s.y1 - 2} width="18" height={s.y2 - s.y1 + 4} rx="9" className="rs-box-selected" />}
+            {clickable && <rect x={s.x - 12} y={s.y1} width="24" height={Math.max(4, s.y2 - s.y1)} className="rs-box-hitarea" />}
             <line x1={s.x} x2={s.x} y1={s.y1} y2={s.y2} className={`rs-box-stay ${s.kind}`} />
             {s.kind !== "link" && (s.label || (s.minutes !== null && s.minutes > 0)) && (
               <text
@@ -166,7 +182,8 @@ function BoxDiagram({ analysis, stationOrder, compact = false }) {
               </text>
             )}
           </g>
-        ))}
+          )
+        })}
 
         {/* 列車での移動（横線） */}
         {shapes.filter(s => s.type === "h").map((s, i) => {
@@ -176,8 +193,24 @@ function BoxDiagram({ analysis, stationOrder, compact = false }) {
           const right = s.x2 >= s.x1
           const mid = (s.x1 + s.x2) / 2
           const color = s.color || "#2b3640"
+          const isSelected = selected?.type === "item" && selected.index === s.index
           return (
-            <g key={`h${i}`}>
+            <g
+              key={`h${i}`}
+              className={onSelect ? "rs-box-hit" : undefined}
+              onClick={onSelect ? () => onSelect({ type: "item", index: s.index }) : undefined}
+            >
+              {isSelected && (
+                <rect
+                  x={Math.min(s.x1, s.x2) - 10}
+                  y={s.y - 22}
+                  width={Math.abs(s.x2 - s.x1) + 20}
+                  height="66"
+                  rx="8"
+                  className="rs-box-selected"
+                />
+              )}
+              {onSelect && <rect x={Math.min(s.x1, s.x2) - 6} y={s.y - 10} width={Math.abs(s.x2 - s.x1) + 12} height="52" className="rs-box-hitarea" />}
               <line x1={s.x1} x2={s.x2} y1={s.y} y2={s.y} className="rs-box-move train" style={{ stroke: color }} />
               <circle cx={s.x1} cy={s.y} r="3.2" className="rs-box-node" />
               <circle cx={s.x2} cy={s.y} r="3.2" className="rs-box-node" />

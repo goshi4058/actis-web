@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { get, push, ref, remove, set, update } from "firebase/database"
 import { onAuthStateChanged } from "firebase/auth"
 import { auth, database } from "../firebase/config"
@@ -16,6 +16,7 @@ import {
   connectionCandidates,
   formatDuration,
   formatTime,
+  operationFollowers,
   parseTime,
   rosterItems,
   sortRosterItems,
@@ -280,6 +281,14 @@ function Roster() {
   const [nameDraft, setNameDraft] = useState("")
   const [printTarget, setPrintTarget] = useState(null)
   const [showAllCoverage, setShowAllCoverage] = useState(false)
+  const [pickerSelected, setPickerSelected] = useState([])
+  const [selection, setSelection] = useState(null)
+  const [listQuery, setListQuery] = useState("")
+  const [listSort, setListSort] = useState("name")
+  const [collapsedGroups, setCollapsedGroups] = useState([])
+  const [showBulk, setShowBulk] = useState(false)
+  const [bulk, setBulk] = useState({ from: 1, count: 10, suffix: "行路", group: "" })
+  const rowRefs = useRef(new Map())
 
   const rosterPath = useCallback(
     (uid, id = "") => `users/${uid}/datasets/${selectedDatasetId}/crewRosters${id ? `/${id}` : ""}`,
@@ -389,6 +398,52 @@ function Roster() {
     [selectedRoster, sortedTrains, trainsById, settings]
   )
 
+  const followers = useMemo(
+    () => (selectedRoster ? operationFollowers(selectedRoster, sortedTrains, trainsById, 8) : { operation: "", trains: [] }),
+    [selectedRoster, sortedTrains, trainsById]
+  )
+
+  const groups = useMemo(
+    () => [...new Set(rosters.map(r => String(r.group || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ja", { numeric: true })),
+    [rosters]
+  )
+
+  // 左の一覧（検索・並べ替え・乗務区ごと）
+  const listSections = useMemo(() => {
+    const q = listQuery.trim().toLowerCase()
+    const filtered = analyses.filter(({ roster }) =>
+      !q || [roster.name, roster.group, roster.crewType].some(v => String(v || "").toLowerCase().includes(q))
+    )
+    const sorted = [...filtered].sort((a, b) => {
+      if (listSort === "start") {
+        const at = a.analysis.stats.dutyStart ?? Infinity
+        const bt = b.analysis.stats.dutyStart ?? Infinity
+        if (at !== bt) return at - bt
+      }
+      return String(a.roster.name || "").localeCompare(String(b.roster.name || ""), "ja", { numeric: true })
+    })
+    const map = new Map()
+    sorted.forEach(entry => {
+      const key = String(entry.roster.group || "").trim()
+      if (!map.has(key)) map.set(key, [])
+      map.get(key).push(entry)
+    })
+    return [...map.entries()]
+      .sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b, "ja", { numeric: true })))
+      .map(([group, entries]) => ({ group, entries }))
+  }, [analyses, listQuery, listSort])
+
+  // 行路を切り替えたら選択を解除
+  useEffect(() => {
+    setSelection(null)
+  }, [selectedRosterId])
+
+  // 箱ダイヤで選んだ項目をリストで見える位置に
+  useEffect(() => {
+    if (selection?.type !== "item") return
+    rowRefs.current.get(selection.index)?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+  }, [selection])
+
   // ---------- 保存 ----------
   const writeRoster = async (rosterId, patch) => {
     const user = await waitForUser()
@@ -419,13 +474,54 @@ function Roster() {
     setSaving(true)
     try {
       const newRef = push(ref(database, rosterPath(user.uid)))
-      const roster = { name: `${n}行路`, crewType: "乗務員", items: [], createdAt: Date.now(), updatedAt: Date.now() }
+      const roster = {
+        name: `${n}行路`,
+        crewType: selectedRoster?.crewType || "乗務員",
+        group: String(selectedRoster?.group || ""),
+        items: [],
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      }
       await set(newRef, roster)
       setRosters(current => sortRosters([...current, { id: newRef.key, ...roster }]))
       setSelectedRosterId(newRef.key)
       setView("edit")
       setNameDraft(roster.name)
       setRenaming(true)
+    } catch (err) {
+      setError(`行路を作成できませんでした：${err.message}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const bulkCreate = async () => {
+    const user = await waitForUser()
+    if (!user || !selectedDatasetId) return
+    const from = Math.max(0, Math.floor(Number(bulk.from) || 0))
+    const count = Math.min(100, Math.max(1, Math.floor(Number(bulk.count) || 0)))
+    const used = new Set(rosters.map(r => r.name))
+    const created = []
+    setSaving(true)
+    try {
+      for (let i = 0; i < count; i += 1) {
+        const name = `${from + i}${bulk.suffix}`
+        if (used.has(name)) continue
+        const newRef = push(ref(database, rosterPath(user.uid)))
+        const roster = {
+          name,
+          crewType: selectedRoster?.crewType || "乗務員",
+          group: bulk.group.trim(),
+          items: [],
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        }
+        await set(newRef, roster)
+        created.push({ id: newRef.key, ...roster })
+      }
+      setRosters(current => sortRosters([...current, ...created]))
+      if (created[0]) setSelectedRosterId(created[0].id)
+      setShowBulk(false)
     } catch (err) {
       setError(`行路を作成できませんでした：${err.message}`)
     } finally {
@@ -441,6 +537,7 @@ function Roster() {
     const roster = {
       name: `${selectedRoster.name || "行路"}のコピー`,
       crewType: selectedRoster.crewType || "乗務員",
+      group: String(selectedRoster.group || ""),
       items: rosterItems(selectedRoster),
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -480,12 +577,32 @@ function Roster() {
   // ---------- 項目の操作 ----------
   const items = rosterItems(selectedRoster)
 
-  const addTrain = async (train, startDutyStation = "") => {
+  const addTrains = async entries => {
+    if (!selectedRoster || entries.length === 0) return
+    const now = Date.now()
+    await saveItems([
+      ...items,
+      ...entries.map(({ train, startDutyStation = "" }, i) => ({
+        type: "train",
+        trainId: train.id,
+        trainNo: train.trainNo || "",
+        startDutyStation,
+        endDutyStation: "",
+        addedAt: now + i,
+      })),
+    ])
+  }
+
+  const addTrain = (train, startDutyStation = "") => addTrains([{ train, startDutyStation }])
+
+  // 駅にいる時間を休憩・待機にする
+  const addEventAt = async (type, station, start, end) => {
     if (!selectedRoster) return
     await saveItems([
       ...items,
-      { type: "train", trainId: train.id, trainNo: train.trainNo || "", startDutyStation, endDutyStation: "", addedAt: Date.now() },
+      { type, station, time: toTimeInput(start), endTime: toTimeInput(end), addedAt: Date.now() },
     ])
+    setSelection(null)
   }
 
   const addEvent = async type => {
@@ -528,8 +645,14 @@ function Roster() {
   }
 
   const removeItem = async index => {
+    setSelection(null)
     await saveItems(items.filter((_, i) => i !== index))
   }
+
+  // 箱ダイヤの選択
+  const selectedRow = selection?.type === "item"
+    ? selected?.analysis.rows.find(row => row.index === selection.index) || null
+    : null
 
   // ---------- 印刷 ----------
   useEffect(() => {
@@ -559,6 +682,17 @@ function Roster() {
         .some(value => String(value || "").toLowerCase().includes(q))
     })
   }, [pickerQuery, pickerUnassigned, sortedTrains, coverageById, items])
+
+  const togglePicked = id => {
+    setPickerSelected(current => (current.includes(id) ? current.filter(x => x !== id) : [...current, id]))
+  }
+
+  const addPicked = async () => {
+    const picked = pickerSelected.map(id => trainsById.get(String(id))).filter(Boolean)
+    await addTrains(picked.map(train => ({ train })))
+    setPickerSelected([])
+    setShowPicker(false)
+  }
 
   // ---------- 表示 ----------
   const coverageSummary = {
@@ -668,7 +802,7 @@ function Roster() {
                     <tbody>
                       {analyses.map(({ roster, analysis }) => (
                         <tr className="row" key={roster.id} onClick={() => { setSelectedRosterId(roster.id); setView("edit") }}>
-                          <td><b>{roster.name || "名称未設定"}</b> <span className="sub">{roster.crewType}</span></td>
+                          <td><b>{roster.name || "名称未設定"}</b> <span className="sub">{[roster.group, roster.crewType].filter(Boolean).join(" · ")}</span></td>
                           <td className="ax-num">{formatTime(analysis.stats.dutyStart)} <span className="sub">{analysis.stats.startStation}</span></td>
                           <td className="ax-num">{formatTime(analysis.stats.dutyEnd)} <span className="sub">{analysis.stats.endStation}</span></td>
                           <td>{formatDuration(analysis.stats.duty)}</td>
@@ -754,24 +888,90 @@ function Roster() {
           <div className="rs-layout">
             <aside className="ax-card rs-list">
               <div className="ax-card-head"><h2>行路</h2><span className="ax-muted ax-small">{rosters.length}件</span></div>
+
+              <div className="rs-list-tools">
+                <label className="ax-field rs-list-search">
+                  <Icon name="search" size={14} />
+                  <input value={listQuery} onChange={e => setListQuery(e.target.value)} placeholder="行路名・乗務区で絞り込み" />
+                </label>
+                <div className="ax-seg">
+                  <button type="button" className={listSort === "name" ? "on" : ""} onClick={() => setListSort("name")}>名前順</button>
+                  <button type="button" className={listSort === "start" ? "on" : ""} onClick={() => setListSort("start")}>出勤順</button>
+                </div>
+              </div>
+
               {analyses.length === 0 ? (
-                <div className="ax-empty">まだ行路がありません。<br />右上の「行路を作成」から始めます。</div>
-              ) : analyses.map(({ roster, analysis }) => (
-                <button
-                  type="button"
-                  key={roster.id}
-                  className={`rs-list-item ${roster.id === selectedRosterId ? "active" : ""}`}
-                  onClick={() => { setSelectedRosterId(roster.id); setRenaming(false) }}
-                >
-                  <span className="rs-list-top">
-                    <b>{roster.name || "名称未設定"}</b>
-                    <IssueBadge counts={analysis.counts} />
-                  </span>
-                  <span className="rs-list-sub ax-num">
-                    {formatTime(analysis.stats.dutyStart)}–{formatTime(analysis.stats.dutyEnd)} · {analysis.stats.trainCount}本 · 乗務 {formatDuration(analysis.stats.driving)}
-                  </span>
-                </button>
-              ))}
+                <div className="ax-empty">まだ行路がありません。<br />右上の「行路を作成」か、下の「まとめて作成」から始めます。</div>
+              ) : listSections.length === 0 ? (
+                <div className="ax-empty">該当する行路がありません。</div>
+              ) : listSections.map(({ group, entries }) => {
+                const collapsed = collapsedGroups.includes(group)
+                return (
+                  <div key={group || "__none"} className="rs-group">
+                    {(groups.length > 0 || group) && (
+                      <button
+                        type="button"
+                        className="rs-group-head"
+                        onClick={() => setCollapsedGroups(current => (collapsed ? current.filter(g => g !== group) : [...current, group]))}
+                      >
+                        <Icon name="chevRight" size={14} className={`rs-group-chev ${collapsed ? "" : "open"}`} />
+                        <b>{group || "乗務区なし"}</b>
+                        <span>{entries.length}</span>
+                        {entries.some(e => e.analysis.counts.error > 0) && <span className="rs-badge error">要修正</span>}
+                      </button>
+                    )}
+                    {!collapsed && entries.map(({ roster, analysis }) => (
+                      <button
+                        type="button"
+                        key={roster.id}
+                        className={`rs-list-item ${roster.id === selectedRosterId ? "active" : ""}`}
+                        onClick={() => { setSelectedRosterId(roster.id); setRenaming(false) }}
+                      >
+                        <span className="rs-list-top">
+                          <b>{roster.name || "名称未設定"}</b>
+                          <IssueBadge counts={analysis.counts} />
+                        </span>
+                        <span className="rs-list-sub ax-num">
+                          {formatTime(analysis.stats.dutyStart)}–{formatTime(analysis.stats.dutyEnd)} · {analysis.stats.trainCount}本 · 乗務 {formatDuration(analysis.stats.driving)}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )
+              })}
+
+              <div className="rs-list-foot">
+                {showBulk ? (
+                  <div className="rs-bulk">
+                    <b>行路をまとめて作成</b>
+                    <div className="rs-bulk-row">
+                      <input type="number" min="0" value={bulk.from} onChange={e => setBulk(b => ({ ...b, from: e.target.value }))} aria-label="最初の番号" />
+                      <input value={bulk.suffix} onChange={e => setBulk(b => ({ ...b, suffix: e.target.value }))} aria-label="名前の後ろ" />
+                      <span>から</span>
+                      <input type="number" min="1" max="100" value={bulk.count} onChange={e => setBulk(b => ({ ...b, count: e.target.value }))} aria-label="作る数" />
+                      <span>件</span>
+                    </div>
+                    <input
+                      className="rs-bulk-group"
+                      list="rs-groups"
+                      value={bulk.group}
+                      onChange={e => setBulk(b => ({ ...b, group: e.target.value }))}
+                      placeholder="乗務区（空欄でもよい）"
+                    />
+                    <small className="ax-muted">
+                      例: {Number(bulk.from) || 0}{bulk.suffix}〜{(Number(bulk.from) || 0) + Math.max(1, Number(bulk.count) || 1) - 1}{bulk.suffix}。同じ名前がある番号は作りません。
+                    </small>
+                    <div className="rs-bulk-row">
+                      <button type="button" className="ax-btn primary sm" onClick={bulkCreate} disabled={saving}>作成</button>
+                      <button type="button" className="ax-btn ghost sm" onClick={() => setShowBulk(false)}>やめる</button>
+                    </div>
+                  </div>
+                ) : (
+                  <button type="button" className="ax-btn ghost sm" onClick={() => setShowBulk(true)}>
+                    <Icon name="plus" size={14} />まとめて作成
+                  </button>
+                )}
+              </div>
             </aside>
 
             <main className="ax-card rs-editor">
@@ -806,6 +1006,19 @@ function Roster() {
                       >
                         {CREW_TYPES.map(type => <option key={type}>{type}</option>)}
                       </select>
+                      <input
+                        key={`group-${selectedRoster.id}`}
+                        className="rs-group-input"
+                        list="rs-groups"
+                        defaultValue={selectedRoster.group || ""}
+                        placeholder="乗務区"
+                        aria-label="乗務区"
+                        onBlur={e => {
+                          const value = e.target.value.trim()
+                          if (value !== String(selectedRoster.group || "")) writeRoster(selectedRoster.id, { group: value })
+                        }}
+                        onKeyDown={e => e.key === "Enter" && e.currentTarget.blur()}
+                      />
                     </div>
                     <div className="ax-actions">
                       <button type="button" className="ax-btn ghost sm" onClick={() => { setNameDraft(selectedRoster.name || ""); setRenaming(true) }}>名前を変更</button>
@@ -847,7 +1060,11 @@ function Roster() {
                           )}
 
                           {row.kind === "train" ? (
-                            <div className={`rs-row train ${level}`}>
+                            <div
+                              className={`rs-row train ${level} ${selection?.type === "item" && selection.index === row.index ? "sel" : ""}`}
+                              ref={el => { if (el) rowRefs.current.set(row.index, el); else rowRefs.current.delete(row.index) }}
+                              onClick={e => { if (!e.target.closest("input, select, button, textarea")) setSelection({ type: "item", index: row.index }) }}
+                            >
                               <div className="rs-time ax-num">
                                 <b>{formatTime(row.start)}</b>
                                 <span>{formatTime(row.end)}</span>
@@ -896,7 +1113,11 @@ function Roster() {
                               <button type="button" className="rs-remove" title="この列車を外す" onClick={() => removeItem(row.index)}>×</button>
                             </div>
                           ) : (
-                            <div className={`rs-row event ${row.item.type} ${level}`}>
+                            <div
+                              className={`rs-row event ${row.item.type} ${level} ${selection?.type === "item" && selection.index === row.index ? "sel" : ""}`}
+                              ref={el => { if (el) rowRefs.current.set(row.index, el); else rowRefs.current.delete(row.index) }}
+                              onClick={e => { if (!e.target.closest("input, select, button, textarea")) setSelection({ type: "item", index: row.index }) }}
+                            >
                               <div className="rs-time ax-num">
                                 <b>{formatTime(row.start)}</b>
                                 {EVENT_HAS_END.has(row.item.type) && row.item.endTime && <span>{formatTime(row.end)}</span>}
@@ -949,7 +1170,7 @@ function Roster() {
                   </div>
 
                   <div className="rs-add">
-                    <button type="button" className="ax-btn primary" onClick={() => { setPickerQuery(""); setShowPicker(true) }}>
+                    <button type="button" className="ax-btn primary" onClick={() => { setPickerQuery(""); setPickerSelected([]); setShowPicker(true) }}>
                       <Icon name="plus" size={16} />列車を追加
                     </button>
                     {["report", "break", "wait", "finish"].map(type => (
@@ -958,6 +1179,33 @@ function Roster() {
                       </button>
                     ))}
                   </div>
+
+                  {followers.trains.length > 0 && (
+                    <div className="rs-candidates rs-followers">
+                      <div className="rs-candidates-head">
+                        運用 {followers.operation} の続き
+                        <span className="ax-muted ax-small">「ここまで追加」で、その列車までをまとめて入れます</span>
+                      </div>
+                      <div className="rs-follow-list">
+                        {followers.trains.map((train, i) => (
+                          <div key={train.id} className="rs-follow">
+                            <span className="ax-num rs-cand-time">{formatTime(stopStations(train)[0]?.departure ?? null)}</span>
+                            <b className="ax-num">{train.trainNo}</b>
+                            <TypeBadge train={train} />
+                            <span className="sub">{trainOrigin(train)}→{trainDestination(train)}</span>
+                            {coverageById.get(String(train.id))?.status === "full" && <span className="rs-badge warn">担当済み</span>}
+                            <button
+                              type="button"
+                              className="ax-btn sm rs-follow-btn"
+                              onClick={() => addTrains(followers.trains.slice(0, i + 1).map(t => ({ train: t })))}
+                            >
+                              ここまで追加{i > 0 ? `（${i + 1}本）` : ""}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   {candidates.length > 0 && (
                     <div className="rs-candidates">
@@ -995,7 +1243,99 @@ function Roster() {
                       <b>箱ダイヤ</b>
                       <span className="ax-muted ax-small">横が駅、上から下へ時間が進みます。横線が列車での移動、縦線が駅にいる時間です（縦の長さは時間に比例しません）。</span>
                     </div>
-                    <BoxDiagram analysis={selected.analysis} stationOrder={stationOrder} />
+                    <BoxDiagram
+                      analysis={selected.analysis}
+                      stationOrder={stationOrder}
+                      selected={selection}
+                      onSelect={value => setSelection(current => (JSON.stringify(current) === JSON.stringify(value) ? null : value))}
+                    />
+
+                    {!selection && (
+                      <p className="rs-box-hint">列車や駅にいる時間（縦線）をクリックすると、ここで交代駅の指定や休憩の追加ができます。</p>
+                    )}
+
+                    {selectedRow?.kind === "train" && selectedRow.train && (
+                      <div className="rs-action">
+                        <div className="rs-action-title">
+                          <b className="ax-num">{selectedRow.train.trainNo}</b>
+                          <TypeBadge train={selectedRow.train} />
+                          <span>{selectedRow.from} → {selectedRow.to}</span>
+                          <span className="sub ax-num">{formatTime(selectedRow.start)}–{formatTime(selectedRow.end)}</span>
+                        </div>
+                        <div className="rs-action-label">乗務開始駅</div>
+                        <div className="rs-chips">
+                          {stopStations(selectedRow.train).slice(0, -1).map((stop, i) => {
+                            const value = i === 0 ? "" : stop.name
+                            const active = (selectedRow.item.startDutyStation || "") === value
+                            return (
+                              <button
+                                type="button"
+                                key={stop.name}
+                                className={`rs-chip ${active ? "on" : ""}`}
+                                onClick={() => updateItem(selectedRow.index, { startDutyStation: value })}
+                              >
+                                {stop.name}<small className="ax-num">{formatTime(stop.departure)}</small>
+                              </button>
+                            )
+                          })}
+                        </div>
+                        <div className="rs-action-label">乗務終了駅</div>
+                        <div className="rs-chips">
+                          {stopStations(selectedRow.train).slice(1).map((stop, i, list) => {
+                            const value = i === list.length - 1 ? "" : stop.name
+                            const active = (selectedRow.item.endDutyStation || "") === value
+                            return (
+                              <button
+                                type="button"
+                                key={stop.name}
+                                className={`rs-chip ${active ? "on" : ""}`}
+                                onClick={() => updateItem(selectedRow.index, { endDutyStation: value })}
+                              >
+                                {stop.name}<small className="ax-num">{formatTime(stop.arrival ?? stop.departure)}</small>
+                              </button>
+                            )
+                          })}
+                        </div>
+                        <div className="rs-action-buttons">
+                          <button type="button" className="ax-btn ghost sm rs-danger" onClick={() => removeItem(selectedRow.index)}>この列車を外す</button>
+                          <button type="button" className="ax-btn ghost sm" onClick={() => setSelection(null)}>選択を解除</button>
+                        </div>
+                      </div>
+                    )}
+
+                    {selectedRow?.kind === "event" && (
+                      <div className="rs-action">
+                        <div className="rs-action-title">
+                          <b>{EVENT_LABELS[selectedRow.item.type] || "その他"}</b>
+                          <span>{selectedRow.from}</span>
+                          <span className="sub ax-num">
+                            {formatTime(selectedRow.start)}{selectedRow.end !== selectedRow.start ? `–${formatTime(selectedRow.end)}` : ""}
+                          </span>
+                        </div>
+                        <p className="ax-muted ax-small">時刻や場所は左のリストで直せます。</p>
+                        <div className="rs-action-buttons">
+                          <button type="button" className="ax-btn ghost sm rs-danger" onClick={() => removeItem(selectedRow.index)}>削除</button>
+                          <button type="button" className="ax-btn ghost sm" onClick={() => setSelection(null)}>選択を解除</button>
+                        </div>
+                      </div>
+                    )}
+
+                    {selection?.type === "stay" && (
+                      <div className="rs-action">
+                        <div className="rs-action-title">
+                          <b>{selection.station}</b>
+                          <span className="sub ax-num">
+                            {formatTime(selection.start)}–{formatTime(selection.end)}
+                            {selection.start !== null && selection.end !== null ? `（${formatDuration(selection.end - selection.start)}）` : ""}
+                          </span>
+                        </div>
+                        <div className="rs-action-buttons">
+                          <button type="button" className="ax-btn sm" onClick={() => addEventAt("break", selection.station, selection.start, selection.end)}>休憩にする</button>
+                          <button type="button" className="ax-btn sm" onClick={() => addEventAt("wait", selection.station, selection.start, selection.end)}>待機にする</button>
+                          <button type="button" className="ax-btn ghost sm" onClick={() => setSelection(null)}>選択を解除</button>
+                        </div>
+                      </div>
+                    )}
                   </aside>
                   </div>
                 </>
@@ -1003,6 +1343,10 @@ function Roster() {
             </main>
           </div>
         )}
+
+        <datalist id="rs-groups">
+          {groups.map(group => <option key={group} value={group} />)}
+        </datalist>
 
         <datalist id="rs-stations">
           {[...new Set(sortedTrains.flatMap(train => stopStations(train).map(s => s.name)))].map(name => (
@@ -1020,7 +1364,10 @@ function Roster() {
                 autoFocus
                 value={pickerQuery}
                 onChange={e => setPickerQuery(e.target.value)}
-                onKeyDown={e => e.key === "Escape" && setShowPicker(false)}
+                onKeyDown={e => {
+                  if (e.key === "Escape") setShowPicker(false)
+                  if (e.key === "Enter" && pickerSelected.length > 0) addPicked()
+                }}
                 placeholder="列車番号・種別・駅名・運用で検索"
               />
               <label className="rs-picker-toggle">
@@ -1035,9 +1382,10 @@ function Roster() {
                 return (
                   <li
                     key={train.id}
-                    className="ax-palette-item rs-picker-item"
-                    onClick={async () => { await addTrain(train); setShowPicker(false) }}
+                    className={`ax-palette-item rs-picker-item ${pickerSelected.includes(train.id) ? "picked" : ""}`}
+                    onClick={() => togglePicked(train.id)}
                   >
+                    <input type="checkbox" readOnly checked={pickerSelected.includes(train.id)} tabIndex={-1} />
                     <span className="ax-num rs-cand-time">{formatTime(stopStations(train)[0]?.departure ?? null)}</span>
                     <b className="ax-num">{train.trainNo || "—"}</b>
                     <TypeBadge train={train} />
@@ -1049,9 +1397,14 @@ function Roster() {
                 )
               })}
             </ul>
-            <div className="ax-palette-foot">
-              <span>{selectedRoster.name} に追加します。時刻順に自動で並びます。</span>
-              <span style={{ marginLeft: "auto" }}><kbd>Esc</kbd> 閉じる</span>
+            <div className="ax-palette-foot rs-picker-foot">
+              <span>クリックで選び、まとめて {selectedRoster.name} に追加します（時刻順に自動で並びます）。</span>
+              {pickerSelected.length > 0 && (
+                <button type="button" className="ax-btn ghost sm" onClick={() => setPickerSelected([])}>選択を解除</button>
+              )}
+              <button type="button" className="ax-btn primary sm" disabled={pickerSelected.length === 0} onClick={addPicked}>
+                {pickerSelected.length > 0 ? `${pickerSelected.length}本を追加` : "列車を選んでください"}
+              </button>
             </div>
           </div>
         </div>
