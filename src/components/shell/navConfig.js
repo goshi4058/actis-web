@@ -60,5 +60,14 @@ export function datasetLabel(dataset) {
   if (!dataset) {
     return "データセット未選択"
   }
-  return dataset.name || dataset.fileName || dataset.railwayName || dataset.id
+  const base = dataset.name || dataset.fileName || dataset.railwayName || dataset.id
+  return dataset.diaName ? `${base} · ${dataset.diaName}` : base
+}
+
+// 同じファイルから分けて取り込んだダイヤ（groupId が同じデータセット）を並び順で返す
+export function datasetSiblings(datasets, dataset) {
+  if (!dataset?.groupId || !Array.isArray(datasets)) return []
+  return datasets
+    .filter(item => item.groupId === dataset.groupId)
+    .sort((a, b) => Number(a.groupOrder ?? a.diaIndex ?? 0) - Number(b.groupOrder ?? b.diaIndex ?? 0))
 }

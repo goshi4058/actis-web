@@ -426,9 +426,10 @@ function Datasets() {
       }
 
       const name =
-        dataset.name ||
+        (dataset.name ||
         dataset.files?.[0]?.fileName ||
-        "名称未設定ダイヤ"
+        "名称未設定ダイヤ") +
+        (dataset.diaName ? `（${dataset.diaName}）` : "")
 
       const confirmed =
         window.confirm(
@@ -778,6 +779,11 @@ function Datasets() {
                           {dataset.name ||
                             firstFile.fileName ||
                             "名称未設定ダイヤ"}
+                          {dataset.diaName && (
+                            <small className="dataset-card-dia">
+                              {` · ${dataset.diaName}`}
+                            </small>
+                          )}
                         </h2>
 
                         <p>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
 import Header from "../Header.jsx"
+import DiaTabs from "./DiaTabs.jsx"
 import Sidebar from "../Sidebar.jsx"
 import CommandPalette from "./CommandPalette.jsx"
 import { NAV_GROUPS } from "./navConfig.js"
@@ -118,7 +119,7 @@ function AppLayout({ children }) {
       <Sidebar onNavigate={() => setMobileOpen(false)} />
       {mobileOpen && <div className="ax-scrim" onClick={() => setMobileOpen(false)} />}
 
-      <main className="ax-main">{children}</main>
+      <main className="ax-main"><DiaTabs />{children}</main>
 
       <CommandPalette
         open={paletteOpen}

@@ -373,7 +373,7 @@ function analyzeOperations(trains) {
 function parseOud2(text, fileName = "") {
   const lines = String(text).replace(/\r/g, "").split("\n")
   const result = { fileName, fileType: "", railwayName: "", downAlias: "", upAlias: "", stations: [], trainTypes: [], diagrams: [], trains: { Kudari: [], Nobori: [] } }
-  let section = "", inEkiTrack2 = false, currentStation = null, currentTrainType = null, currentDiagram = null, currentTrain = null
+  let section = "", inEkiTrack2 = false, currentStation = null, currentTrainType = null, currentDiagram = null, currentTrain = null, diaIndex = 0
 
   for (const rawLine of lines) {
     const line = rawLine.trim(); if (!line) continue
@@ -381,10 +381,10 @@ function parseOud2(text, fileName = "") {
     if (line === "EkiTrack2." && currentStation) { inEkiTrack2 = true; continue }
     if (line === "Eki.") { inEkiTrack2 = false; section = "Eki"; currentStation = { name: "", timeName: "", diagramName: "", timeFormat: "", scale: "", downMain: "", upMain: "", tracks: [] }; result.stations.push(currentStation); continue }
     if (line === "Ressyasyubetsu.") { section = "Ressyasyubetsu"; currentTrainType = { name: "", abbreviation: "", trainTypeColor: "", JikokuhyouMojiColor: "", JikokuhyouBackColor: "", index: result.trainTypes.length }; result.trainTypes.push(currentTrainType); continue }
-    if (line === "Dia.") { section = "Dia"; currentDiagram = { name: "", Kudari: [], Nobori: [] }; result.diagrams.push(currentDiagram); continue }
+    if (line === "Dia.") { section = "Dia"; currentDiagram = { name: "", index: result.diagrams.length, kudariCount: 0, noboriCount: 0 }; result.diagrams.push(currentDiagram); diaIndex = currentDiagram.index; continue }
     if (line === "Kudari.") { section = "Kudari"; continue }
     if (line === "Nobori.") { section = "Nobori"; continue }
-    if (line === "Ressya.") { currentTrain = { direction: section, typeIndex: null, trainNo: "", unyo: "", timeRaw: "", stations: [], operations: {}, operationLines: [], operationRemarks: [] }; if (section === "Kudari") result.trains.Kudari.push(currentTrain); if (section === "Nobori") result.trains.Nobori.push(currentTrain); continue }
+    if (line === "Ressya.") { currentTrain = { direction: section, diaIndex, typeIndex: null, trainNo: "", unyo: "", timeRaw: "", stations: [], operations: {}, operationLines: [], operationRemarks: [] }; if (section === "Kudari") result.trains.Kudari.push(currentTrain); if (section === "Nobori") result.trains.Nobori.push(currentTrain); continue }
 
     const equalIndex = line.indexOf("="); if (equalIndex === -1) continue
     const key = line.slice(0, equalIndex), value = line.slice(equalIndex + 1)
@@ -439,10 +439,37 @@ function parseOud2(text, fileName = "") {
       applyCouplingContinuations(train)
     }
   }
-  const allTrains = [...result.trains.Kudari, ...result.trains.Nobori]
-  linkCoupledContinuationTrains(allTrains)
-  analyzeOperations(allTrains)
+  // 運用のつながりはダイヤごとに判定する（別のダイヤの列車どうしをつながない）
+  const trainsByDia = new Map()
+  for (const train of [...result.trains.Kudari, ...result.trains.Nobori]) {
+    const key = Number(train.diaIndex) || 0
+    if (!trainsByDia.has(key)) trainsByDia.set(key, [])
+    trainsByDia.get(key).push(train)
+  }
+  for (const trains of trainsByDia.values()) {
+    linkCoupledContinuationTrains(trains)
+    analyzeOperations(trains)
+  }
+  for (const diagram of result.diagrams) {
+    const trains = trainsByDia.get(diagram.index) || []
+    diagram.kudariCount = trains.filter(train => train.direction === "Kudari" && train.trainNo).length
+    diagram.noboriCount = trains.filter(train => train.direction === "Nobori" && train.trainNo).length
+  }
   return result
+}
+
+// 解析結果から1つのダイヤだけを取り出す（駅・種別は共通、列車はそのダイヤのものだけ）
+export function pickDiagram(parsed, diaIndex) {
+  const index = Number(diaIndex) || 0
+  const diagram = parsed?.diagrams?.find(item => item.index === index) || null
+  const only = list => (Array.isArray(list) ? list.filter(train => (Number(train.diaIndex) || 0) === index) : [])
+  return {
+    ...parsed,
+    diaIndex: index,
+    diaName: diagram?.name || "",
+    diagrams: diagram ? [diagram] : [],
+    trains: { Kudari: only(parsed?.trains?.Kudari), Nobori: only(parsed?.trains?.Nobori) }
+  }
 }
 
 export default parseOud2

@@ -943,3 +943,44 @@ tr.open .ax-chev { transform: rotate(90deg); }
   .ax-page-head .ax-actions { width: 100%; }
   .ax-chain { padding-left: 14px; }
 }
+
+/* 1つの OUD2 から取り込んだ複数のダイヤの切り替えタブ（DiaTabs） */
+.ax-dia-tabs {
+  display: flex;
+  gap: 2px;
+  margin: 0 0 16px;
+  border-bottom: 1px solid var(--ax-line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ax-dia-tabs::-webkit-scrollbar { display: none; }
+.ax-dia-tabs button {
+  flex: none;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  margin-bottom: -1px;
+  background: transparent;
+  color: var(--ax-text-2);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  width: auto;
+}
+.ax-dia-tabs button:hover { background: transparent; color: var(--ax-text); }
+.ax-dia-tabs button.on { color: var(--ax-accent); border-bottom-color: var(--ax-accent); }
+
+/* アップロード: 取り込むダイヤの選択 */
+.ax-dia-pick {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--ax-line);
+  border-radius: var(--ax-radius-sm);
+}
+.ax-dia-pick legend { padding: 0 4px; font-size: 13px; font-weight: 650; }
+.ax-dia-pick label { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; cursor: pointer; }
+.ax-dia-pick label input { flex: none; width: auto; margin: 0; }
+.ax-dia-pick label small { color: var(--ax-text-3); font-size: 12px; }
+.ax-dia-pick-note { margin: 6px 0 0; color: var(--ax-text-2); font-size: 12.5px; }

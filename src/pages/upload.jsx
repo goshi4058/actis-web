@@ -24,7 +24,7 @@ import {
   auth
 } from "../firebase/config"
 
-import parseOud2 from "../parser/oud2Parser"
+import parseOud2, { pickDiagram } from "../parser/oud2Parser"
 
 
 function getCurrentUser() {
@@ -66,6 +66,91 @@ function getCurrentUser() {
 
 }
 
+// アップロードの単位（ファイル × ダイヤ）を作る
+function buildUnits(parsedFiles, selections) {
+  const units = []
+  parsedFiles.forEach((parsed, fileIndex) => {
+    const diagrams = Array.isArray(parsed?.diagrams) ? parsed.diagrams : []
+    if (diagrams.length <= 1) {
+      units.push({ fileIndex, data: parsed, diaName: diagrams[0]?.name || "", diaIndex: diagrams[0]?.index ?? 0, multi: false })
+      return
+    }
+    const selected = selections[fileIndex] || []
+    diagrams
+      .filter(diagram => selected.includes(diagram.index))
+      .forEach(diagram => units.push({ fileIndex, data: pickDiagram(parsed, diagram.index), diaName: diagram.name || `ダイヤ${diagram.index + 1}`, diaIndex: diagram.index, multi: true }))
+  })
+  return units
+}
+
+function defaultSelection(parsed) {
+  const diagrams = Array.isArray(parsed?.diagrams) ? parsed.diagrams : []
+  const withTrains = diagrams.filter(diagram => (diagram.kudariCount || 0) + (diagram.noboriCount || 0) > 0)
+  return (withTrains.length ? withTrains : diagrams).map(diagram => diagram.index)
+}
+
+// 1つのデータセット分の書き込み内容を作る
+function buildDatasetWrites(uid, datasetId, datasets, meta, now) {
+  const updates = {}
+  let trainCount = 0
+
+  for (const dataset of datasets) {
+    for (const direction of ["Kudari", "Nobori"]) {
+      for (const train of dataset?.trains?.[direction] || []) {
+        if (!train?.trainNo) continue
+        const trainId = `${datasetId}_${direction}_${train.trainNo}`
+        const trainForFirebase = {
+          ...train,
+          trainId,
+          datasetId,
+          sourceFile: dataset.fileName,
+          direction,
+          unyo: train.unyo || null,
+          operationSequence: train.operationSequence || null,
+          operationLength: train.operationLength || null,
+          nextTrainNo: train.nextTrain?.trainNo || train.nextTrainNo || null,
+          previousTrainNo: train.previousTrain?.trainNo || train.previousTrainNo || null,
+          operationTurnback: train.operationTurnback || null
+        }
+        // 循環参照防止
+        delete trainForFirebase.nextTrain
+        delete trainForFirebase.previousTrain
+        updates[`users/${uid}/trains/${trainId}`] = trainForFirebase
+        trainCount++
+      }
+    }
+
+    const railwayName = dataset?.railwayName || dataset?.fileName || "路線"
+    const lineKey = `${datasetId}_` + String(railwayName).replace(/[.#$/[\]]/g, "_")
+    updates[`users/${uid}/lines/${lineKey}`] = {
+      name: railwayName,
+      fileName: dataset?.fileName || "",
+      stations: Array.isArray(dataset?.stations) ? dataset.stations : [],
+      railwayName: dataset?.railwayName || "",
+      downAlias: dataset?.downAlias || "",
+      upAlias: dataset?.upAlias || "",
+      datasetId,
+      updatedAt: now
+    }
+  }
+
+  updates[`users/${uid}/datasets/${datasetId}`] = {
+    name: datasets[0]?.fileName || datasets[0]?.railwayName || "名称未設定ダイヤ",
+    files: datasets,
+    fileCount: datasets.length,
+    railwayName: datasets.map(dataset => dataset?.railwayName).filter(Boolean).join(" / "),
+    kudariCount: datasets.reduce((sum, dataset) => sum + (dataset?.trains?.Kudari?.length || 0), 0),
+    noboriCount: datasets.reduce((sum, dataset) => sum + (dataset?.trains?.Nobori?.length || 0), 0),
+    ...meta,
+    uploadedAt: now,
+    createdAt: now,
+    updatedAt: now,
+    uploadedBy: uid
+  }
+
+  return { updates, trainCount }
+}
+
 
 function Upload() {
 
@@ -104,6 +189,24 @@ function Upload() {
     useState(false)
 
 
+  // 複数のダイヤが入ったファイルで、取り込むダイヤ（ファイル番号 → ダイヤ番号の配列）
+  const [
+    selections,
+    setSelections
+  ] =
+    useState({})
+
+  const toggleDiagram = (fileIndex, diaIndex) => {
+    setSelections(current => {
+      const list = current[fileIndex] || []
+      const next = list.includes(diaIndex) ? list.filter(value => value !== diaIndex) : [...list, diaIndex].sort((a, b) => a - b)
+      return { ...current, [fileIndex]: next }
+    })
+  }
+
+  const units = buildUnits(datasets, selections)
+
+
   // ========================================
   // OUD2読み込み
   // ========================================
@@ -132,6 +235,7 @@ function Upload() {
 
         setFiles([])
         setDatasets([])
+        setSelections({})
 
         setMessage(
           "OUD2ファイルを選択してください。"
@@ -196,6 +300,12 @@ function Upload() {
         parsed
       )
 
+      setSelections(
+        Object.fromEntries(
+          parsed.map((data, index) => [index, defaultSelection(data)])
+        )
+      )
+
 
       setMessage(
         `${parsed.length}件のOUD2を読み込みました`
@@ -254,209 +364,13 @@ function Upload() {
           user.uid
 
 
-        /*
-         * ==================================
-         * Dataset ID
-         * ==================================
-         */
-
-        const datasetId =
-          `dataset_${Date.now()}`
-
-
-        /*
-         * ==================================
-         * 列車
-         * ==================================
-         */
-
-        const trainData = {}
-
-
-        let trainCount =
-          0
-
-
-        for (
-          const dataset
-          of datasets
+        if (
+          units.length === 0
         ) {
 
-          for (
-            const direction
-            of [
-              "Kudari",
-              "Nobori"
-            ]
-          ) {
-
-            const trains =
-              dataset
-                ?.trains
-                ?.[
-                  direction
-                ] || []
-
-
-            for (
-              const train
-              of trains
-            ) {
-
-              if (
-                !train?.trainNo
-              ) {
-
-                continue
-
-              }
-
-
-              const trainId =
-
-                `${datasetId}_${direction}_${train.trainNo}`
-
-
-              const nextTrainNo =
-
-                train.nextTrain?.trainNo ||
-                train.nextTrainNo ||
-                null
-
-
-              const previousTrainNo =
-
-                train.previousTrain?.trainNo ||
-                train.previousTrainNo ||
-                null
-
-
-              const trainForFirebase = {
-
-                ...train,
-
-                trainId,
-
-                datasetId,
-
-                sourceFile:
-                  dataset.fileName,
-
-                direction,
-
-                unyo:
-                  train.unyo ||
-                  null,
-
-                operationSequence:
-                  train.operationSequence ||
-                  null,
-
-                operationLength:
-                  train.operationLength ||
-                  null,
-
-                nextTrainNo,
-
-                previousTrainNo,
-
-                operationTurnback:
-                  train.operationTurnback ||
-                  null
-
-              }
-
-
-              /*
-               * 循環参照防止
-               */
-
-              delete
-                trainForFirebase.nextTrain
-
-
-              delete
-                trainForFirebase.previousTrain
-
-
-              trainData[trainId] =
-                trainForFirebase
-
-
-              trainCount++
-
-            }
-
-          }
-
-        }
-
-
-        /*
-         * ==================================
-         * 路線データ
-         * ==================================
-         */
-
-        const lineData = {}
-
-
-        for (
-          const dataset
-          of datasets
-        ) {
-
-          const stations =
-            Array.isArray(
-              dataset?.stations
-            )
-              ? dataset.stations
-              : []
-
-
-          const railwayName =
-            dataset?.railwayName ||
-            dataset?.fileName ||
-            "路線"
-
-
-          const lineKey =
-            `${datasetId}_` +
-            String(railwayName)
-              .replace(/[.#$/[\]]/g, "_")
-
-
-          lineData[
-            lineKey
-          ] = {
-
-            name:
-              railwayName,
-
-            fileName:
-              dataset?.fileName ||
-              "",
-
-            stations,
-
-            railwayName:
-              dataset?.railwayName ||
-              "",
-
-            downAlias:
-              dataset?.downAlias ||
-              "",
-
-            upAlias:
-              dataset?.upAlias ||
-              "",
-
-            datasetId,
-
-            updatedAt:
-              Date.now()
-
-          }
+          throw new Error(
+            "取り込むダイヤを1つ以上選んでください。"
+          )
 
         }
 
@@ -464,81 +378,51 @@ function Upload() {
         const now =
           Date.now()
 
+        const updates = {}
 
-        const updates = {
-          [`users/${uid}/datasets/${datasetId}`]: {
-            name:
-              datasets[0]?.fileName ||
-              datasets[0]?.railwayName ||
-              "名称未設定ダイヤ",
+        let trainCount = 0
 
-            files:
-              datasets,
+        let datasetId = ""
 
-            fileCount:
-              datasets.length,
+        // ダイヤを分けない場合（どのファイルもダイヤが1つ）は、これまでどおり1つのデータセットにまとめる
+        if (
+          !units.some(unit => unit.multi)
+        ) {
 
-            railwayName:
-              datasets
-                .map(dataset => dataset?.railwayName)
-                .filter(Boolean)
-                .join(" / "),
+          datasetId = `dataset_${now}`
 
-            kudariCount:
-              datasets.reduce(
-                (sum, dataset) =>
-                  sum +
-                  (
-                    dataset?.trains?.Kudari?.length ||
-                    0
-                  ),
-                0
-              ),
+          const result =
+            buildDatasetWrites(uid, datasetId, units.map(unit => unit.data), {}, now)
 
-            noboriCount:
-              datasets.reduce(
-                (sum, dataset) =>
-                  sum +
-                  (
-                    dataset?.trains?.Nobori?.length ||
-                    0
-                  ),
-                0
-              ),
+          Object.assign(updates, result.updates)
+          trainCount += result.trainCount
 
-            uploadedAt:
-              now,
-
-            createdAt:
-              now,
-
-            updatedAt:
-              now,
-
-            uploadedBy:
-              uid
-          }
         }
+        else {
 
+          // ダイヤごとに別のデータセットにし、同じ groupId で束ねる（画面上部のタブで切り替え）
+          const groupId = `group_${now}`
 
-        Object.entries(trainData)
-          .forEach(
-            ([trainId, train]) => {
-              updates[
-                `users/${uid}/trains/${trainId}`
-              ] = train
-            }
-          )
+          units.forEach((unit, order) => {
 
+            const id = `dataset_${now}_${order + 1}`
 
-        Object.entries(lineData)
-          .forEach(
-            ([lineId, line]) => {
-              updates[
-                `users/${uid}/lines/${lineId}`
-              ] = line
-            }
-          )
+            const result =
+              buildDatasetWrites(uid, id, [unit.data], {
+                diaName: unit.diaName,
+                diaIndex: unit.diaIndex,
+                groupId,
+                groupOrder: order
+              }, now)
+
+            Object.assign(updates, result.updates)
+            trainCount += result.trainCount
+
+            if (!datasetId) datasetId = id
+
+          })
+
+        }
 
 
         await update(
@@ -704,6 +588,54 @@ function Upload() {
                   }
                 </p>
 
+
+                {(data.diagrams?.length || 0) > 1 && (
+
+                  <fieldset className="ax-dia-pick">
+
+                    <legend>
+                      このファイルにはダイヤが{data.diagrams.length}つあります。取り込むダイヤを選んでください
+                    </legend>
+
+                    {data.diagrams.map(diagram => {
+
+                      const count =
+                        (diagram.kudariCount || 0) +
+                        (diagram.noboriCount || 0)
+
+                      return (
+                        <label key={diagram.index}>
+                          <input
+                            type="checkbox"
+                            checked={(selections[index] || []).includes(diagram.index)}
+                            onChange={() => toggleDiagram(index, diagram.index)}
+                            disabled={uploading}
+                          />
+                          <span>
+                            {diagram.name || `ダイヤ${diagram.index + 1}`}
+                          </span>
+                          <small>
+                            {count > 0
+                              ? `列車 ${count}本（下り ${diagram.kudariCount || 0}・上り ${diagram.noboriCount || 0}）`
+                              : "列車番号のある列車がありません"}
+                          </small>
+                        </label>
+                      )
+
+                    })}
+
+                    <p className="ax-dia-pick-note">
+                      {(selections[index] || []).length >= 2
+                        ? "選んだダイヤはそれぞれ別に保存され、画面上部のタブで切り替えられます。"
+                        : (selections[index] || []).length === 0
+                          ? "ダイヤが選ばれていません。"
+                          : "選んだダイヤだけを取り込みます。"}
+                    </p>
+
+                  </fieldset>
+
+                )}
+
               </div>
 
             )
@@ -721,7 +653,8 @@ function Upload() {
         }
         disabled={
           uploading ||
-          datasets.length === 0
+          datasets.length === 0 ||
+          units.length === 0
         }
       >
 
