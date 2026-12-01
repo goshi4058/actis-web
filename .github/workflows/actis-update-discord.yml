@@ -121,7 +121,7 @@ jobs:
               if os.environ["MODE"] == "previous":
                   raise SystemExit("お知らせファイルがありません。")
           for path in paths:
-              m = re.search(r"v(\d+\.\d+\.\d+)\.md$", path)
+              m = re.search(r"v(\d+(?:\.\d+)+)\.md$", path)
               version = m.group(1) if m else ""
               text = open(path, encoding="utf-8").read().strip()
               if not text:

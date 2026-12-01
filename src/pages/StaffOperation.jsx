@@ -6,6 +6,7 @@ import { Link, useParams } from "react-router-dom"
 import { auth, database } from "../firebase/config"
 import StaffCard from "../components/staff/StaffCard"
 import { useDataset } from "../context/DatasetContext"
+import { crewChangesForTrain } from "../utils/crewChange"
 
 function getCurrentUser() {
   return new Promise(resolve => {
@@ -77,58 +78,15 @@ function sortTrains(a, b) {
 }
 
 
+// 運用内の各列車について「駅::交代　1行路→3行路」を作る
 function buildCrewChangeRemarks(rosters, trains) {
   const remarks = {}
-  const trainById = new Map(trains.map(train => [String(train.id), train]))
-
-  const addRemark = (trainId, station, text) => {
-    if (!trainId || !station || !text) return
-    const key = `${String(trainId)}::${String(station).trim()}`
-    const existing = remarks[key]
-    if (!existing) {
-      remarks[key] = text
-    } else if (!existing.split(" / ").includes(text)) {
-      remarks[key] = `${existing} / ${text}`
+  for (const train of trains) {
+    const changes = crewChangesForTrain(train, rosters)
+    for (const [station, text] of Object.entries(changes)) {
+      remarks[`${String(train.id)}::${station}`] = text
     }
   }
-
-  const rosterList = Array.isArray(rosters) ? rosters : []
-
-  // 同じ列車を担当する2つの行路の「後交代」と「前交代」を結び、
-  // 運用スタフの該当駅の記事へ「〇行路→〇行路」を追加する。
-  for (const fromRoster of rosterList) {
-    const fromItems = Array.isArray(fromRoster?.items) ? fromRoster.items : []
-
-    for (const fromItem of fromItems) {
-      if (fromItem?.type !== "train") continue
-
-      const station = String(fromItem?.afterChangeStation || "").trim()
-      if (!station) continue
-
-      const trainId = String(fromItem.trainId || "")
-      if (!trainId || !trainById.has(trainId)) continue
-
-      for (const toRoster of rosterList) {
-        if (String(toRoster?.id) === String(fromRoster?.id)) continue
-
-        const toItems = Array.isArray(toRoster?.items) ? toRoster.items : []
-        const sameTrain = toItems.some(item =>
-          item?.type === "train" &&
-          String(item?.trainId || "") === trainId &&
-          String(item?.beforeChangeStation || "").trim() === station
-        )
-
-        if (sameTrain) {
-          addRemark(
-            trainId,
-            station,
-            `交代　${fromRoster.name || "行路"}→${toRoster.name || "行路"}`
-          )
-        }
-      }
-    }
-  }
-
   return remarks
 }
 
