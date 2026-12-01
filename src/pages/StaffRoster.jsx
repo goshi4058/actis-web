@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react"
-import { get, ref } from "firebase/database"
 import { onAuthStateChanged } from "firebase/auth"
 import { useNavigate } from "react-router-dom"
-import { auth, database } from "../firebase/config"
+import { auth } from "../firebase/config"
+import { getUserData } from "../data/userData"
 import { useDataset } from "../context/DatasetContext"
 import "./StaffRoster.css"
 
@@ -61,11 +61,8 @@ function StaffRoster() {
       setError("")
 
       try {
+        // ログインしていないときはサンプルダイヤの行路を表示する
         const user = await getCurrentUser()
-        if (!user) {
-          setError("ACTISアカウントにログインしてください。")
-          return
-        }
 
         if (!selectedDatasetId) {
           setRosters([])
@@ -75,8 +72,8 @@ function StaffRoster() {
         }
 
         const [rosterSnap, trainSnap] = await Promise.all([
-          get(ref(database, `users/${user.uid}/datasets/${selectedDatasetId}/crewRosters`)),
-          get(ref(database, `users/${user.uid}/trains`))
+          getUserData(user, `datasets/${selectedDatasetId}/crewRosters`),
+          getUserData(user, "trains")
         ])
 
         if (cancelled) return

@@ -6,6 +6,7 @@ import { formatDuration, formatTime, trainTypeColor } from "../../utils/rosterCa
 //   縦軸: 手順（上から下へ進む。駅にいる時間は縦線、列車での移動は横線）
 // 縦方向は正確な時間比例ではなく、読みやすさのため長さに上限・下限を付けている。
 // 出勤・退勤は描かない（行路のリストと印刷の表に出る）。
+// 駅の列は、行路が通る駅＋設定で「いつも表示する」駅（alwaysStations）。
 // =========================================================
 
 const COL_W = 112
@@ -23,14 +24,15 @@ function stayHeight(minutes) {
   return Math.max(MIN_STAY, Math.min(MAX_STAY, minutes * PX_PER_MIN))
 }
 
-function buildLayout(rows, stationOrder) {
+function buildLayout(rows, stationOrder, alwaysStations = []) {
   const drawn = rows.filter(row =>
     row.item.type !== "report" &&
     row.item.type !== "finish" &&
     (row.kind !== "train" || (row.segment && row.start !== null && !row.segment.invalid))
   )
 
-  const used = new Set()
+  // 設定で「いつも表示する」駅は、通らない行路でも列を出す
+  const used = new Set(alwaysStations.filter(Boolean))
   drawn.forEach(row => {
     if (row.from) used.add(row.from)
     if (row.to) used.add(row.to)
@@ -126,14 +128,14 @@ function buildLayout(rows, stationOrder) {
 // onSelect(selection) で選択を知らせる
 //   列車・休憩・待機: { type: "item", index }（index は行路データ上の位置）
 //   駅にいる時間:     { type: "stay", station, start, end }
-function BoxDiagram({ analysis, stationOrder, compact = false, selected = null, onSelect = null }) {
+function BoxDiagram({ analysis, stationOrder, alwaysStations = [], compact = false, selected = null, onSelect = null }) {
   const hasTrain = analysis.rows.some(row => row.kind === "train" && row.segment && row.start !== null)
 
   if (!hasTrain) {
     return <div className="rs-box-empty">列車を入れると、ここに箱ダイヤが描かれます。</div>
   }
 
-  const { order, shapes, width, height, xOf } = buildLayout(analysis.rows, stationOrder)
+  const { order, shapes, width, height, xOf } = buildLayout(analysis.rows, stationOrder, alwaysStations)
 
   return (
     <div className={`rs-box ${compact ? "compact" : ""} ${onSelect ? "interactive" : ""}`}>

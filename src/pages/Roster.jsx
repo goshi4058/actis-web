@@ -104,7 +104,7 @@ function StatsBar({ stats }) {
 // 印刷用の行路表
 // ---------------------------------------------------------
 
-function PrintSheet({ roster, analysis, datasetName, stationOrder }) {
+function PrintSheet({ roster, analysis, datasetName, stationOrder, boxStations = [] }) {
   const { rows, stats } = analysis
   return (
     <section className="rs-sheet">
@@ -172,7 +172,7 @@ function PrintSheet({ roster, analysis, datasetName, stationOrder }) {
         </tbody>
       </table>
       <div className="rs-sheet-box">
-        <BoxDiagram analysis={analysis} stationOrder={stationOrder} compact />
+        <BoxDiagram analysis={analysis} stationOrder={stationOrder} alwaysStations={boxStations} compact />
       </div>
       </div>
     </section>
@@ -566,6 +566,20 @@ function Roster() {
     setSelectedRosterId(rest[0]?.id || "")
   }
 
+  // 箱ダイヤにいつも表示する駅（保存データは配列。念のためオブジェクトでも受ける）
+  const boxStations = useMemo(() => {
+    const raw = settings.boxStations
+    const list = Array.isArray(raw) ? raw : raw && typeof raw === "object" ? Object.values(raw) : []
+    return list.map(name => String(name || "").trim()).filter(Boolean)
+  }, [settings.boxStations])
+
+  const toggleBoxStation = name => {
+    const next = boxStations.includes(name)
+      ? boxStations.filter(item => item !== name)
+      : stationOrder.filter(item => item === name || boxStations.includes(item))
+    saveSettings({ boxStations: next })
+  }
+
   const saveSettings = async patch => {
     const next = { ...settings, ...patch }
     setSettings(next)
@@ -771,6 +785,30 @@ function Roster() {
               />
               時間
             </label>
+            <details className="rs-box-stations">
+              <summary>
+                箱ダイヤの駅{boxStations.length > 0 ? `（${boxStations.length}駅を固定）` : ""}
+              </summary>
+              <div className="rs-box-stations-panel">
+                <p>チェックした駅は、行路が通らなくても箱ダイヤにいつも表示します。</p>
+                <div className="rs-box-stations-list">
+                  {stationOrder.map(name => (
+                    <label key={name}>
+                      <input
+                        type="checkbox"
+                        checked={boxStations.includes(name)}
+                        onChange={() => toggleBoxStation(name)}
+                      />
+                      {name}
+                    </label>
+                  ))}
+                </div>
+                <div className="rs-box-stations-actions">
+                  <button type="button" className="ax-btn sm" onClick={() => saveSettings({ boxStations: [...stationOrder] })}>すべて</button>
+                  <button type="button" className="ax-btn sm" onClick={() => saveSettings({ boxStations: [] })}>解除</button>
+                </div>
+              </div>
+            </details>
             {saving && <span className="ax-muted ax-small">保存中…</span>}
           </div>
         </div>
@@ -1246,6 +1284,7 @@ function Roster() {
                     <BoxDiagram
                       analysis={selected.analysis}
                       stationOrder={stationOrder}
+                      alwaysStations={boxStations}
                       selected={selection}
                       onSelect={value => setSelection(current => (JSON.stringify(current) === JSON.stringify(value) ? null : value))}
                     />
@@ -1413,7 +1452,7 @@ function Roster() {
       {printTarget && (
         <div className="rs-print">
           {printEntries.map(({ roster, analysis }) => (
-            <PrintSheet key={roster.id} roster={roster} analysis={analysis} datasetName={datasetLabel(selectedDataset)} stationOrder={stationOrder} />
+            <PrintSheet key={roster.id} roster={roster} analysis={analysis} datasetName={datasetLabel(selectedDataset)} stationOrder={stationOrder} boxStations={boxStations} />
           ))}
         </div>
       )}

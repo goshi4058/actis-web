@@ -21,8 +21,8 @@ export const NAV_GROUPS = [
   {
     label: "乗務",
     items: [
-      { path: "/staff", label: "スタフ", icon: "staff", tag: "β", admin: true, end: true },
-      { path: "/roster", label: "行路組み立て", icon: "users", tag: "β", admin: true },
+      { path: "/staff", label: "行路スタフ", icon: "staff", tag: "β", end: true },
+      { path: "/roster", label: "行路組み立て", icon: "users", tag: "β" },
     ],
   },
   {

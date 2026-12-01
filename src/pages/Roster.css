@@ -396,3 +396,25 @@
   .rs-box-band.alt { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .rs-sheet-table tr.ev td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* ---------- 箱ダイヤにいつも表示する駅 ---------- */
+.rs-box-stations { position: relative; }
+.rs-box-stations summary {
+  display: inline-flex; align-items: center; min-height: 30px; padding: 0 10px;
+  border: 1px solid var(--ax-line); border-radius: 7px; background: var(--ax-surface);
+  color: var(--ax-text); cursor: pointer; list-style: none; white-space: nowrap;
+}
+.rs-box-stations summary::-webkit-details-marker { display: none; }
+.rs-box-stations summary::after { content: "▾"; margin-left: 6px; color: var(--ax-text-3); }
+.rs-box-stations[open] summary { border-color: var(--ax-accent); }
+.rs-box-stations-panel {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 30;
+  width: min(320px, 86vw); padding: 12px; border: 1px solid var(--ax-line); border-radius: 10px;
+  background: var(--ax-surface); box-shadow: 0 12px 28px rgba(0, 0, 0, .14);
+}
+.rs-box-stations-panel p { margin: 0 0 8px; color: var(--ax-text-2); font-size: 12px; }
+.rs-box-stations-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; max-height: 260px; overflow-y: auto; }
+.rs-settings .rs-box-stations-list label { display: flex; gap: 6px; align-items: center; color: var(--ax-text); font-size: 13px; }
+.rs-settings .rs-box-stations-list input { width: auto; height: auto; padding: 0; }
+.rs-box-stations-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 10px; }
+@media (max-width: 640px) { .rs-box-stations-panel { right: auto; left: 0; } }

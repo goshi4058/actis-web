@@ -87,18 +87,14 @@ function App() {
                 <Route
                   path="/roster"
                   element={
-                    <AdminGuard>
+                    <AuthGuard>
                       <Roster />
-                    </AdminGuard>
+                    </AuthGuard>
                   }
                 />
                 <Route
                   path="/staff"
-                  element={
-                    <AdminGuard>
-                      <StaffRoster />
-                    </AdminGuard>
-                  }
+                  element={<StaffRoster />}
                 />
                 <Route
                   path="/staff/train/:trainNo"

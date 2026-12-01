@@ -14,6 +14,7 @@ export const DAY_START_MINUTES = 4 * 60
 export const DEFAULT_ROSTER_SETTINGS = {
   minConnection: 5, // 乗継ぎ・折返しに必要な最低時間（分）
   maxDutyHours: 0, // 拘束時間の上限（時間）。0 はチェックしない
+  boxStations: [], // 箱ダイヤにいつも表示する駅（行路が通らなくても列を出す）
 }
 
 export const EVENT_LABELS = {
