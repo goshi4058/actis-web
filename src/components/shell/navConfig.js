@@ -5,7 +5,8 @@ export const NAV_GROUPS = [
   {
     label: "概要",
     items: [
-      { path: "/", label: "ダッシュボード", icon: "home", key: "h", end: true },
+      { path: "/", label: "ACTISとは", icon: "info", end: true },
+      { path: "/dashboard", label: "ダッシュボード", icon: "home", key: "h" },
     ],
   },
   {

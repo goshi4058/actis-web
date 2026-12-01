@@ -1,3 +1,4 @@
+import DiscordSymbol from "../components/brand/DiscordSymbol.jsx"
 import {
   useEffect,
   useState
@@ -404,7 +405,7 @@ function Login() {
            */
 
           navigate(
-            "/",
+            "/dashboard",
             {
               replace:
                 true
@@ -513,7 +514,7 @@ function Login() {
         updatedAt: Date.now()
       })
 
-      navigate("/", { replace: true })
+      navigate("/dashboard", { replace: true })
     } catch (err) {
       console.error("ACTIS email auth error:", err)
 
@@ -641,6 +642,7 @@ function Login() {
           "
         >
 
+          <DiscordSymbol color="white" height={18} />
           {loading
             ? "ログイン中..."
             : "Discordでサインイン"}

@@ -1,5 +1,6 @@
 // ACTIS 共通アイコン（線画・24x24）
 const PATHS = {
+  info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.5v.01" /></>,
   home: <><path d="M3 10.5 12 3l9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M10 21v-6h4v6" /></>,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
   board: <><rect x="3" y="5" width="18" height="12" rx="2" /><path d="M7 9h4M7 13h10M12 17v3M8 20h8" /></>,
@@ -27,7 +28,6 @@ const PATHS = {
   user: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
   logout: <><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3" /><path d="M10 17l-5-5 5-5M5 12h11" /></>,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
-  discord: <><path d="M7 7c3-1.3 7-1.3 10 0l1.5 9c-1.6 1.3-3.3 2-5 2.3l-.8-1.6M7 7 5.5 16c1.6 1.3 3.3 2 5 2.3l.8-1.6" /><circle cx="9.5" cy="12.5" r=".8" /><circle cx="14.5" cy="12.5" r=".8" /></>,
 }
 
 function Icon({ name, size = 18, className = "", style }) {

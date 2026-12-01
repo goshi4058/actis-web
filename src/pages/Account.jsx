@@ -283,7 +283,7 @@ function Account() {
         <button
           type="button"
           className="account-back-button"
-          onClick={() => navigate("/")}
+          onClick={() => navigate("/dashboard")}
         >
           戻る
         </button>

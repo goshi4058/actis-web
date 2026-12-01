@@ -4,6 +4,7 @@ import Admin from './pages/Admin.jsx'
 import Datasets from './pages/Datasets.jsx'
 import Diagram from './pages/Diagram.jsx'
 import Home from './pages/Home.jsx'
+import Landing from './pages/Landing.jsx'
 import Lines from './pages/Lines.jsx'
 import Login from './pages/login.jsx'
 import Staff from './pages/Staff.jsx'
@@ -36,7 +37,8 @@ function App() {
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/terms" element={<Terms />} />
                 <Route path="/share/:shareId" element={<SharedDataset />} />
-                <Route path="/" element={<Home />} />
+                <Route path="/" element={<Landing />} />
+                <Route path="/dashboard" element={<Home />} />
                 <Route path="/login" element={<Login />} />
                 <Route
                   path="/account"

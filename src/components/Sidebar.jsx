@@ -1,5 +1,6 @@
 import { Link, NavLink } from "react-router-dom"
 import Icon from "./shell/Icon.jsx"
+import DiscordSymbol from "./brand/DiscordSymbol.jsx"
 import { visibleNavGroups } from "./shell/navConfig.js"
 import { useAuthUser } from "./shell/useAuthUser.js"
 
@@ -35,7 +36,8 @@ function Sidebar({ onNavigate }) {
       ))}
 
       <div className="ax-nav-foot">
-        <a href="https://discord.gg/vda3nRvfQd" target="_blank" rel="noopener noreferrer">
+        <a className="ax-nav-discord" href="https://discord.gg/vda3nRvfQd" target="_blank" rel="noopener noreferrer">
+          <DiscordSymbol color="white" height={11} />
           公式Discord
         </a>
         <Link to="/privacy" onClick={onNavigate}>プライバシーポリシー</Link>

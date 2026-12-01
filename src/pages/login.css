@@ -41,6 +41,10 @@
 }
 
 .discord-login-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   background: #5865f2;
   color: #ffffff;
 }

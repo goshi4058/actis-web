@@ -154,7 +154,7 @@ function Admin() {
         <div className="admin-forbidden">
           <strong>管理者専用ページです。</strong>
           <p>このアカウントには管理権限がありません。</p>
-          <button type="button" onClick={() => navigate("/")}>ホームへ戻る</button>
+          <button type="button" onClick={() => navigate("/dashboard")}>ダッシュボードへ戻る</button>
         </div>
       </div>
     )

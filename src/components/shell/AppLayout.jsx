@@ -103,6 +103,11 @@ function AppLayout({ children }) {
     return () => document.removeEventListener("keydown", onKeyDown)
   }, [navigate, toggleNav])
 
+  // トップページはアプリの枠を使わない独自デザイン
+  if (location.pathname === "/") {
+    return children
+  }
+
   return (
     <div className={`ax-shell ${collapsed ? "collapsed" : ""} ${mobileOpen ? "mobile-open" : ""}`}>
       <Header

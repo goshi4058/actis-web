@@ -26,8 +26,8 @@ function Header({ onToggleNav, onOpenSearch }) {
 
   return (
     <header className="ax-topbar">
-      <Link to="/" className="ax-brand" title="ダッシュボードへ">
-        <span className="ax-brand-mark">AC</span>
+      <Link to="/dashboard" className="ax-brand" title="ダッシュボードへ">
+        <span className="ax-brand-mark"><img src="/brand/actis-mark.png" alt="" width="240" height="92" /></span>
         <span className="ax-brand-text">
           <b>ACTIS</b>
           <small>v{APP_VERSION}</small>

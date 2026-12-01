@@ -4,6 +4,7 @@ import { useDataset } from "../context/DatasetContext"
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
 import { datasetLabel } from "../components/shell/navConfig.js"
+import DiscordSymbol from "../components/brand/DiscordSymbol.jsx"
 
 const quickLinks = [
   { path: "/timetable", icon: "clock", label: "駅時刻表", description: "駅ごとの発車時刻", key: "G T" },
@@ -165,7 +166,7 @@ function Home() {
         target="_blank"
         rel="noopener noreferrer"
       >
-        <span className="ax-qi"><Icon name="discord" /></span>
+        <span className="ax-qi"><DiscordSymbol color="blurple" height={16} /></span>
         <span>
           <b>公式Discordサーバー</b>
           <small>ACTISに関するお問い合わせや情報交換はこちら</small>

@@ -168,9 +168,13 @@ textarea:focus {
   display: grid;
   place-items: center;
   border-radius: 8px;
-  background: linear-gradient(135deg, #25a283, #16705b);
-  font-size: 13px;
-  font-weight: 800;
+  background: #ffffff;
+}
+
+.ax-brand-mark img {
+  display: block;
+  width: 26px;
+  height: auto;
 }
 
 .ax-brand-text { white-space: nowrap; }
@@ -419,6 +423,7 @@ textarea:focus {
 
 .ax-nav-foot a { height: auto; padding: 0; color: #64737f; font-size: 11.5px; font-weight: 400; }
 .ax-nav-foot a:hover { background: none; color: #aab8c3; text-decoration: underline; }
+.ax-nav-foot a.ax-nav-discord { display: inline-flex; align-items: center; gap: 6px; }
 
 .collapsed .ax-nav-label,
 .collapsed .ax-nav a span,

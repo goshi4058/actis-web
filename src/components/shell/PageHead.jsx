@@ -8,7 +8,7 @@ function PageHead({ crumbs = [], title, description, actions }) {
     <div className="ax-page-head">
       <div>
         <div className="ax-crumbs">
-          <Link to="/">ACTIS</Link>
+          <Link to="/dashboard">ACTIS</Link>
           {crumbs.map(crumb => (
             <Fragment key={crumb}>
               <Icon name="chevRight" size={12} />
