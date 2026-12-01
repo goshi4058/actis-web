@@ -1,5 +1,7 @@
 import StaffTable from "./StaffTable"
 import { useNavigate } from "react-router-dom"
+import { useStaffNightMode } from "./useStaffNightMode"
+import "./StaffSheet.css"
 
 function getOperationNumber(train) {
   if (!train) return ""
@@ -65,7 +67,7 @@ function getOperationRemarks(train, rosterItem) {
 }
 
 function formatType(train) {
-  return train?.typeShort || train?.type || "—"
+  return train?.type || train?.typeShort || "—"
 }
 
 function getTypeColor(train) {
@@ -98,6 +100,18 @@ function getTypeColor(train) {
   return ""
 }
 
+// 種別色の上に載せる文字色（明るい色なら黒、暗い色なら白）
+function readableTextColor(hex) {
+  const match = /^#([0-9a-fA-F]{6})$/.exec(String(hex || ""))
+  if (!match) return "#ffffff"
+  const value = parseInt(match[1], 16)
+  const r = (value >> 16) & 255
+  const g = (value >> 8) & 255
+  const b = value & 255
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255
+  return luminance > 0.62 ? "#111417" : "#ffffff"
+}
+
 function StaffCard({
   train,
   rosterItem = null,
@@ -106,9 +120,11 @@ function StaffCard({
   nextTrainNoOverride = "",
   previousTrainNoOverride = "",
   nextTrainIdOverride = "",
-  previousTrainIdOverride = ""
+  previousTrainIdOverride = "",
+  rosterName = ""
 }) {
   const navigate = useNavigate()
+  const [night, toggleNight] = useStaffNightMode()
   const stations = Array.isArray(train?.stations) ? train.stations : []
 
   const origin = train?.origin || stations[0]?.name || "—"
@@ -179,106 +195,110 @@ function StaffCard({
     }
   }
 
+  const typeColor = getTypeColor(train) || "#4b5563"
+  const typeText = readableTextColor(typeColor)
+  const dutyStart = String(rosterItem?.startDutyStation || "").trim()
+  const dutyEnd = String(rosterItem?.endDutyStation || "").trim()
+  const dutySection = rosterItem
+    ? `${dutyStart || origin} 〜 ${dutyEnd || destination}`
+    : `${origin} 〜 ${destination}`
+
   return (
-    <article className="train-block staff-card-modern">
-      <header className="staff-card-head">
-        <div
-          className="staff-card-type"
-          style={
-            getTypeColor(train)
-              ? {
-                  color: getTypeColor(train),
-                  borderColor: getTypeColor(train),
-                  backgroundColor: "#ffffff"
-                }
-              : undefined
-          }
-        >
-          {formatType(train)}
+    <article
+      className={`sf-sheet ${night ? "is-night" : ""}`.trim()}
+      style={{ "--sf-kind": typeColor, "--sf-kind-text": typeText }}
+    >
+      <header className="sf-head">
+        <div className="sf-kind">
+          <span>{formatType(train)}</span>
         </div>
 
-        <div className="staff-card-train-no">
-          {train?.trainNo || "—"}
+        <div className="sf-no">
+          <span className="sf-label">列車番号</span>
+          <b>{train?.trainNo || "—"}</b>
+          <small>
+            {direction && <>{direction}　</>}
+            <strong>{destination}</strong> 行
+          </small>
         </div>
 
-        {direction && (
-          <div className="staff-card-direction">{direction}</div>
-        )}
+        <dl className="sf-meta">
+          <dt>運用</dt>
+          <dd>{operation || "—"}</dd>
+          <dt>順序</dt>
+          <dd>{sequence ? (operationLength ? `${sequence} / ${operationLength}` : sequence) : "—"}</dd>
+          {rosterName && (
+            <>
+              <dt>行路</dt>
+              <dd>{rosterName}</dd>
+            </>
+          )}
+        </dl>
       </header>
 
-      <section className="staff-route-card">
-        <div className="staff-route-stop">
-          <span>始発</span>
-          <strong>{origin}</strong>
-        </div>
-        <div className="staff-route-arrow">→</div>
-        <div className="staff-route-stop staff-route-stop-dest">
-          <span>行先</span>
-          <strong>{destination}</strong>
-        </div>
-      </section>
-
-      <section className="staff-meta-grid">
-        <div className="staff-meta-item">
-          <span>運用</span>
-          <strong>{operation || "未設定"}</strong>
-        </div>
-        <div className="staff-meta-item">
-          <span>順序</span>
-          <strong>{sequence ? (operationLength ? `${sequence} / ${operationLength}` : sequence) : "—"}</strong>
-        </div>
-        <div className="staff-meta-item staff-meta-source">
-          <span>データ</span>
-          <strong title={train?.sourceFile || ""}>{train?.sourceFile || "—"}</strong>
-        </div>
-      </section>
+      <div className="sf-route">
+        <b>{origin}</b>
+        <span className="sf-arrow" aria-hidden="true" />
+        <b>{destination}</b>
+        <button
+          type="button"
+          className="sf-mode"
+          onClick={toggleNight}
+          aria-pressed={night}
+          title="表示の明るさを切り替え"
+        >
+          {night ? "昼" : "夜間"}
+        </button>
+      </div>
 
       <StaffTable stations={stations} stationRemarks={stationRemarks} relationRemarks={relationRemarks} />
 
-      <section className="staff-notes">
-        <div className="staff-section-title">特記事項</div>
+      <section className="sf-notes">
+        <h3>特記事項</h3>
         {operationRemarks.length > 0 ? (
-          <div className="staff-summary-remarks">
+          <ul>
             {operationRemarks.map((remark, index) => (
-              <div key={index} className="staff-summary-remark">
-                {remark}
-              </div>
+              <li key={index}>{remark}</li>
             ))}
-          </div>
+          </ul>
         ) : (
-          <div className="staff-notes-empty">特記事項なし</div>
+          <p>なし</p>
         )}
       </section>
 
-      <footer className="staff-turnback-grid">
-        <div className="turnback-info">
-          <div className="turnback-title">前列車</div>
+      <footer className="sf-foot">
+        <div>
+          <span>前列車</span>
           {previousTrain ? (
             <button
               type="button"
-              className="turnback-val turnback-link"
+              className="sf-foot-link"
               onClick={() => jumpToTrain(previousTrain, previousTrainIdOverride)}
               title={`${previousTrain}列車のスタフを表示`}
             >
               {previousTrain}
             </button>
           ) : (
-            <div className="turnback-val">—</div>
+            <b>—</b>
           )}
         </div>
-        <div className="turnback-info">
-          <div className="turnback-title">次列車</div>
+        <div>
+          <span>{rosterItem ? "乗務区間" : "運転区間"}</span>
+          <b className="sf-foot-text">{dutySection}</b>
+        </div>
+        <div>
+          <span>次列車</span>
           {nextTrain ? (
             <button
               type="button"
-              className="turnback-val turnback-link"
+              className="sf-foot-link"
               onClick={() => jumpToTrain(nextTrain, nextTrainIdOverride)}
               title={`${nextTrain}列車のスタフを表示`}
             >
               {nextTrain}
             </button>
           ) : (
-            <div className="turnback-val">—</div>
+            <b>—</b>
           )}
         </div>
       </footer>

@@ -1275,6 +1275,7 @@ function Staff() {
           nextTrainIdOverride={nextRosterTrainItem?.trainId || ""}
           previousTrainNoOverride={previousRosterTrainItem?.trainNo || ""}
           previousTrainIdOverride={previousRosterTrainItem?.trainId || ""}
+          rosterName={rosterInfo?.name || ""}
         />
 
       </div>

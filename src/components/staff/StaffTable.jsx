@@ -26,34 +26,40 @@ function parseTime(value) {
   const digits = String(value).trim().replace(/:/g, "")
   if (!/^\d+$/.test(digits)) return null
 
-  if (digits.length <= 4) {
-    return {
-      hour: digits.slice(0, -2) || "0",
-      minute: digits.slice(-2),
-      second: "00"
-    }
-  }
+  const parts = digits.length <= 4
+    ? { hour: digits.slice(0, -2) || "0", minute: digits.slice(-2), second: "00" }
+    : { hour: digits.slice(0, -4) || "0", minute: digits.slice(-4, -2), second: digits.slice(-2) }
 
+  const hour = Number(parts.hour)
+  // ダイヤの1日は 4:00 で切り替える（0:00〜3:59 は前日の続き）
+  const dayHour = hour < 4 ? hour + 24 : hour
   return {
-    hour: digits.slice(0, -4) || "0",
-    minute: digits.slice(-4, -2),
-    second: digits.slice(-2)
+    ...parts,
+    hour: String(hour),
+    seconds: dayHour * 3600 + Number(parts.minute) * 60 + Number(parts.second)
   }
 }
 
-function formatTime(value, className = "") {
-  const time = parseTime(value)
+// 時は変わったときだけ、分は大きく、秒は右上に小さく（0秒も 00 と書く）
+function renderTime(time, context, className = "") {
   if (!time) return null
+  const showHour = context.lastHour !== time.hour
+  context.lastHour = time.hour
 
   return (
-    <div className={`time-wrap ${className}`.trim()} aria-label={`${time.hour}:${time.minute}:${time.second}`}>
-      <span className="time-h">{time.hour}</span>
-      <span className="time-separator">:</span>
-      <span className="time-m">{time.minute}</span>
-      <span className="time-separator">:</span>
-      <span className="time-s">{time.second}</span>
-    </div>
+    <span className={`sf-time ${className}`.trim()} aria-label={`${time.hour}:${time.minute}:${time.second}`}>
+      <span className="sf-time-h">{showHour ? time.hour : ""}</span>
+      <span className="sf-time-m">{time.minute}</span>
+      <span className="sf-time-s">{time.second}</span>
+    </span>
   )
+}
+
+function formatRunTime(seconds) {
+  if (!Number.isFinite(seconds) || seconds <= 0) return ""
+  const minutes = Math.floor(seconds / 60)
+  const rest = seconds % 60
+  return `${minutes}′${rest ? `${String(rest).padStart(2, "0")}″` : ""}`
 }
 
 function resolveTrackRyakusyou(station, trackValue) {
@@ -106,9 +112,13 @@ function resolveTrackRyakusyou(station, trackValue) {
     : ""
 }
 
-function formatRemark(remark, station) {
-  if (!remark) return ""
-  if (typeof remark === "string") return remark.trim()
+// 記事は「見出し語 ＋ 中身」の札にする（例: 出庫 6:38 1番）
+function operationTag(remark, station) {
+  if (!remark) return null
+  if (typeof remark === "string") {
+    const text = remark.trim()
+    return text ? { label: "", body: text } : null
+  }
 
   let label = String(remark.label || "").trim()
   if (label === "入区") label = "入庫"
@@ -116,155 +126,160 @@ function formatRemark(remark, station) {
   const time = String(remark.time || "").trim()
   const rawTrack = remark.trackName || remark.track || remark.trackKey || ""
   const track = resolveTrackRyakusyou(station, rawTrack)
+  const body = [time, track ? `${track}番` : ""].filter(Boolean).join(" ")
 
-  return [label, time, track].filter(Boolean).join(" ")
+  if (!label && !body) return null
+  return { label, body }
 }
 
-function getRemarks(station, stationRemarks = {}) {
-  const result = []
-  const operationRemarks = Array.isArray(station?.operationRemarks) ? station.operationRemarks : []
-
-  for (const remark of operationRemarks) {
-    const text = formatRemark(remark, station)
-    if (text) result.push(text)
-  }
-
+function crewChangeText(station, stationRemarks = {}) {
   const stationName = String(station?.name || "").trim()
   const stationShortName = String(station?.shortName || "").trim()
-  const crewChange = String(
+  const text = String(
     stationRemarks?.[stationName] || stationRemarks?.[stationShortName] || ""
   ).trim()
+  if (!text) return ""
+  // 「乗務員交代（3行路へ）」→「交代　3行路」
+  return text
+    .split(" / ")
+    .map((part) => {
+      const match = part.match(/乗務員交代（(.+)へ）/)
+      if (match) return match[1]
+      // 運用スタフの「交代　1行路→3行路」など
+      return part.replace(/^(乗務員)?交代[\s　]*/, "").trim()
+    })
+    .filter(Boolean)
+    .join("　") || " "
+}
 
-  if (crewChange) result.push(crewChange)
+function relationTag(relation) {
+  const label = relation.kind === "connection"
+    ? "接続"
+    : relation.kind === "wait-pass"
+      ? "通過待"
+      : "待避"
+
+  return {
+    label,
+    body: relation.trainNo || "—",
+    type: relation.trainType || "",
+    color: relation.trainTypeColor || "",
+    warn: relation.kind !== "connection"
+  }
+}
+
+function getTags(station, relationRemarks = {}) {
+  const tags = []
+  const seen = new Set()
+  const add = (tag) => {
+    if (!tag) return
+    const key = `${tag.label}|${tag.body}`
+    if (seen.has(key)) return
+    seen.add(key)
+    tags.push(tag)
+  }
+
+  const operationRemarks = Array.isArray(station?.operationRemarks) ? station.operationRemarks : []
+  for (const remark of operationRemarks) add(operationTag(remark, station))
+
+  const stationName = String(station?.name || "").trim()
+  const relations = Array.isArray(relationRemarks?.[stationName]) ? relationRemarks[stationName] : []
+  for (const relation of relations) add(relationTag(relation))
 
   const manualRemark = String(station?.remarks || "").trim()
-  if (manualRemark) result.push(manualRemark)
+  if (manualRemark) add({ label: "", body: manualRemark })
 
-  return [...new Set(result)]
+  return tags
 }
 
-function isOperationRemark(text) {
-  return /^(出庫|入庫|入換発)/.test(String(text).trim())
-}
-
-function getRelationRemarks(station, relationRemarks = {}) {
-  const stationName = String(station?.name || "").trim()
-  const relations = Array.isArray(relationRemarks?.[stationName])
-    ? relationRemarks[stationName]
-    : []
-
-  return relations
+function Tag({ tag }) {
+  return (
+    <span className={`sf-tag ${tag.warn ? "is-warn" : ""}`.trim()}>
+      {tag.label && <b>{tag.label}</b>}
+      {tag.type && (
+        <span className="sf-tag-type" style={tag.color ? { color: tag.color } : undefined}>
+          {tag.type}
+        </span>
+      )}
+      {tag.body && <span>{tag.body}</span>}
+    </span>
+  )
 }
 
 function StaffTable({ stations = [], stationRemarks = {}, relationRemarks = {} }) {
-  return (
-    <div className="staff-table-wrap">
-      <table className="staf-table">
-        <colgroup>
-          <col style={{ width: "27%" }} />
-          <col style={{ width: "11%" }} />
-          <col style={{ width: "19%" }} />
-          <col style={{ width: "19%" }} />
-          <col style={{ width: "24%" }} />
-        </colgroup>
+  const context = { lastHour: null }
+  let previousLeave = null
 
+  return (
+    <div className="sf-table-wrap">
+      <table className="sf-table">
         <thead>
           <tr>
-            <th>駅名</th>
+            <th className="sf-col-st">駅名</th>
+            <th>着</th>
+            <th>発</th>
             <th>番線</th>
-            <th>着時刻</th>
-            <th>発時刻</th>
-            <th>記事</th>
+            <th className="sf-col-run">時分</th>
+            <th className="sf-col-note">記事</th>
           </tr>
         </thead>
 
         <tbody>
           {stations.map((station, index) => {
-            const arrival = station?.arrival || station?.arr || ""
-            const departure = station?.departure || station?.dep || ""
+            const arrival = parseTime(station?.arrival || station?.arr || "")
+            const departure = parseTime(station?.departure || station?.dep || "")
             const isPass = station?.isPass === true
             const track = getTrackDisplay(station)
-            const remarks = getRemarks(station, stationRemarks)
-            const relations = getRelationRemarks(station, relationRemarks)
+            const tags = getTags(station, relationRemarks)
+            const change = crewChangeText(station, stationRemarks)
             const isFirst = index === 0
-            const isLast = index === stations.length - 1
 
-            return (
-              <tr
-                key={index}
-                className={[
-                  isFirst ? "staff-row-first" : "",
-                  isLast ? "staff-row-last" : ""
-                ].filter(Boolean).join(" ")}
-              >
-                <td className="st-name">
-                  <div className="staff-station-name">{station?.name || ""}</div>
+            const reach = arrival || departure
+            const runTime = previousLeave && reach ? formatRunTime(reach.seconds - previousLeave.seconds) : ""
+            previousLeave = departure || arrival || previousLeave
+
+            const rowClass = [
+              index % 2 ? "is-alt" : "",
+              isPass ? "is-pass" : "",
+              change ? "has-change" : ""
+            ].filter(Boolean).join(" ")
+
+            const arrivalCell = isFirst
+              ? null
+              : isPass
+                ? <span className="sf-pass-mark">レ</span>
+                : renderTime(arrival, context)
+
+            const departureCell = isPass
+              ? renderTime(departure, context, "is-pass")
+              : renderTime(departure, context)
+
+            return [
+              <tr key={`row-${index}`} className={rowClass}>
+                <td className="sf-col-st sf-station">{station?.name || ""}</td>
+                <td className="sf-col-time">{arrivalCell}</td>
+                <td className="sf-col-time">{departureCell}</td>
+                <td className="sf-col-track">{track}</td>
+                <td className="sf-col-run">{runTime}</td>
+                <td className="sf-col-note">
+                  {tags.map((tag, tagIndex) => <Tag key={tagIndex} tag={tag} />)}
                 </td>
-
-                <td className="track-val">{track || ""}</td>
-
-                <td className="staff-time-cell">
-                  {!isPass && formatTime(arrival)}
-                </td>
-
-                <td className="staff-time-cell">
-                  {isPass ? (
-                    departure ? (
-                      <span className="pass-time">
-                        ({formatTime(departure)})
-                      </span>
-                    ) : (
-                      <span className="pass-mark">レ</span>
-                    )
-                  ) : (
-                    formatTime(departure)
-                  )}
-                </td>
-
-                <td className="rem-val">
-                  {remarks.length > 0 || relations.length > 0 ? (
-                    <div className="staff-row-remarks">
-                      {remarks.map((remark, remarkIndex) => (
-                        <div
-                          key={`remark-${remarkIndex}`}
-                          className={isOperationRemark(remark) ? "operation-remark" : "manual-remark"}
-                        >
-                          {remark}
-                        </div>
-                      ))}
-
-                      {relations.map((relation, relationIndex) => {
-                        const prefix = relation.kind === "connection"
-                          ? "連"
-                          : "待"
-                        const type = relation.trainType || "普通"
-                        const trainNo = relation.trainNo || "—"
-
-                        return (
-                          <div
-                            key={`relation-${relationIndex}`}
-                            className="relation-remark"
-                          >
-                            <span>{prefix}</span>
-                            <span className="relation-remark-spacer"> </span>
-                            <span
-                              className="relation-remark-type"
-                              style={relation.trainTypeColor ? { color: relation.trainTypeColor } : undefined}
-                            >
-                              {type}
-                            </span>
-                            <span className="relation-remark-spacer"> </span>
-                            <span>{trainNo}</span>
-                          </div>
-                        )
-                      })}
-                    </div>
-                  ) : (
-                    <span className="remark-empty"> </span>
-                  )}
-                </td>
-              </tr>
-            )
+              </tr>,
+              tags.length > 0 && (
+                <tr key={`note-${index}`} className={`sf-note-row ${index % 2 ? "is-alt" : ""}`.trim()}>
+                  <td colSpan={4}>
+                    {tags.map((tag, tagIndex) => <Tag key={tagIndex} tag={tag} />)}
+                  </td>
+                </tr>
+              ),
+              change && (
+                <tr key={`change-${index}`} className="sf-change-row">
+                  <td colSpan={6}>
+                    <div className="sf-change">交代{change.trim() ? `　${change}` : ""}</div>
+                  </td>
+                </tr>
+              )
+            ]
           })}
         </tbody>
       </table>
