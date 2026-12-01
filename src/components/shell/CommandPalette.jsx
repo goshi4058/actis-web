@@ -34,7 +34,7 @@ function operationOf(train) {
 }
 
 // Ctrl/⌘+K で開く横断検索
-function CommandPalette({ open, onClose, isAdmin, actions }) {
+function CommandPalette({ open, onClose, isAdmin, isBeta, actions }) {
   const navigate = useNavigate()
   const inputRef = useRef(null)
   const listRef = useRef(null)
@@ -119,7 +119,7 @@ function CommandPalette({ open, onClose, isAdmin, actions }) {
       }))
     }
 
-    visibleNavGroups(isAdmin)
+    visibleNavGroups(isAdmin, isBeta)
       .flatMap(group => group.items)
       .filter(item => !q || item.label.toLowerCase().includes(q) || item.path.includes(q))
       .forEach(item => result.push({
@@ -150,7 +150,7 @@ function CommandPalette({ open, onClose, isAdmin, actions }) {
     }
 
     return result
-  }, [query, trains, datasets, selectedDatasetId, setSelectedDatasetId, isAdmin, actions, navigate])
+  }, [query, trains, datasets, selectedDatasetId, setSelectedDatasetId, isAdmin, isBeta, actions, navigate])
 
   useEffect(() => {
     setSelected(0)

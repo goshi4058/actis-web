@@ -38,7 +38,7 @@ const SHORTCUTS = Object.fromEntries(
 function AppLayout({ children }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const { isAdmin } = useAuthUser()
+  const { isAdmin, isBeta } = useAuthUser()
 
   const [collapsed, setCollapsed] = useState(() => readStorage(STORAGE_NAV, "0") === "1")
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -124,6 +124,7 @@ function AppLayout({ children }) {
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         isAdmin={isAdmin}
+        isBeta={isBeta}
         actions={paletteActions}
       />
     </div>

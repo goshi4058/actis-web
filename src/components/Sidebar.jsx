@@ -5,8 +5,8 @@ import { visibleNavGroups } from "./shell/navConfig.js"
 import { useAuthUser } from "./shell/useAuthUser.js"
 
 function Sidebar({ onNavigate }) {
-  const { isAdmin } = useAuthUser()
-  const groups = visibleNavGroups(isAdmin)
+  const { isAdmin, isBeta } = useAuthUser()
+  const groups = visibleNavGroups(isAdmin, isBeta)
 
   return (
     <nav className="ax-nav" aria-label="メインナビゲーション">

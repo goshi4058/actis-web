@@ -19,6 +19,7 @@ import Upload from './pages/upload.jsx'
 import SharedDataset from './pages/SharedDataset.jsx'
 import AuthGuard from './components/AuthGuard.jsx'
 import AdminGuard from './components/AdminGuard.jsx'
+import BetaGuard from './components/BetaGuard.jsx'
 import AppLayout from './components/shell/AppLayout.jsx'
 import { DatasetProvider } from './context/DatasetContext.jsx'
 import Privacy from './pages/Privacy.jsx'
@@ -91,25 +92,25 @@ function App() {
                 <Route
                   path="/roster"
                   element={
-                    <AdminGuard>
+                    <BetaGuard>
                       <Roster />
-                    </AdminGuard>
+                    </BetaGuard>
                   }
                 />
                 <Route
                   path="/staff"
                   element={
-                    <AdminGuard>
+                    <BetaGuard>
                       <StaffRoster />
-                    </AdminGuard>
+                    </BetaGuard>
                   }
                 />
                 <Route
                   path="/staff/train/:trainNo"
                   element={
-                    <AdminGuard>
+                    <BetaGuard>
                       <Staff />
-                    </AdminGuard>
+                    </BetaGuard>
                   }
                 />
                 <Route
@@ -123,9 +124,9 @@ function App() {
                 <Route
                   path="/staff/operation/:operationName"
                   element={
-                    <AdminGuard>
+                    <BetaGuard>
                       <StaffOperation />
-                    </AdminGuard>
+                    </BetaGuard>
                   }
                 />
                 <Route

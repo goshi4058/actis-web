@@ -1,6 +1,7 @@
 // サイドバーとコマンドパレットで共有するナビゲーション定義
 // key: 「G → key」で移動するショートカット
 // admin: 管理者のみ表示
+// beta: 管理者とβユーザーのみ表示
 export const NAV_GROUPS = [
   {
     label: "概要",
@@ -22,8 +23,8 @@ export const NAV_GROUPS = [
   {
     label: "乗務",
     items: [
-      { path: "/staff", label: "スタフ", icon: "staff", tag: "β", admin: true, end: true },
-      { path: "/roster", label: "行路組み立て", icon: "users", tag: "β", admin: true },
+      { path: "/staff", label: "スタフ", icon: "staff", tag: "β", beta: true, end: true },
+      { path: "/roster", label: "行路組み立て", icon: "users", tag: "β", beta: true },
     ],
   },
   {
@@ -44,12 +45,13 @@ export const NAV_GROUPS = [
   },
 ]
 
-export function visibleNavGroups(isAdmin) {
+export function visibleNavGroups(isAdmin, isBeta = false) {
+  const canSee = item => (isAdmin || !item.admin) && (isAdmin || isBeta || !item.beta)
   return NAV_GROUPS
-    .filter(group => isAdmin || !group.admin)
+    .filter(canSee)
     .map(group => ({
       ...group,
-      items: group.items.filter(item => isAdmin || !item.admin),
+      items: group.items.filter(canSee),
     }))
     .filter(group => group.items.length > 0)
 }
