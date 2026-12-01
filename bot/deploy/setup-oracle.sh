@@ -52,17 +52,16 @@ fi
 echo "== 実行用ユーザー actis を作ります"
 id actis >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin actis
 
-echo "== リポジトリの bot/ だけを取ってきます（$BRANCH）"
+echo "== リポジトリを取ってきます（$BRANCH）"
 if [ ! -d "$APP_DIR/.git" ]; then
   rm -rf "$APP_DIR"
-  git clone --depth 1 --branch "$BRANCH" --filter=blob:none --sparse "$REPO_URL" "$APP_DIR"
+  git clone --depth 1 --branch "$BRANCH" "$REPO_URL" "$APP_DIR"
 else
   # 前回と違うブランチを指定されたら切り替える
   git config --global --add safe.directory "$APP_DIR"
   git -C "$APP_DIR" fetch --depth 1 origin "$BRANCH"
   git -C "$APP_DIR" checkout -B "$BRANCH" FETCH_HEAD
 fi
-git -C "$APP_DIR" sparse-checkout set bot
 if [ ! -f "$APP_DIR/bot/package.json" ]; then
   echo "ブランチ $BRANCH に bot/ がありません。main に入る前は ACTIS_BRANCH=bot/discord-bot を付けて実行してください" >&2
   exit 1
