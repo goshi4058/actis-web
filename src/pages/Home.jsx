@@ -162,7 +162,7 @@ function Home() {
 
       <a
         className="ax-card ax-discord"
-        href="https://discord.gg/vda3nRvfQd"
+        href="https://discord.gg/d6wh6KtYB4"
         target="_blank"
         rel="noopener noreferrer"
       >

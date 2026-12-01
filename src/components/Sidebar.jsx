@@ -36,7 +36,7 @@ function Sidebar({ onNavigate }) {
       ))}
 
       <div className="ax-nav-foot">
-        <a className="ax-nav-discord" href="https://discord.gg/vda3nRvfQd" target="_blank" rel="noopener noreferrer">
+        <a className="ax-nav-discord" href="https://discord.gg/d6wh6KtYB4" target="_blank" rel="noopener noreferrer">
           <DiscordSymbol color="white" height={11} />
           公式Discord
         </a>

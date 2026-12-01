@@ -5,7 +5,7 @@ import DiscordSymbol from "../components/brand/DiscordSymbol.jsx"
 import { useAuthUser } from "../components/shell/useAuthUser.js"
 import "./Landing.css"
 
-const DISCORD_URL = "https://discord.gg/vda3nRvfQd"
+const DISCORD_URL = "https://discord.gg/d6wh6KtYB4"
 
 const FEATURES = [
   { path: "/board", icon: "board", title: "駅発車標", text: "フルカラー／3色LEDの発車標。停車駅や待避・接続の案内も流れます。" },

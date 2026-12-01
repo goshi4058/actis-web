@@ -106,7 +106,7 @@ function Terms() {
         <section>
           <h2>第11条（お問い合わせ）</h2>
           <p>本規約または本サービスに関するお問い合わせは、以下のDiscordサーバーからお問い合わせください。</p>
-          <p><a href="https://discord.gg/vda3nRvfQd" target="_blank" rel="noopener noreferrer">ACTIS Discordサーバー</a></p>
+          <p><a href="https://discord.gg/d6wh6KtYB4" target="_blank" rel="noopener noreferrer">ACTIS Discordサーバー</a></p>
         </section>
 
         <section className="privacy-meta">
