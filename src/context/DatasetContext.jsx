@@ -20,6 +20,7 @@ import {
   database
 } from "../firebase/config"
 import { ensureSampleDataset } from "../data/sampleDataset"
+import { getUserData } from "../data/userData"
 
 
 const STORAGE_KEY =
@@ -168,11 +169,13 @@ export function DatasetProvider({ children }) {
       await waitForUser()
 
     if (!user) {
-
-      setDatasets([])
-      setSelectedDatasetIdState("")
-      return []
-
+      // ログインしていないときは、サンプルダイヤだけを見られるようにする
+      const guest = await getUserData(null, "datasets")
+      const guestList = Object.entries(guest.val() || {})
+        .map(([id, dataset]) => normalizeDataset(id, dataset))
+      setDatasets(guestList)
+      setSelectedDatasetIdState(guestList[0]?.id || "")
+      return guestList
     }
 
     // 初めて使うアカウントには、サンプルダイヤを1回だけ自動で追加する
@@ -306,6 +309,23 @@ export function DatasetProvider({ children }) {
       cancelled = true
     }
 
+  }, [])
+
+
+  // ログイン・ログアウトしたら、表示するダイヤを読み込み直す
+  useEffect(() => {
+    let lastUid
+    return onAuthStateChanged(auth, user => {
+      const uid = user?.uid || null
+      if (lastUid !== undefined && lastUid !== uid) {
+        setLoading(true)
+        reloadDatasets()
+          .catch(err => console.error("Dataset reload error:", err))
+          .finally(() => setLoading(false))
+      }
+      lastUid = uid
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
 

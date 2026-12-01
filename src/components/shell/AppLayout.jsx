@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { useLocation, useNavigate } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
 import Header from "../Header.jsx"
 import Sidebar from "../Sidebar.jsx"
 import CommandPalette from "./CommandPalette.jsx"
@@ -38,7 +38,8 @@ const SHORTCUTS = Object.fromEntries(
 function AppLayout({ children }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const { isAdmin } = useAuthUser()
+  const { user, isAdmin, authChecked } = useAuthUser()
+  const isPublicPage = /^\/(login|privacy|terms|share)(\/|$)/.test(location.pathname)
 
   const [collapsed, setCollapsed] = useState(() => readStorage(STORAGE_NAV, "0") === "1")
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -113,7 +114,18 @@ function AppLayout({ children }) {
       <Sidebar onNavigate={() => setMobileOpen(false)} />
       {mobileOpen && <div className="ax-scrim" onClick={() => setMobileOpen(false)} />}
 
-      <main className="ax-main">{children}</main>
+      <main className="ax-main">
+        {authChecked && !user && !isPublicPage && (
+          <div className="ax-guest">
+            <span>
+              ログインしていないため、サンプルのダイヤ「ACTIS本線（サンプル）」を表示しています。
+              自分のダイヤを使うにはログインしてください。
+            </span>
+            <Link className="ax-btn sm primary" to="/login">ログイン</Link>
+          </div>
+        )}
+        {children}
+      </main>
 
       <CommandPalette
         open={paletteOpen}

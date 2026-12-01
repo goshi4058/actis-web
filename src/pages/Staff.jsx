@@ -4,10 +4,6 @@ import {  useEffect,
   useState
 } from "react"
 
-import {
-  ref,
-  get
-} from "firebase/database"
 
 import {
   onAuthStateChanged
@@ -18,10 +14,7 @@ import {
   useSearchParams
 } from "react-router-dom"
 
-import {
-  auth,
-  database
-} from "../firebase/config"
+import { auth } from "../firebase/config"
 
 import StaffCard from "../components/staff/StaffCard"
 import { useDataset } from "../context/DatasetContext"
@@ -30,6 +23,8 @@ import { getWaitAndConnectionRelations } from "../utils/trainRelations"
 
 
 // OUD2 の Operation に書かれた時刻（548 / 0548 / 54800 など）を 5:48 の形にする
+import { getUserData } from "../data/userData"
+
 function formatOperationNoteTime(value) {
   const text = String(value || "").trim()
   if (!/^\d{3,6}$/.test(text)) return text
@@ -506,28 +501,13 @@ function Staff() {
             await getCurrentUser()
 
 
-          if (
-            !user
-          ) {
-
-            setError(
-              "ACTISアカウントにログインしてください。"
-            )
-
-            return
-
-          }
-
-
           let data = null
 
           if (trainId) {
             const snapshot =
-              await get(
-                ref(
-                  database,
-                  `users/${user.uid}/trains/${trainId}`
-                )
+              await getUserData(
+                user,
+                `trains/${trainId}`
               )
 
             if (snapshot.exists()) {
@@ -537,11 +517,9 @@ function Staff() {
 
           if (!data && trainNo) {
             const snapshot =
-              await get(
-                ref(
-                  database,
-                  `users/${user.uid}/trains`
-                )
+              await getUserData(
+                user,
+                "trains"
               )
 
             if (snapshot.exists()) {
@@ -615,11 +593,9 @@ function Staff() {
 
           // 待避・連絡判定用に、同一データセットの全列車を保持する。
           const trainSnapshot =
-            await get(
-              ref(
-                database,
-                "users/" + user.uid + "/trains"
-              )
+            await getUserData(
+              user,
+              "trains"
             )
 
           const loadedTrains = trainSnapshot.exists()
@@ -638,11 +614,9 @@ function Staff() {
           let loadedCrewRosters = []
 
           if (effectiveDatasetId) {
-            const rosterSnapshot = await get(
-              ref(
-                database,
-                `users/${user.uid}/datasets/${effectiveDatasetId}/crewRosters`
-              )
+            const rosterSnapshot = await getUserData(
+              user,
+              `datasets/${effectiveDatasetId}/crewRosters`
             )
 
             if (rosterSnapshot.exists()) {

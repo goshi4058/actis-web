@@ -437,6 +437,21 @@ textarea:focus {
   overflow-x: hidden;
 }
 
+.ax-guest {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid #f0d79a;
+  border-radius: var(--ax-radius);
+  background: #fff8e6;
+  color: #6b4e00;
+  font-size: 13px;
+}
+
 /* =========================================================
    ページ共通パーツ
 ========================================================= */

@@ -1,10 +1,10 @@
 import {useEffect,useMemo,useState} from "react"
 import {onAuthStateChanged} from "firebase/auth"
-import {get,ref} from "firebase/database"
-import {auth,database} from "../firebase/config"
+import { auth } from "../firebase/config"
 import {useDataset} from "../context/DatasetContext"
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
+import { getUserData } from "../data/userData"
 import "./DepartureBoard.css"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
 
@@ -152,13 +152,9 @@ export default function DepartureBoard(){
     ;(async()=>{
       try{
         const u=await userReady()
-        if(!u){
-          setError("ACTISアカウントにログインしてください。")
-          return
-        }
         const [a,b]=await Promise.all([
-          get(ref(database,"users/"+u.uid+"/lines")),
-          get(ref(database,"users/"+u.uid+"/trains"))
+          getUserData(u,"lines"),
+          getUserData(u,"trains")
         ])
         const ls=a.exists()?a.val():{}
         const ts=b.exists()?b.val():{}

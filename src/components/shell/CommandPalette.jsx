@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
-import { get, ref } from "firebase/database"
-import { auth, database } from "../../firebase/config"
+import { auth } from "../../firebase/config"
+import { getUserData } from "../../data/userData"
 import { useDataset } from "../../context/DatasetContext"
 import Icon from "./Icon.jsx"
 import { datasetLabel, visibleNavGroups } from "./navConfig.js"
@@ -57,13 +57,8 @@ function CommandPalette({ open, onClose, isAdmin, actions }) {
     if (!open || trains !== null) {
       return
     }
-    const user = auth.currentUser
-    if (!user) {
-      setTrains([])
-      return
-    }
     let cancelled = false
-    get(ref(database, `users/${user.uid}/trains`))
+    getUserData(auth.currentUser, "trains")
       .then(snapshot => {
         if (cancelled) {
           return

@@ -4,10 +4,6 @@ import {
   useState
 } from "react"
 
-import {
-  ref,
-  get
-} from "firebase/database"
 
 import {
   onAuthStateChanged
@@ -18,11 +14,10 @@ import {
   useDataset
 } from "../context/DatasetContext"
 
-import {
-  auth,
-  database
-} from "../firebase/config"
+import { auth } from "../firebase/config"
 
+
+import { getUserData } from "../data/userData"
 
 function getCurrentUser() {
 
@@ -113,33 +108,16 @@ function Lines() {
             await getCurrentUser()
 
 
-          if (
-            !user
-          ) {
-
-            setError(
-              "ACTISアカウントにログインしてください。"
-            )
-
-            return
-
-          }
-
-
           /*
            * ==================================
-           * 自分の路線データのみ
+           * 自分の路線データのみ（未ログインならサンプル）
            * ==================================
            */
 
           const snapshot =
-            await get(
-
-              ref(
-                database,
-                `users/${user.uid}/lines`
-              )
-
+            await getUserData(
+              user,
+              "lines"
             )
 
 

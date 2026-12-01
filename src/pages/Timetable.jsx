@@ -10,15 +10,8 @@ import {
   onAuthStateChanged
 } from "firebase/auth"
 
-import {
-  get,
-  ref
-} from "firebase/database"
 
-import {
-  auth,
-  database
-} from "../firebase/config"
+import { auth } from "../firebase/config"
 
 import {
   useDataset
@@ -26,6 +19,7 @@ import {
 
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
+import { getUserData } from "../data/userData"
 
 
 function getCurrentUser() {
@@ -734,36 +728,13 @@ function Timetable() {
           const user =
             await getCurrentUser()
 
-          if (!user) {
-
-            setError(
-              "ACTISアカウントにログインしてください。"
-            )
-
-            return
-
-          }
-
           const [
             linesSnapshot,
             trainsSnapshot
           ] =
             await Promise.all([
-
-              get(
-                ref(
-                  database,
-                  `users/${user.uid}/lines`
-                )
-              ),
-
-              get(
-                ref(
-                  database,
-                  `users/${user.uid}/trains`
-                )
-              )
-
+              getUserData(user, "lines"),
+              getUserData(user, "trains")
             ])
 
           if (cancelled) {

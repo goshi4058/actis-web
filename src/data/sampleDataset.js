@@ -59,8 +59,8 @@ function buildSampleRosters(trainData) {
   }
 }
 
-// サンプルダイヤを追加する（すでにあれば上書き）
-export async function addSampleDataset(uid) {
+// サンプルダイヤの書き込み内容（multi-path update 用）を作る
+export async function buildSampleUpdates(uid) {
   const { default: text } = await import("./sample-actis-honsen.oud2?raw")
   const parsed = parseOud2(text, SAMPLE_FILE_NAME)
 
@@ -68,6 +68,7 @@ export async function addSampleDataset(uid) {
     datasetId: SAMPLE_DATASET_ID,
     name: SAMPLE_DATASET_NAME,
     uploadedAt: SAMPLE_UPLOADED_AT,
+    now: SAMPLE_UPLOADED_AT,
     extra: { isSample: true },
   })
 
@@ -75,8 +76,13 @@ export async function addSampleDataset(uid) {
   Object.entries(rosters).forEach(([id, roster]) => {
     if (roster) updates[`users/${uid}/datasets/${SAMPLE_DATASET_ID}/crewRosters/${id}`] = roster
   })
-  updates[`users/${uid}/sampleSeededAt`] = Date.now()
+  return updates
+}
 
+// サンプルダイヤを追加する（すでにあれば上書き）
+export async function addSampleDataset(uid) {
+  const updates = await buildSampleUpdates(uid)
+  updates[`users/${uid}/sampleSeededAt`] = Date.now()
   await update(ref(database), updates)
   return SAMPLE_DATASET_ID
 }

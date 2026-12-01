@@ -7,20 +7,13 @@ import {
   useState
 } from "react"
 
-import {
-  ref,
-  get
-} from "firebase/database"
 
 import {
   Link,
   useSearchParams
 } from "react-router-dom"
 
-import {
-  auth,
-  database
-} from "../firebase/config"
+import { auth } from "../firebase/config"
 
 import {
   useDataset
@@ -28,6 +21,7 @@ import {
 
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
+import { currentUserReady, getUserData } from "../data/userData"
 
 
 function getDirectionLabel(
@@ -884,28 +878,12 @@ function Trains() {
 
 
           const user =
-            auth.currentUser
-
-
-          if (!user) {
-
-            setError(
-              "Discordでログインしてください。"
-            )
-
-            return
-
-          }
-
+            await currentUserReady(auth)
 
           const snapshot =
-            await get(
-
-              ref(
-                database,
-                `users/${user.uid}/trains`
-              )
-
+            await getUserData(
+              user,
+              "trains"
             )
 
 

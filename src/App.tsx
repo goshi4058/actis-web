@@ -65,9 +65,7 @@ function App() {
                 <Route
                   path="/trains"
                   element={
-                    <AuthGuard>
-                      <Trains />
-                    </AuthGuard>
+                    <Trains />
                   }
                 />
                 <Route
@@ -113,9 +111,7 @@ function App() {
                 <Route
                   path="/staff/:trainId"
                   element={
-                    <AuthGuard>
-                      <Staff />
-                    </AuthGuard>
+                    <Staff />
                   }
                 />
                 <Route
@@ -128,14 +124,12 @@ function App() {
                 />
                 <Route
                   path="/board"
-                  element={<AuthGuard><DepartureBoard /></AuthGuard>}
+                  element={<DepartureBoard />}
                 />
                 <Route
                   path="/timetable"
                   element={
-                    <AuthGuard>
-                      <Timetable />
-                    </AuthGuard>
+                    <Timetable />
                   }
                 />
                 <Route
@@ -149,9 +143,7 @@ function App() {
                 <Route
                   path="/lines"
                   element={
-                    <AuthGuard>
-                      <Lines />
-                    </AuthGuard>
+                    <Lines />
                   }
                 />
                 <Route
