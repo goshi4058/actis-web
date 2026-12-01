@@ -6,6 +6,7 @@ ACTIS の Discord bot（常駐）。今できること:
 - **状態表示**: メンバー一覧に「🚆 ACTIS Web v0.2.2.1」のように最新の番号を出す（30分ごとに更新）
 - **`/actis サイト`**（`/actis site`）: サイトへのリンク
 - **`/actis 最新情報`**（`/actis latest`）: 最新のお知らせを本人だけに表示
+- **`/招待リンク`**（`/invite`）: bot の名前でサーバーの招待リンクを作る（開いた人には「ACTIS から招待されました」と出る）。サーバー管理の権限がある人だけ。期限・回数・最初に開くチャンネルを選べる。bot に「招待を作成」権限が必要
 
 お知らせの文面（タイトル・リンク・フッター・ロールメンション・深夜のサイレント）は `src/lib/updateNote.js` にまとめてあり、Actions の送信と bot のコマンドで同じものを使う。
 
@@ -30,7 +31,7 @@ main に push ──▶ GitHub Actions ──▶ bot/scripts/announce.js ──(
 2. General Information の **Application ID** を控える
 3. Bot → Reset Token で **トークン** を控える（他人に見せない）。Public Bot はオフでよい
 4. OAuth2 → URL Generator で scopes に `bot` と `applications.commands`、権限に
-   View Channels・Send Messages・Embed Links・**Mention @everyone, @here, and All Roles**（通知ロールがメンション不可の設定でも鳴らすため）を選び、出た URL でサーバーに招待
+   View Channels・Send Messages・Embed Links・Create Invite・**Mention @everyone, @here, and All Roles**（通知ロールがメンション不可の設定でも鳴らすため）を選び、出た URL でサーバーに招待
    - お知らせチャンネルがアナウンスチャンネルで、フォロー先にも公開したいなら Manage Messages も
 5. お知らせチャンネルのチャンネル ID を控える（開発者モード → 右クリック → ID をコピー）
 
