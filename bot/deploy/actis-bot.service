@@ -1,0 +1,21 @@
+[Unit]
+Description=ACTIS Discord bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=actis
+WorkingDirectory=/opt/actis-web/bot
+EnvironmentFile=/etc/actis-bot.env
+ExecStart=/usr/bin/node src/index.js
+Restart=always
+RestartSec=10
+# 1GB の小さい VM でもほかを圧迫しないように
+MemoryMax=400M
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

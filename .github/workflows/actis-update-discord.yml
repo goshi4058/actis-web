@@ -5,6 +5,8 @@ name: ACTIS Update Discord
 # - タイトル「🚆 ACTIS Web アップデート vX.Y.Z」とサイトへのリンクは自動で付く（バージョンはファイル名から）
 # - お知らせファイルが追加されていない push では何も送らない
 # - 一度送ったファイルを書き換えても再送しない
+# - ACTIS bot の名前で送る（secrets.DISCORD_BOT_TOKEN と vars.DISCORD_UPDATE_CHANNEL_ID）。
+#   未設定のあいだは従来の secrets.DISCORD_WEBHOOK_URL で送る
 
 on:
   push:
@@ -25,6 +27,13 @@ on:
 
 permissions:
   contents: write
+
+env:
+  # お知らせでメンションするロール（テスト配信には付けない）。空にするとメンションなし
+  MENTION_ROLE_ID: "1541632259075866674"
+  # 日本時間でこの時間帯はサイレント送信（通知音・プッシュ通知なし）
+  QUIET_START_HOUR: "22"
+  QUIET_END_HOUR: "7"
 
 jobs:
   notify:
@@ -71,67 +80,33 @@ jobs:
           echo "送るお知らせ:"
           cat /tmp/notes.txt
 
+      - name: Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
       - name: Send to Discord
         env:
+          # bot の名前で送る（bot/README.md 参照）。未設定なら下の Webhook で送る
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_UPDATE_CHANNEL_ID: ${{ vars.DISCORD_UPDATE_CHANNEL_ID }}
+          DISCORD_CROSSPOST: ${{ vars.DISCORD_CROSSPOST }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           MODE: ${{ steps.find.outputs.mode }}
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import json, os, re, urllib.error, urllib.request
-
-          url = os.environ.get("DISCORD_WEBHOOK_URL")
-          if not url:
-              raise SystemExit("DISCORD_WEBHOOK_URL is not configured.")
-
-          def post(title, description, footer):
-              payload = {
-                  "username": "ACTIS Update",
-                  "embeds": [{
-                      "title": title,
-                      "description": description[:4096],
-                      "url": "https://actis-web.pages.dev/",
-                      "footer": {"text": footer},
-                  }],
-              }
-              req = urllib.request.Request(
-                  url,
-                  data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-                  headers={"Content-Type": "application/json", "User-Agent": "ACTIS-Update/1.0"},
-                  method="POST",
-              )
-              try:
-                  with urllib.request.urlopen(req) as res:
-                      if res.status >= 300:
-                          raise SystemExit(f"Discord returned HTTP {res.status}")
-              except urllib.error.HTTPError as e:
-                  print(f"Discord HTTP {e.code}: {e.read().decode('utf-8', errors='replace')}")
-                  raise
-
-          if os.environ["MODE"] == "test":
-              post("🚆 ACTIS Web アップデート（テスト）",
-                   "これはACTISのDiscord更新通知のテスト配信です。\n\n実際のサイト更新ではありません。",
-                   "ACTIS Web")
-              raise SystemExit(0)
-
-          paths = [p for p in open("/tmp/notes.txt", encoding="utf-8").read().splitlines() if p]
-          if not paths:
-              print("送るお知らせはありません。")
-              if os.environ["MODE"] == "previous":
-                  raise SystemExit("お知らせファイルがありません。")
-          for path in paths:
-              m = re.search(r"v(\d+(?:\.\d+)+)\.md$", path)
-              version = m.group(1) if m else ""
-              text = open(path, encoding="utf-8").read().strip()
-              if not text:
-                  print(f"{path} が空なので送りません。")
-                  continue
-              post(f"🚆 ACTIS Web アップデート v{version}" if version else "🚆 ACTIS Web アップデート",
-                   text,
-                   f"ACTIS Web v{version}" if version else "ACTIS Web")
-              print(f"送信しました: {path}")
-          PY
+          # 送信処理と文面は bot/scripts/announce.js・bot/src/lib/updateNote.js（bot と共通）
+          if [ "$MODE" = "test" ]; then
+            node bot/scripts/announce.js --test
+            exit 0
+          fi
+          mapfile -t NOTES < /tmp/notes.txt
+          if [ "$MODE" = "previous" ]; then
+            node bot/scripts/announce.js --require-files "${NOTES[@]}"
+          else
+            node bot/scripts/announce.js "${NOTES[@]}"
+          fi
 
       - name: Move notification marker
         if: steps.find.outputs.mode == 'push'
