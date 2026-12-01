@@ -28,34 +28,58 @@ function shiftHHMM(hhmm, delta) {
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`
 }
 
-// 01運用の列車から、行路組み立ての見本を2本作る
+// 停車する駅（通過しない・時刻がある）から名前で探す。無ければ真ん中あたりの停車駅
+function stopAt(train, preferred) {
+  const stops = (train?.stations || []).filter(st => !st.isPass && (st.arrival || st.departure))
+  if (stops.length === 0) return null
+  const inner = stops.slice(1, -1)
+  return inner.find(st => st.name === preferred) || inner[Math.floor(inner.length / 2)] || stops[0]
+}
+
+// 01運用の列車から、行路組み立ての見本を3本作る。
+//   1行路 → 2行路 は 5本目の列車の途中（西川）で、
+//   2行路 → 3行路 は 8本目の列車の途中（緑ヶ丘）で乗務員交代する。
 function buildSampleRosters(trainData) {
   const chain = Object.values(trainData)
     .filter(train => train.unyo === "01運用")
     .sort((a, b) => (a.operationSequence || 0) - (b.operationSequence || 0))
 
-  const make = (name, list, withBreak) => {
+  // list: 担当する列車。startAt / endAt: 最初・最後の列車で途中から乗る・途中で降りる駅
+  const make = (name, list, { withBreak = false, startAt = null, endAt = null } = {}) => {
     if (list.length === 0) return null
-    const first = list[0].stations[0]
-    const last = list[list.length - 1].stations[list[list.length - 1].stations.length - 1]
+    const firstTrain = list[0]
+    const lastTrain = list[list.length - 1]
+    const first = startAt || firstTrain.stations[0]
+    const last = endAt || lastTrain.stations[lastTrain.stations.length - 1]
     const items = [
-      { type: "report", station: first.name, time: shiftHHMM(toHHMM(first.departure), -20), addedAt: 1 },
+      { type: "report", station: first.name, time: shiftHHMM(toHHMM(first.departure || first.arrival), -20), addedAt: 1 },
     ]
     list.forEach((train, i) => {
-      items.push({ type: "train", trainId: train.trainId, trainNo: train.trainNo, startDutyStation: "", endDutyStation: "", addedAt: 10 + i })
+      items.push({
+        type: "train",
+        trainId: train.trainId,
+        trainNo: train.trainNo,
+        startDutyStation: i === 0 && startAt ? startAt.name : "",
+        endDutyStation: i === list.length - 1 && endAt ? endAt.name : "",
+        addedAt: 10 + i,
+      })
       if (withBreak && i === 1 && list[i + 1]) {
         const end = train.stations[train.stations.length - 1]
         const nextStart = list[i + 1].stations[0]
         items.push({ type: "break", station: end.name, time: shiftHHMM(toHHMM(end.arrival), 2), endTime: shiftHHMM(toHHMM(nextStart.departure), -3), addedAt: 20 })
       }
     })
-    items.push({ type: "finish", station: last.name, time: shiftHHMM(toHHMM(last.arrival), 15), addedAt: 99 })
+    items.push({ type: "finish", station: last.name, time: shiftHHMM(toHHMM(last.arrival || last.departure), 15), addedAt: 99 })
     return { name, crewType: "運転士", group: "中央乗務区", items, createdAt: SAMPLE_UPLOADED_AT, updatedAt: SAMPLE_UPLOADED_AT }
   }
 
+  const change1 = chain[4] ? stopAt(chain[4], "西川") : null
+  const change2 = chain[7] ? stopAt(chain[7], "緑ヶ丘") : null
+
   return {
-    sample_roster_1: make("1行路", chain.slice(0, 4), true),
-    sample_roster_2: make("2行路", chain.slice(4, 8), false),
+    sample_roster_1: make("1行路", chain.slice(0, 5), { withBreak: true, endAt: change1 }),
+    sample_roster_2: make("2行路", chain.slice(4, 8), { startAt: change1, endAt: change2 }),
+    sample_roster_3: make("3行路", chain.slice(7, 11), { startAt: change2 }),
   }
 }
 

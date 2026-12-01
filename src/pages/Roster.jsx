@@ -1089,7 +1089,7 @@ function Roster() {
                       const level = row.issues.some(i => i.level === "error") ? "error" : row.issues.some(i => i.level === "warn") ? "warn" : ""
 
                       return (
-                        <Fragment key={`${row.item.type}-${row.item.trainId || ""}-${row.item.addedAt || index}`}>
+                        <Fragment key={`${selectedRoster?.id || ""}-${row.item.type}-${row.item.trainId || ""}-${row.item.addedAt || index}`}>
                           {gap !== null && gap > 0 && (
                             <div className="rs-gap">
                               <span className="ax-num">{formatDuration(gap)}</span>
