@@ -5,7 +5,9 @@ set -euo pipefail
 APP_DIR="/opt/actis-web"
 ENV_FILE="/etc/actis-bot.env"
 
-sudo -u actis git -C "$APP_DIR" pull --ff-only
+BRANCH="$(sudo -u actis git -C "$APP_DIR" branch --show-current)"
+sudo -u actis git -C "$APP_DIR" fetch --depth 1 origin "$BRANCH"
+sudo -u actis git -C "$APP_DIR" reset --hard FETCH_HEAD
 sudo -u actis bash -c "cd '$APP_DIR/bot' && npm ci --omit=dev"
 if [ "${1:-}" = "--commands" ]; then
   sudo -u actis bash -c "cd '$APP_DIR/bot' && set -a && . '$ENV_FILE' && npm run deploy-commands"
