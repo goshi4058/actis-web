@@ -19,6 +19,7 @@ import {
   auth,
   database
 } from "../firebase/config"
+import { ensureSampleDataset } from "../data/sampleDataset"
 
 
 const STORAGE_KEY =
@@ -172,6 +173,17 @@ export function DatasetProvider({ children }) {
       setSelectedDatasetIdState("")
       return []
 
+    }
+
+    // 初めて使うアカウントには、サンプルダイヤを1回だけ自動で追加する
+    try {
+      await ensureSampleDataset(user.uid)
+    }
+    catch (err) {
+      console.error(
+        "Sample dataset error:",
+        err
+      )
     }
 
     const snapshot =

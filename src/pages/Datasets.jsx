@@ -21,6 +21,7 @@ import {
 import {
   useDataset
 } from "../context/DatasetContext"
+import { SAMPLE_DATASET_ID, addSampleDataset } from "../data/sampleDataset"
 
 
 
@@ -407,6 +408,27 @@ function Datasets() {
   // 削除
   // ========================================
 
+  const addSample =
+    async () => {
+      const user = auth.currentUser
+      if (!user) return
+      try {
+        setSaving(true)
+        setError("")
+        await addSampleDataset(user.uid)
+        await loadDatasets()
+        await reloadDatasets(selectedDatasetId || SAMPLE_DATASET_ID)
+      }
+      catch (err) {
+        console.error("Sample dataset add error:", err)
+        setError(`サンプルダイヤを追加できませんでした: ${err.message}`)
+      }
+      finally {
+        setSaving(false)
+      }
+    }
+
+
   const deleteDataset =
     async (
       dataset
@@ -617,19 +639,33 @@ function Datasets() {
 
         </div>
 
-        <button
-          type="button"
-          onClick={() =>
-            navigate(
-              "/upload"
-            )
-          }
-          disabled={
-            saving
-          }
-        >
-          OUD2を追加
-        </button>
+        <div className="ax-actions">
+          {!datasets.some(dataset => dataset.id === SAMPLE_DATASET_ID) && (
+            <button
+              type="button"
+              className="ax-btn"
+              onClick={addSample}
+              disabled={saving}
+              title="架空の路線「ACTIS本線」のダイヤを追加します"
+            >
+              サンプルダイヤを追加
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() =>
+              navigate(
+                "/upload"
+              )
+            }
+            disabled={
+              saving
+            }
+          >
+            OUD2を追加
+          </button>
+        </div>
 
       </div>
 
@@ -778,6 +814,9 @@ function Datasets() {
                           {dataset.name ||
                             firstFile.fileName ||
                             "名称未設定ダイヤ"}
+                          {dataset.isSample && (
+                            <span className="ax-pill" style={{ marginLeft: 8, verticalAlign: "middle" }}>サンプル</span>
+                          )}
                         </h2>
 
                         <p>

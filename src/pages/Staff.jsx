@@ -28,6 +28,17 @@ import { useDataset } from "../context/DatasetContext"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
 
 
+
+// OUD2 の Operation に書かれた時刻（548 / 0548 / 54800 など）を 5:48 の形にする
+function formatOperationNoteTime(value) {
+  const text = String(value || "").trim()
+  if (!/^\d{3,6}$/.test(text)) return text
+  const hm = text.length <= 4 ? text : text.slice(0, -2)
+  const second = text.length <= 4 ? "00" : text.slice(-2)
+  const time = `${Number(hm.slice(0, -2) || 0)}:${hm.slice(-2)}`
+  return second === "00" ? time : `${time}:${second}`
+}
+
 function getCurrentUser() {
 
   return new Promise(
@@ -265,8 +276,9 @@ function applyTerminalOperations(
                     "",
 
                   time:
-                    note.time ||
-                    "",
+                    formatOperationNoteTime(
+                      note.time
+                    ),
 
                   trackName:
                     note.trackName ||
@@ -358,8 +370,9 @@ function applyTerminalOperations(
                     "",
 
                   time:
-                    note.time ||
-                    "",
+                    formatOperationNoteTime(
+                      note.time
+                    ),
 
                   trackName:
                     note.trackName ||
