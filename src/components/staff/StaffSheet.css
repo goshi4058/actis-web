@@ -549,3 +549,18 @@
 .sf-sheet.is-night .sf-tag-type {
   filter: brightness(1.7) saturate(.8);
 }
+
+.sf-route-label {
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--sf-ink);
+  color: var(--sf-paper);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.sf-route-sub {
+  color: var(--sf-ink2);
+  font-size: 12px;
+  white-space: nowrap;
+}

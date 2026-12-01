@@ -24,6 +24,7 @@ import { getWaitAndConnectionRelations } from "../utils/trainRelations"
 
 // OUD2 の Operation に書かれた時刻（548 / 0548 / 54800 など）を 5:48 の形にする
 import { getUserData } from "../data/userData"
+import { crewChangesForTrain } from "../utils/crewChange"
 
 function formatOperationNoteTime(value) {
   const text = String(value || "").trim()
@@ -668,7 +669,9 @@ function Staff() {
           }
 
           setAllCrewRosters(loadedCrewRosters)
-          setRosterInfo(matchedRoster)
+          // 行路ごとのスタフ（行路スタフから開いたとき）だけ、行路の目線で表示する。
+          // 列車一覧などから開いたときは列車全体を表示し、交代はすべての行路から拾う。
+          setRosterInfo(rosterIdFromUrl ? matchedRoster : null)
 
           if (
             effectiveDatasetId &&
@@ -1121,69 +1124,11 @@ function Staff() {
     allTrains
   )
 
-  const rosterStationRemarks = (() => {
-    const result = {}
-    const currentRosterId = String(rosterInfo?.id || "")
-    const currentTrainId = String(train?.id || trainId || "")
-    const currentTrainNo = String(train?.trainNo || "").trim()
-
-    const findOtherRosterNames = (stationName, mode) => {
-      const station = String(stationName || "").trim()
-      if (!station) return []
-
-      const names = []
-
-      for (const roster of allCrewRosters) {
-        if (String(roster?.id || "") === currentRosterId) continue
-
-        const items = Array.isArray(roster?.items) ? roster.items : []
-        const hasMatchingExchange = items.some(item => {
-          if (item?.type !== "train") return false
-
-          const sameTrain =
-            (currentTrainId && String(item?.trainId || "") === currentTrainId) ||
-            (!item?.trainId && currentTrainNo && String(item?.trainNo || "").trim() === currentTrainNo)
-
-          if (!sameTrain) return false
-
-          if (mode === "before") {
-            return String(item?.endDutyStation || "").trim() === station
-          }
-
-          return String(item?.startDutyStation || "").trim() === station
-        })
-
-        if (hasMatchingExchange) {
-          const name = String(roster?.name || "").trim()
-          if (name && !names.includes(name)) names.push(name)
-        }
-      }
-
-      return names
-    }
-
-    const before = String(currentRosterItem?.startDutyStation || "").trim()
-    const after = String(currentRosterItem?.endDutyStation || "").trim()
-
-    if (before) {
-      const names = findOtherRosterNames(before, "before")
-      result[before] = names.length
-        ? `乗務員交代（${names.join(" / ")}へ）`
-        : "乗務員交代"
-    }
-
-    if (after) {
-      const names = findOtherRosterNames(after, "after")
-      const text = names.length
-        ? `乗務員交代（${names.join(" / ")}へ）`
-        : "乗務員交代"
-      result[after] = result[after]
-        ? `${result[after]} / ${text}`
-        : text
-    }
-
-    return result
-  })()
+  // 行路ごとのスタフは乗務する区間だけを描くので、交代の破線は出さない。
+  // 列車ごとのスタフでは、この列車を分けて乗るすべての行路の交代を出す。
+  const rosterStationRemarks = rosterIdFromUrl
+    ? {}
+    : crewChangesForTrain(train, allCrewRosters)
 
   return (
 
@@ -1276,6 +1221,7 @@ function Staff() {
           previousTrainNoOverride={previousRosterTrainItem?.trainNo || ""}
           previousTrainIdOverride={previousRosterTrainItem?.trainId || ""}
           rosterName={rosterInfo?.name || ""}
+          dutyOnly={Boolean(rosterIdFromUrl && rosterInfo)}
         />
 
       </div>

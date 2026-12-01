@@ -121,7 +121,8 @@ function StaffCard({
   previousTrainNoOverride = "",
   nextTrainIdOverride = "",
   previousTrainIdOverride = "",
-  rosterName = ""
+  rosterName = "",
+  dutyOnly = false
 }) {
   const navigate = useNavigate()
   const [night, toggleNight] = useStaffNightMode()
@@ -199,9 +200,11 @@ function StaffCard({
   const typeText = readableTextColor(typeColor)
   const dutyStart = String(rosterItem?.startDutyStation || "").trim()
   const dutyEnd = String(rosterItem?.endDutyStation || "").trim()
-  const dutySection = rosterItem
-    ? `${dutyStart || origin} 〜 ${dutyEnd || destination}`
-    : `${origin} 〜 ${destination}`
+  const dutySection = dutyOnly
+    ? `${stations[0]?.name || dutyStart || origin} 〜 ${stations.at(-1)?.name || dutyEnd || destination}`
+    : rosterItem
+      ? `${dutyStart || origin} 〜 ${dutyEnd || destination}`
+      : `${origin} 〜 ${destination}`
 
   return (
     <article
@@ -237,9 +240,13 @@ function StaffCard({
       </header>
 
       <div className="sf-route">
-        <b>{origin}</b>
+        {dutyOnly && <span className="sf-route-label">乗務</span>}
+        <b>{dutyOnly ? stations[0]?.name || origin : origin}</b>
         <span className="sf-arrow" aria-hidden="true" />
-        <b>{destination}</b>
+        <b>{dutyOnly ? stations.at(-1)?.name || destination : destination}</b>
+        {dutyOnly && (
+          <span className="sf-route-sub">列車 {origin}→{destination}</span>
+        )}
         <button
           type="button"
           className="sf-mode"
@@ -283,7 +290,7 @@ function StaffCard({
           )}
         </div>
         <div>
-          <span>{rosterItem ? "乗務区間" : "運転区間"}</span>
+          <span>{dutyOnly || rosterItem ? "乗務区間" : "運転区間"}</span>
           <b className="sf-foot-text">{dutySection}</b>
         </div>
         <div>
