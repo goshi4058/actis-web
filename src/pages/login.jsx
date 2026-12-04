@@ -568,8 +568,9 @@ function Login() {
       setError("")
 
 
+      // ログイン後にこの画面（プレビュー環境ならそのプレビュー）へ戻ってくる
       window.location.href =
-        `${WORKER_URL}/auth/discord`
+        `${WORKER_URL}/auth/discord?return_to=${encodeURIComponent(window.location.origin)}`
 
     }
 
@@ -590,8 +591,9 @@ function Login() {
       setError("")
 
 
+      // ログイン後にこの画面（プレビュー環境ならそのプレビュー）へ戻ってくる
       window.location.href =
-        `${WORKER_URL}/auth/google`
+        `${WORKER_URL}/auth/google?return_to=${encodeURIComponent(window.location.origin)}`
 
     }
 
