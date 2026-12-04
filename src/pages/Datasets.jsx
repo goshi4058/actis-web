@@ -373,7 +373,9 @@ function Datasets() {
         ...dataset,
         shareId,
         sharedAt: Date.now(),
-        ownerUid: user.uid
+        ownerUid: user.uid,
+        // 共有ページで列車・路線の datasetId と突き合わせるため
+        sourceDatasetId: dataset.id
       }
       delete publicDataset.id
 

@@ -7,56 +7,14 @@ import {
 import { Link } from "react-router-dom"
 
 import {
-  onAuthStateChanged
-} from "firebase/auth"
-
-import {
-  get,
-  ref
-} from "firebase/database"
-
-import {
-  auth,
-  database
-} from "../firebase/config"
-
-import {
   useDataset
 } from "../context/DatasetContext"
 
+import { useDataSource } from "../data/dataSource"
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
 
 
-function getCurrentUser() {
-
-  return new Promise(
-    resolve => {
-
-      if (auth.currentUser) {
-
-        resolve(auth.currentUser)
-
-        return
-
-      }
-
-      const unsubscribe =
-        onAuthStateChanged(
-          auth,
-          user => {
-
-            unsubscribe()
-
-            resolve(user)
-
-          }
-        )
-
-    }
-  )
-
-}
 
 
 // ========================================
@@ -672,6 +630,8 @@ function Timetable() {
     selectedDatasetId
   } = useDataset()
 
+  const source = useDataSource()
+
   const [
     lines,
     setLines
@@ -731,10 +691,16 @@ function Timetable() {
           setLoading(true)
           setError("")
 
-          const user =
-            await getCurrentUser()
+          const [
+            linesSnapshot,
+            trainsSnapshot
+          ] =
+            await Promise.all([
+              source.read("lines"),
+              source.read("trains")
+            ])
 
-          if (!user) {
+          if (!linesSnapshot || !trainsSnapshot) {
 
             setError(
               "ACTISアカウントにログインしてください。"
@@ -743,28 +709,6 @@ function Timetable() {
             return
 
           }
-
-          const [
-            linesSnapshot,
-            trainsSnapshot
-          ] =
-            await Promise.all([
-
-              get(
-                ref(
-                  database,
-                  `users/${user.uid}/lines`
-                )
-              ),
-
-              get(
-                ref(
-                  database,
-                  `users/${user.uid}/trains`
-                )
-              )
-
-            ])
 
           if (cancelled) {
             return
@@ -877,7 +821,7 @@ function Timetable() {
 
     }
 
-  }, [selectedDatasetId])
+  }, [selectedDatasetId, source])
 
 
   // ======================================
@@ -1239,7 +1183,7 @@ function Timetable() {
           <button type="button" className="ax-btn" onClick={() => window.print()}>
             <Icon name="staff" size={16} />印刷
           </button>
-          <Link className="ax-btn" to="/board">
+          <Link className="ax-btn" to={source.to("/board")}>
             <Icon name="board" size={16} />発車標
           </Link>
         </>

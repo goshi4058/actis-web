@@ -1,4 +1,5 @@
 import {
+  useMemo,
   useState
 } from "react"
 
@@ -11,6 +12,7 @@ import {
 } from "../context/DatasetContext"
 
 import {
+  get,
   ref,
   update
 } from "firebase/database"
@@ -89,8 +91,151 @@ function defaultSelection(parsed) {
   return (withTrains.length ? withTrains : diagrams).map(diagram => diagram.index)
 }
 
+// データセットの元のファイル名（名前変更しても変わらない）。複数ファイルなら並べ替えてまとめる
+function fileKeyOf(files) {
+  return (Array.isArray(files) ? files : [])
+    .map(file => String(file?.fileName || "").trim())
+    .filter(Boolean)
+    .sort()
+    .join("\n")
+}
+
+function formatDateTime(value) {
+  if (!value) return ""
+  const date = new Date(Number(value))
+  return Number.isNaN(date.getTime())
+    ? ""
+    : date.toLocaleString("ja-JP", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+}
+
+// 同じファイル名で取り込み済みのダイヤ（上書き先の候補）
+// ダイヤを分けて取り込んだもの（groupId）はグループ単位で1つの候補にする
+function findOverwriteCandidates(existing, parsedFiles, units) {
+  if (!units.length) return []
+  const multi = units.some(unit => unit.multi)
+  if (multi && parsedFiles.length !== 1) return []
+  const uploadKey = fileKeyOf(parsedFiles)
+  if (!uploadKey) return []
+
+  const candidates = []
+  const groups = new Map()
+
+  for (const dataset of existing) {
+    if (dataset.isSample || fileKeyOf(dataset.files) !== uploadKey) continue
+    if (dataset.groupId) {
+      if (!groups.has(dataset.groupId)) groups.set(dataset.groupId, [])
+      groups.get(dataset.groupId).push(dataset)
+    }
+    else if (!multi) {
+      candidates.push({ key: dataset.id, kind: "dataset", datasets: [dataset] })
+    }
+  }
+
+  for (const [groupId, members] of groups) {
+    members.sort((a, b) => Number(a.groupOrder ?? a.diaIndex ?? 0) - Number(b.groupOrder ?? b.diaIndex ?? 0))
+    // ダイヤ1つだけを取り込むときは、グループの中の同じダイヤ（ダイヤ名が同じもの）だけを候補にする
+    if (!multi) {
+      const diaName = units[0]?.diaName || ""
+      const same = members.find(member => diaName && member.diaName === diaName)
+      if (same) candidates.push({ key: same.id, kind: "dataset", datasets: [same] })
+      continue
+    }
+    candidates.push({ key: groupId, kind: "group", groupId, datasets: members })
+  }
+
+  return candidates.sort((a, b) => {
+    const at = Math.max(...a.datasets.map(d => Number(d.updatedAt || d.uploadedAt || 0)))
+    const bt = Math.max(...b.datasets.map(d => Number(d.updatedAt || d.uploadedAt || 0)))
+    return bt - at
+  })
+}
+
+// 取り込むダイヤ（unit）を上書き先のデータセットに割り当てる
+function planOverwrite(candidate, units, now) {
+  if (candidate.kind === "dataset") {
+    const target = candidate.datasets[0]
+    return [{ datasetId: target.id, existing: target, units, meta: target.groupId ? { diaName: units[0]?.diaName || target.diaName || "", diaIndex: units[0]?.diaIndex ?? target.diaIndex ?? 0 } : {} }]
+  }
+
+  const used = new Set()
+  const plan = []
+  units.forEach((unit, order) => {
+    const match =
+      candidate.datasets.find(member => !used.has(member.id) && unit.diaName && member.diaName === unit.diaName) ||
+      candidate.datasets.find(member => !used.has(member.id) && Number(member.diaIndex) === Number(unit.diaIndex))
+    if (match) used.add(match.id)
+    plan.push({
+      datasetId: match ? match.id : `dataset_${now}_${order + 1}`,
+      existing: match || null,
+      units: [unit],
+      meta: { diaName: unit.diaName, diaIndex: unit.diaIndex, groupId: candidate.groupId, groupOrder: order }
+    })
+  })
+  return plan
+}
+
+// 上書きで行路から外れる列車（行路が参照している列車IDが新しいダイヤにない）
+function missingRosterTrains(plan) {
+  const missing = []
+  for (const entry of plan) {
+    if (!entry.existing) continue
+    const ids = new Set()
+    for (const unit of entry.units) {
+      for (const direction of ["Kudari", "Nobori"]) {
+        for (const train of unit.data?.trains?.[direction] || []) {
+          if (train?.trainNo) ids.add(`${entry.datasetId}_${direction}_${train.trainNo}`)
+        }
+      }
+    }
+    for (const roster of Object.values(entry.existing.crewRosters || {})) {
+      for (const item of Array.isArray(roster?.items) ? roster.items : []) {
+        if (item?.type === "train" && item.trainId && !ids.has(item.trainId)) {
+          missing.push({ roster: roster.name || "名称未設定", trainNo: item.trainNo || item.trainId })
+        }
+      }
+    }
+  }
+  return missing
+}
+
+// 上書きしたダイヤの共有ページ（sharedDatasets/{shareId}）を新しい内容に差し替える
+function buildShareRefresh(uid, shareId, entry, writes, now) {
+  const trainPrefix = `users/${uid}/trains/`
+  const linePrefix = `users/${uid}/lines/`
+  const datasetPrefix = `users/${uid}/datasets/${entry.datasetId}/`
+  const trains = {}
+  const lines = {}
+  const fields = {}
+
+  Object.entries(writes).forEach(([path, value]) => {
+    if (path.startsWith(trainPrefix) && value?.datasetId === entry.datasetId) trains[path.slice(trainPrefix.length)] = value
+    else if (path.startsWith(linePrefix) && value?.datasetId === entry.datasetId) lines[path.slice(linePrefix.length)] = value
+    else if (path.startsWith(datasetPrefix)) fields[path.slice(datasetPrefix.length)] = value
+  })
+
+  const publicDataset = {
+    ...entry.existing,
+    ...fields,
+    shareId,
+    sharedAt: now,
+    ownerUid: uid,
+    sourceDatasetId: entry.datasetId
+  }
+  delete publicDataset.id
+  delete publicDataset.crewRosters
+  delete publicDataset.rosterSettings
+
+  return {
+    [`sharedDatasets/${shareId}/dataset`]: publicDataset,
+    [`sharedDatasets/${shareId}/trains`]: trains,
+    [`sharedDatasets/${shareId}/lines`]: lines,
+    [`sharedDatasets/${shareId}/crewRosters`]: entry.existing?.crewRosters || {}
+  }
+}
+
 // 1つのデータセット分の書き込み内容を作る
-function buildDatasetWrites(uid, datasetId, datasets, meta, now) {
+// overwrite: 既存のデータセットに上書きするとき true。名前・作成日時・行路・共有などは残し、ダイヤの中身だけ入れ替える
+function buildDatasetWrites(uid, datasetId, datasets, meta, now, overwrite = false) {
   const updates = {}
   let trainCount = 0
 
@@ -134,8 +279,7 @@ function buildDatasetWrites(uid, datasetId, datasets, meta, now) {
     }
   }
 
-  updates[`users/${uid}/datasets/${datasetId}`] = {
-    name: datasets[0]?.fileName || datasets[0]?.railwayName || "名称未設定ダイヤ",
+  const content = {
     files: datasets,
     fileCount: datasets.length,
     railwayName: datasets.map(dataset => dataset?.railwayName).filter(Boolean).join(" / "),
@@ -143,9 +287,23 @@ function buildDatasetWrites(uid, datasetId, datasets, meta, now) {
     noboriCount: datasets.reduce((sum, dataset) => sum + (dataset?.trains?.Nobori?.length || 0), 0),
     ...meta,
     uploadedAt: now,
-    createdAt: now,
     updatedAt: now,
     uploadedBy: uid
+  }
+
+  if (overwrite) {
+    // 項目ごとに書く（データセットの下の行路 crewRosters・名前 name・共有 shareId などは消さない）
+    Object.entries(content).forEach(([key, value]) => {
+      updates[`users/${uid}/datasets/${datasetId}/${key}`] = value
+    })
+    updates[`users/${uid}/datasets/${datasetId}/overwrittenAt`] = now
+  }
+  else {
+    updates[`users/${uid}/datasets/${datasetId}`] = {
+      name: datasets[0]?.fileName || datasets[0]?.railwayName || "名称未設定ダイヤ",
+      ...content,
+      createdAt: now
+    }
   }
 
   return { updates, trainCount }
@@ -157,6 +315,7 @@ function Upload() {
   const navigate = useNavigate()
 
   const {
+    datasets: existingDatasets,
     setSelectedDatasetId,
     reloadDatasets
   } = useDataset()
@@ -205,6 +364,34 @@ function Upload() {
   }
 
   const units = buildUnits(datasets, selections)
+
+  // 保存先: "" は新しいダイヤとして追加。それ以外は上書きする候補の key
+  const [
+    target,
+    setTarget
+  ] =
+    useState("")
+
+  const candidates = useMemo(
+    () => findOverwriteCandidates(existingDatasets, datasets, units),
+    // units は datasets と selections から作られる
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [existingDatasets, datasets, selections]
+  )
+
+  const targetCandidate = candidates.find(candidate => candidate.key === target) || null
+
+  const overwritePreview = useMemo(() => {
+    if (!targetCandidate) return null
+    const plan = planOverwrite(targetCandidate, units, 0)
+    return {
+      plan,
+      missing: missingRosterTrains(plan),
+      added: plan.filter(entry => !entry.existing).length,
+      untouched: targetCandidate.datasets.filter(dataset => !plan.some(entry => entry.datasetId === dataset.id))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetCandidate, datasets, selections])
 
 
   // ========================================
@@ -295,6 +482,8 @@ function Upload() {
         oud2Files
       )
 
+      setTarget("")
+
 
       setDatasets(
         parsed
@@ -383,6 +572,92 @@ function Upload() {
         let trainCount = 0
 
         let datasetId = ""
+
+        // 同じファイル名のダイヤに上書き
+        if (targetCandidate) {
+
+          const plan =
+            planOverwrite(targetCandidate, units, now)
+
+          const label =
+            targetCandidate.datasets.map(dataset => dataset.name || dataset.fileName).filter(Boolean)[0] || "ダイヤ"
+
+          const missing =
+            missingRosterTrains(plan)
+
+          const ok = window.confirm(
+            `「${label}」を、今回のファイルの内容で上書きします。元に戻すことはできません。` +
+            (missing.length ? `\n\n行路で使っている列車のうち ${missing.length} 本が新しいダイヤにありません。その列車は行路に残りますが、時刻などは表示されなくなります。` : "") +
+            "\n\nよろしいですか？"
+          )
+
+          if (!ok) {
+            setMessage("上書きを取り消しました。")
+            return
+          }
+
+          setMessage("上書きしています...")
+
+          // 上書きするデータセットの古い列車・路線を消す（新しい内容を後から書くので、同じIDはそのまま置き換わる）
+          const overwriteIds = new Set(plan.filter(entry => entry.existing).map(entry => entry.datasetId))
+
+          const [trainsSnapshot, linesSnapshot] = await Promise.all([
+            get(ref(database, `users/${uid}/trains`)),
+            get(ref(database, `users/${uid}/lines`))
+          ])
+
+          Object.entries(trainsSnapshot.exists() ? trainsSnapshot.val() : {}).forEach(([id, train]) => {
+            if (overwriteIds.has(train?.datasetId)) updates[`users/${uid}/trains/${id}`] = null
+          })
+
+          Object.entries(linesSnapshot.exists() ? linesSnapshot.val() : {}).forEach(([id, line]) => {
+            if (overwriteIds.has(line?.datasetId)) updates[`users/${uid}/lines/${id}`] = null
+          })
+
+          const writes = {}
+
+          plan.forEach(entry => {
+            const result = buildDatasetWrites(uid, entry.datasetId, entry.units.map(unit => unit.data), entry.meta, now, Boolean(entry.existing))
+            Object.assign(writes, result.updates)
+            trainCount += result.trainCount
+            if (!datasetId) datasetId = entry.datasetId
+          })
+
+          Object.assign(updates, writes)
+
+          await update(ref(database), updates)
+
+          // 共有URLを発行済みのダイヤは、共有ページの中身も新しいダイヤにする
+          let shareFailed = false
+
+          for (const entry of plan) {
+            const shareId = entry.existing?.shareId
+            if (!shareId) continue
+            try {
+              await update(ref(database), buildShareRefresh(uid, shareId, entry, writes, now))
+            }
+            catch (shareError) {
+              console.error("Shared dataset refresh error:", shareError)
+              shareFailed = true
+            }
+          }
+
+          setMessage(
+            `上書き完了：${trainCount}列車` +
+            (shareFailed ? "（共有URLの内容は更新できませんでした。ダイヤ管理から共有URLを再発行してください）" : "")
+          )
+
+          setSelectedDatasetId(datasetId)
+          await reloadDatasets(datasetId)
+
+          navigate(
+            `/trains?dataset=${encodeURIComponent(datasetId)}`,
+            { replace: true }
+          )
+
+          return
+
+        }
 
         // ダイヤを分けない場合（どのファイルもダイヤが1つ）は、これまでどおり1つのデータセットにまとめる
         if (
@@ -646,6 +921,89 @@ function Upload() {
       )}
 
 
+      {candidates.length > 0 && (
+
+        <fieldset className="ax-overwrite">
+
+          <legend>
+            同じファイル名のダイヤがあります
+          </legend>
+
+          <label>
+            <input
+              type="radio"
+              name="upload-target"
+              checked={!targetCandidate}
+              onChange={() => setTarget("")}
+              disabled={uploading}
+            />
+            <span>
+              <b>新しいダイヤとして追加</b>
+              <small>今あるダイヤはそのまま残ります</small>
+            </span>
+          </label>
+
+          {candidates.map(candidate => {
+
+            const first = candidate.datasets[0] || {}
+
+            const name =
+              first.name || first.fileName || "名称未設定ダイヤ"
+
+            const detail = candidate.kind === "group"
+              ? `ダイヤ ${candidate.datasets.length}つ（${candidate.datasets.map(dataset => dataset.diaName || "ダイヤ").join("・")}）`
+              : first.diaName || ""
+
+            const updated =
+              formatDateTime(Math.max(...candidate.datasets.map(dataset => Number(dataset.updatedAt || dataset.uploadedAt || 0))))
+
+            const rosterCount =
+              candidate.datasets.reduce((sum, dataset) => sum + Object.keys(dataset.crewRosters || {}).length, 0)
+
+            return (
+              <label key={candidate.key}>
+                <input
+                  type="radio"
+                  name="upload-target"
+                  checked={target === candidate.key}
+                  onChange={() => setTarget(candidate.key)}
+                  disabled={uploading}
+                />
+                <span>
+                  <b>「{name}」に上書き</b>
+                  <small>
+                    {[detail, updated && `最終更新 ${updated}`, rosterCount > 0 && `行路 ${rosterCount}件`, candidate.datasets.some(dataset => dataset.shareId) && "共有中"]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </small>
+                </span>
+              </label>
+            )
+
+          })}
+
+          {overwritePreview && (
+            <>
+              <p className="ax-overwrite-note">
+                名前・行路・共有URLはそのまま残り、列車と路線だけが新しいファイルの内容に置き換わります。共有URLを発行していれば、共有ページも新しい内容になります。
+                {overwritePreview.added > 0 && ` 新しく増えたダイヤ ${overwritePreview.added}つは、同じグループに追加します。`}
+                {overwritePreview.untouched.length > 0 && ` 今回選ばなかったダイヤ（${overwritePreview.untouched.map(dataset => dataset.diaName || dataset.name).join("・")}）はそのまま残ります。`}
+              </p>
+              {overwritePreview.missing.length > 0 && (
+                <p className="ax-overwrite-warn">
+                  行路で使っている列車のうち {overwritePreview.missing.length} 本が新しいファイルにありません
+                  （{[...new Set(overwritePreview.missing.map(item => item.trainNo))].slice(0, 8).join("、")}{overwritePreview.missing.length > 8 ? " など" : ""}）。
+                  行路には残りますが、時刻などは表示されなくなります。
+                </p>
+              )}
+            </>
+          )}
+
+        </fieldset>
+
+      )}
+
+
       <button
         type="button"
         onClick={
@@ -661,7 +1019,9 @@ function Upload() {
         {
           uploading
             ? "アップロード中..."
-            : "Firebaseへアップロード"
+            : targetCandidate
+              ? "上書きしてアップロード"
+              : "Firebaseへアップロード"
         }
 
       </button>

@@ -1,14 +1,18 @@
 import { Fragment } from "react"
 import { Link } from "react-router-dom"
 import Icon from "./Icon.jsx"
+import { sharePath, useShare } from "../../context/ShareContext"
 
 // ページ上部の見出し（パンくず・タイトル・説明・操作ボタン）
 function PageHead({ crumbs = [], title, description, actions }) {
+  const { shareId } = useShare()
   return (
     <div className="ax-page-head">
       <div>
         <div className="ax-crumbs">
-          <Link to="/dashboard">ACTIS</Link>
+          {shareId
+            ? <Link to={sharePath(shareId)}>共有ダイヤ</Link>
+            : <Link to="/dashboard">ACTIS</Link>}
           {crumbs.map(crumb => (
             <Fragment key={crumb}>
               <Icon name="chevRight" size={12} />

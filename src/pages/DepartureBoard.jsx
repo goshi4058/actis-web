@@ -1,17 +1,11 @@
 import {useEffect,useMemo,useState} from "react"
-import {onAuthStateChanged} from "firebase/auth"
-import {get,ref} from "firebase/database"
-import {auth,database} from "../firebase/config"
 import {useDataset} from "../context/DatasetContext"
+import {useDataSource} from "../data/dataSource"
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
 import "./DepartureBoard.css"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
 
-const userReady=()=>new Promise(resolve=>{
-  if(auth.currentUser)return resolve(auth.currentUser)
-  const u=onAuthStateChanged(auth,x=>{u();resolve(x)})
-})
 const sec=v=>{
   const s=String(v??"").replace(/[^0-9]/g,"");if(!s)return -1
   if(s.length<=4)return Number(s.slice(0,-2)||0)*3600+Number(s.slice(-2))*60
@@ -136,6 +130,7 @@ const nextMessage=(t,n)=>{
 
 export default function DepartureBoard(){
   const {selectedDatasetId}=useDataset()
+  const source=useDataSource()
   const [lines,setLines]=useState([])
   const [trains,setTrains]=useState([])
   const [station,setStation]=useState("")
@@ -151,15 +146,11 @@ export default function DepartureBoard(){
     let stop=false
     ;(async()=>{
       try{
-        const u=await userReady()
-        if(!u){
+        const [a,b]=await Promise.all([source.read("lines"),source.read("trains")])
+        if(!a||!b){
           setError("ACTISアカウントにログインしてください。")
           return
         }
-        const [a,b]=await Promise.all([
-          get(ref(database,"users/"+u.uid+"/lines")),
-          get(ref(database,"users/"+u.uid+"/trains"))
-        ])
         const ls=a.exists()?a.val():{}
         const ts=b.exists()?b.val():{}
         if(stop)return
@@ -172,7 +163,7 @@ export default function DepartureBoard(){
       }
     })()
     return()=>{stop=true}
-  },[selectedDatasetId])
+  },[selectedDatasetId,source])
 
   useEffect(()=>{
     const i=setInterval(()=>setNow(new Date()),1000)

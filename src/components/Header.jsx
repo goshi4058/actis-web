@@ -3,8 +3,10 @@ import { Link } from "react-router-dom"
 import UserMenu from "./usermenu.jsx"
 import Icon from "./shell/Icon.jsx"
 import DatasetSwitch from "./shell/DatasetSwitch.jsx"
+import ShareBadge from "./shell/ShareBadge.jsx"
+import { useShare } from "../context/ShareContext"
 
-const APP_VERSION = "0.2.2.2"
+const APP_VERSION = "0.2.2.3"
 
 function Clock() {
   const [now, setNow] = useState(() => new Date())
@@ -22,6 +24,7 @@ function Clock() {
 }
 
 function Header({ onToggleNav, onOpenSearch }) {
+  const { shareId } = useShare()
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
 
   return (
@@ -44,7 +47,7 @@ function Header({ onToggleNav, onOpenSearch }) {
         <Icon name="panel" />
       </button>
 
-      <DatasetSwitch />
+      {shareId ? <ShareBadge /> : <DatasetSwitch />}
 
       <button type="button" className="ax-search-btn" onClick={onOpenSearch}>
         <Icon name="search" size={16} />

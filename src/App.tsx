@@ -22,6 +22,7 @@ import AdminGuard from './components/AdminGuard.jsx'
 import BetaGuard from './components/BetaGuard.jsx'
 import AppLayout from './components/shell/AppLayout.jsx'
 import { DatasetProvider } from './context/DatasetContext.jsx'
+import { ShareGate, ShareProvider } from './context/ShareContext.jsx'
 import Privacy from './pages/Privacy.jsx'
 import CrewRouteGenerator from './pages/CrewRouteGenerator.jsx'
 import CouplingExperiment from './pages/CouplingExperiment.jsx'
@@ -33,11 +34,18 @@ function App() {
   return (
     <DatasetProvider>
       <BrowserRouter>
+        <ShareProvider>
         <AppLayout>
               <Routes>
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/terms" element={<Terms />} />
-                <Route path="/share/:shareId" element={<SharedDataset />} />
+                {/* 共有ダイヤ: ログインなしで閲覧系のページを共有ダイヤのまま行き来できる。書き換える機能は置かない */}
+                <Route path="/share/:shareId" element={<ShareGate><SharedDataset /></ShareGate>} />
+                <Route path="/share/:shareId/trains" element={<ShareGate><Trains /></ShareGate>} />
+                <Route path="/share/:shareId/timetable" element={<ShareGate><Timetable /></ShareGate>} />
+                <Route path="/share/:shareId/board" element={<ShareGate><DepartureBoard /></ShareGate>} />
+                <Route path="/share/:shareId/lines" element={<ShareGate><Lines /></ShareGate>} />
+                <Route path="/share/:shareId/staff/:trainId" element={<ShareGate><Staff /></ShareGate>} />
                 <Route path="/" element={<Landing />} />
                 <Route path="/dashboard" element={<Home />} />
                 <Route path="/login" element={<Login />} />
@@ -175,6 +183,7 @@ function App() {
                 />
               </Routes>
         </AppLayout>
+        </ShareProvider>
       </BrowserRouter>
     </DatasetProvider>
   )

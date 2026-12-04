@@ -5,61 +5,12 @@ import {
 } from "react"
 
 import {
-  ref,
-  get
-} from "firebase/database"
-
-import {
-  onAuthStateChanged
-} from "firebase/auth"
-
-
-import {
   useDataset
 } from "../context/DatasetContext"
 
-import {
-  auth,
-  database
-} from "../firebase/config"
+import { useDataSource } from "../data/dataSource"
 
 
-function getCurrentUser() {
-
-  return new Promise(
-    resolve => {
-
-      if (
-        auth.currentUser
-      ) {
-
-        resolve(
-          auth.currentUser
-        )
-
-        return
-
-      }
-
-
-      const unsubscribe =
-        onAuthStateChanged(
-          auth,
-          user => {
-
-            unsubscribe()
-
-            resolve(
-              user
-            )
-
-          }
-        )
-
-    }
-  )
-
-}
 
 
 function Lines() {
@@ -68,6 +19,8 @@ function Lines() {
     selectedDatasetId
   } =
     useDataset()
+
+  const source = useDataSource()
 
 
   const [
@@ -109,13 +62,11 @@ function Lines() {
           setError("")
 
 
-          const user =
-            await getCurrentUser()
+          const snapshot =
+            await source.read("lines")
 
 
-          if (
-            !user
-          ) {
+          if (!snapshot) {
 
             setError(
               "ACTISアカウントにログインしてください。"
@@ -124,23 +75,6 @@ function Lines() {
             return
 
           }
-
-
-          /*
-           * ==================================
-           * 自分の路線データのみ
-           * ==================================
-           */
-
-          const snapshot =
-            await get(
-
-              ref(
-                database,
-                `users/${user.uid}/lines`
-              )
-
-            )
 
 
           if (
@@ -259,7 +193,7 @@ function Lines() {
 
     }
 
-  }, [selectedDatasetId])
+  }, [selectedDatasetId, source])
 
 
   /*

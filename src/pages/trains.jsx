@@ -8,24 +8,15 @@ import {
 } from "react"
 
 import {
-  ref,
-  get
-} from "firebase/database"
-
-import {
   Link,
   useSearchParams
 } from "react-router-dom"
 
 import {
-  auth,
-  database
-} from "../firebase/config"
-
-import {
   useDataset
 } from "../context/DatasetContext"
 
+import { useDataSource } from "../data/dataSource"
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
 
@@ -765,6 +756,7 @@ function TypeBadge({ train }) {
 }
 
 function OperationChain({ trains }) {
+  const source = useDataSource()
   return (
     <div className="ax-chain">
       <div className="ax-chain-track">
@@ -782,7 +774,7 @@ function OperationChain({ trains }) {
                   <span>{previous && getDestination(previous) === getOrigin(train) ? "折返" : "接続"}</span>
                 </div>
               )}
-              <Link className="ax-leg" to={`/staff/${train.id}`}>
+              <Link className="ax-leg" to={source.to(`/staff/${train.id}`)}>
                 <div className="ax-leg-1">
                   <b>{train.trainNo || "—"}</b>
                   <TypeBadge train={train} />
@@ -859,6 +851,8 @@ function Trains() {
     selectedDatasetId
   } = useDataset()
 
+  const source = useDataSource()
+
   const [trains, setTrains] =
     useState([])
 
@@ -883,30 +877,19 @@ function Trains() {
           setError("")
 
 
-          const user =
-            auth.currentUser
+          const snapshot =
+            await source.read("trains")
 
 
-          if (!user) {
+          if (!snapshot) {
 
             setError(
-              "Discordでログインしてください。"
+              "ACTISアカウントにログインしてください。"
             )
 
             return
 
           }
-
-
-          const snapshot =
-            await get(
-
-              ref(
-                database,
-                `users/${user.uid}/trains`
-              )
-
-            )
 
 
           if (
@@ -1005,7 +988,7 @@ function Trains() {
 
     }
 
-  }, [selectedDatasetId])
+  }, [selectedDatasetId, source])
 
 
   const operationGroups =
