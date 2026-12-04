@@ -8,6 +8,7 @@ export const NAV_GROUPS = [
     items: [
       { path: "/", label: "ACTISとは", icon: "info", end: true },
       { path: "/dashboard", label: "ダッシュボード", icon: "home", key: "h" },
+      { path: "/tools", label: "ツール", icon: "flask" },
     ],
   },
   {

@@ -256,7 +256,7 @@ function Landing() {
         <nav className="lp-nav-links" aria-label="ページ内リンク">
           <a href="#features">できること</a>
           <a href="#how">使い方</a>
-          <a href="#tractis">TrACTIS</a>
+          <Link to="/tools/tractis">TrACTIS</Link>
           <a href="#faq">よくある質問</a>
         </nav>
         <div className="lp-nav-actions">
@@ -402,9 +402,12 @@ function Landing() {
               </div>
             ))}
           </div>
-          <p className="lp-tractis-note">
-            公開までもう少しお待ちください。進み具合は公式Discordでお知らせします。
-          </p>
+          <div className="lp-tractis-more">
+            <p className="lp-tractis-note">
+              公開までもう少しお待ちください。進み具合は公式Discordでお知らせします。
+            </p>
+            <Link className="lp-btn" to="/tools/tractis">TrACTIS について詳しく<Icon name="chevRight" size={16} /></Link>
+          </div>
         </div>
       </section>
 
@@ -446,6 +449,7 @@ function Landing() {
         <nav aria-label="フッター">
           <Link to="/dashboard">ダッシュボード</Link>
           <Link to="/upload">アップロード</Link>
+          <Link to="/tools">ツール</Link>
           <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer">公式Discord</a>
           <Link to="/privacy">プライバシーポリシー</Link>
           <Link to="/terms">利用規約</Link>

@@ -26,6 +26,8 @@ import Privacy from './pages/Privacy.jsx'
 import CrewRouteGenerator from './pages/CrewRouteGenerator.jsx'
 import CouplingExperiment from './pages/CouplingExperiment.jsx'
 import Terms from './pages/Terms.jsx'
+import Tools from './pages/tools/Tools.jsx'
+import TrActis from './pages/tools/TrActis.jsx'
 import './App.css'
 import './styles/ui.css'
 
@@ -37,6 +39,8 @@ function App() {
               <Routes>
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/terms" element={<Terms />} />
+                <Route path="/tools" element={<Tools />} />
+                <Route path="/tools/tractis" element={<TrActis />} />
                 <Route path="/share/:shareId" element={<SharedDataset />} />
                 <Route path="/" element={<Landing />} />
                 <Route path="/dashboard" element={<Home />} />

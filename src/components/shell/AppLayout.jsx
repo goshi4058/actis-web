@@ -104,8 +104,8 @@ function AppLayout({ children }) {
     return () => document.removeEventListener("keydown", onKeyDown)
   }, [navigate, toggleNav])
 
-  // トップページはアプリの枠を使わない独自デザイン
-  if (location.pathname === "/") {
+  // トップページとツール（/tools 以下）はアプリの枠を使わない独自デザイン
+  if (location.pathname === "/" || location.pathname === "/tools" || location.pathname.startsWith("/tools/")) {
     return children
   }
 

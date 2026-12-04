@@ -755,8 +755,17 @@ a.lp-visual-link:hover { color: var(--lp-accent); }
 
 .lp-nowrap { white-space: nowrap; }
 
+.lp-tractis-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  margin-top: 18px;
+}
+
 .lp-tractis-note {
-  margin: 18px 0 0;
+  margin: 0;
   color: var(--lp-text-3);
   font-size: 12.5px;
 }
