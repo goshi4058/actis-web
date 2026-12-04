@@ -1110,9 +1110,64 @@ async function getOrCreateAccount(
 
 
 
+// ========================================
+// ログイン後に戻る先（プレビュー環境で検証できるように）
+// 戻れるのは ACTIS_ORIGIN と、そのプレビュー（https://<ブランチ>.actis-web.pages.dev）、ローカル開発だけ
+// ========================================
+
+function allowedReturnOrigin(env, value) {
+  const base = String(env.ACTIS_ORIGIN || "").trim()
+  if (!value) return ""
+  let url
+  try {
+    url = new URL(String(value))
+  } catch {
+    return ""
+  }
+  const origin = url.origin
+  if (origin === base) return origin
+  let baseHost = ""
+  try {
+    baseHost = new URL(base).hostname
+  } catch {
+    baseHost = ""
+  }
+  if (
+    url.protocol === "https:" &&
+    baseHost.endsWith(".pages.dev") &&
+    url.hostname.endsWith(`.${baseHost}`) &&
+    /^[a-z0-9-]+$/.test(url.hostname.slice(0, -(baseHost.length + 1)))
+  ) {
+    return origin
+  }
+  if (url.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1")) {
+    return origin
+  }
+  return ""
+}
+
+async function saveReturnOrigin(env, provider, state, request) {
+  if (!request) return
+  const requested = allowedReturnOrigin(env, new URL(request.url).searchParams.get("return_to"))
+  if (!requested || requested === String(env.ACTIS_ORIGIN || "").trim()) return
+  await env.AUTH_KV.put(`oauth-return:${provider}:${state}`, requested, { expirationTtl: 600 })
+}
+
+async function takeReturnOrigin(env, provider, state) {
+  const base = String(env.ACTIS_ORIGIN || "").trim()
+  if (!state) return base
+  const key = `oauth-return:${provider}:${state}`
+  const value = await env.AUTH_KV.get(key)
+  if (!value) return base
+  await env.AUTH_KV.delete(key)
+  return allowedReturnOrigin(env, value) || base
+}
+
 async function discordLogin(
 
-  env
+  env,
+
+  request
 
 ) {
 
@@ -1194,6 +1249,12 @@ async function discordLogin(
 
 
 
+
+  // ログイン後に戻る先（プレビューから来たとき）を state に結び付けておく
+  const returnState = crypto.randomUUID()
+
+  await saveReturnOrigin(env, "discord", returnState, request)
+
   const params =
 
     new URLSearchParams()
@@ -1238,6 +1299,9 @@ async function discordLogin(
 
 
 
+
+  params.set("state", returnState)
+
   params.set(
 
     "scope",
@@ -1280,9 +1344,8 @@ async function discordLogin(
 
 
 async function googleLogin(
-
-  env
-
+  env,
+  request
 ) {
 
 
@@ -1373,6 +1436,9 @@ async function googleLogin(
 
 
 
+
+
+  await saveReturnOrigin(env, "google", state, request)
 
   await env.AUTH_KV.put(
 
@@ -1576,6 +1642,11 @@ async function discordCallback(
   const state = url.searchParams.get("state")
   const linkState = await getLinkState(env, "discord", state)
 
+  // プレビューから来たログインは、そのプレビューに戻す
+  const returnOrigin = linkState
+    ? String(env.ACTIS_ORIGIN || "").trim()
+    : await takeReturnOrigin(env, "discord", state)
+
 
 
 
@@ -1588,7 +1659,7 @@ async function discordCallback(
 
 
 
-      `${env.ACTIS_ORIGIN}/login#error=Discord認証コードを取得できませんでした`,
+      `${returnOrigin}/login#error=Discord認証コードを取得できませんでした`,
 
 
 
@@ -2277,7 +2348,7 @@ async function discordCallback(
 
 
 
-    `${env.ACTIS_ORIGIN}/login#${params.toString()}`,
+    `${returnOrigin}/login#${params.toString()}`,
 
 
 
@@ -2396,6 +2467,11 @@ async function googleCallback(
 
     await env.AUTH_KV.delete(stateKey)
   }
+
+  // プレビューから来たログインは、そのプレビューに戻す
+  const returnOrigin = linkState
+    ? String(env.ACTIS_ORIGIN || "").trim()
+    : await takeReturnOrigin(env, "google", state)
 
   const clientId =
 
@@ -2878,7 +2954,7 @@ async function googleCallback(
 
 
 
-      `${env.ACTIS_ORIGIN}/login#error=Googleの確認済みメールアドレスを取得できませんでした`,
+      `${returnOrigin}/login#error=Googleの確認済みメールアドレスを取得できませんでした`,
 
 
 
@@ -3076,7 +3152,7 @@ async function googleCallback(
 
 
 
-    `${env.ACTIS_ORIGIN}/login#${params.toString()}`,
+    `${returnOrigin}/login#${params.toString()}`,
 
 
 
@@ -3204,11 +3280,7 @@ export default {
 
 
 
-      return discordLogin(
-
-        env
-
-      )
+      return discordLogin(env, request)
 
 
 
@@ -3261,11 +3333,7 @@ export default {
 
 
 
-      return googleLogin(
-
-        env
-
-      )
+      return googleLogin(env, request)
 
 
 
