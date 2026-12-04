@@ -622,6 +622,145 @@ a.lp-visual-link:hover { color: var(--lp-accent); }
   gap: 14px;
 }
 
+/* TrACTIS（補完ツールの紹介） */
+.lp-tractis {
+  position: relative;
+  padding: clamp(24px, 4vw, 40px);
+  border: 1px solid var(--lp-line);
+  border-radius: 24px;
+  background:
+    radial-gradient(ellipse 45% 90% at 0% 0%, rgba(92, 176, 70, .1), transparent 70%),
+    radial-gradient(ellipse 45% 90% at 100% 0%, rgba(31, 95, 174, .1), transparent 70%),
+    var(--lp-bg-2);
+  overflow: hidden;
+}
+
+.lp-tractis-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: clamp(24px, 4vw, 48px);
+  align-items: center;
+}
+
+.lp-tractis-brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 18px;
+}
+
+.lp-tractis-brand img {
+  display: block;
+  width: min(100%, 340px);
+  height: auto;
+}
+
+.lp-tractis-badge {
+  padding: 2px 10px;
+  border: 1px solid rgba(31, 95, 174, .3);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--lp-accent);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.lp-tractis-copy p {
+  margin: 0;
+  color: var(--lp-text-2);
+  font-size: 14.5px;
+  line-height: 1.9;
+}
+
+/* .oud → TrACTIS → ACTIS の流れ */
+.lp-tractis-flow {
+  display: grid;
+  gap: 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-tractis-flow li {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  padding: 14px 18px;
+  border: 1px solid var(--lp-line);
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.lp-tractis-flow li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -18px;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-right: 2px solid var(--lp-text-3);
+  border-bottom: 2px solid var(--lp-text-3);
+  transform: rotate(45deg);
+}
+
+.lp-tractis-flow li.is-main {
+  border: 0;
+  background: var(--lp-swoosh);
+  color: #ffffff;
+  box-shadow: 0 14px 30px -18px rgba(31, 95, 174, .7);
+}
+
+.lp-tractis-flow b {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: .02em;
+}
+
+.lp-tractis-flow small {
+  color: var(--lp-text-2);
+  font-size: 12.5px;
+}
+
+.lp-tractis-flow li.is-main small { color: rgba(255, 255, 255, .88); }
+
+.lp-tractis-points {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: clamp(24px, 4vw, 36px);
+}
+
+.lp-tractis-points > div {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 20px;
+  border: 1px solid var(--lp-line);
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.lp-tractis-points b {
+  font-size: 15.5px;
+  font-weight: 700;
+}
+
+.lp-tractis-points small {
+  color: var(--lp-text-2);
+  font-size: 13.5px;
+  line-height: 1.75;
+}
+
+.lp-nowrap { white-space: nowrap; }
+
+.lp-tractis-note {
+  margin: 18px 0 0;
+  color: var(--lp-text-3);
+  font-size: 12.5px;
+}
+
 /* よくある質問 */
 .lp-faq-wrap { max-width: 860px; }
 
@@ -764,6 +903,8 @@ a.lp-visual-link:hover { color: var(--lp-accent); }
   .lp-board { width: calc(100% - 12px); margin: 0 6px; transform: none; }
   .lp-features,
   .lp-audience { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lp-tractis-top { grid-template-columns: 1fr; }
+  .lp-tractis-points { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 680px) {
