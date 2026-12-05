@@ -1,21 +1,27 @@
 // TrACTIS 本体（テスト版・管理者のみ）
-// いま動くのは「1. 読み込み」と「3. 駅の配線」。ほかの手順は画面に並べるだけ（未実装）。
+// いま動くのは「1. 読み込み」〜「5. 運用・運番」。「6. 確認して書き出す」（ACTIS へのアップロード）は未実装。
 // 作業はすべてブラウザの中だけで行い、サーバーには何も送らない。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { readOudBuffer } from "../../tractis/readOudFile.js"
 import { proposeStations, sameTracks, formatSec, TRACK_KIND, TRACK_DIR } from "../../tractis/trackProposal.js"
-import { buildSettings, downloadSettings, parseSettingsText, applySettings, settingsFileName } from "../../tractis/settingsFile.js"
+import { buildSettings, downloadSettings, parseSettingsText, applySettings, applyDiaSettings, settingsFileName } from "../../tractis/settingsFile.js"
 import { draftId, saveDraft, loadDraft, listDrafts, deleteDraft } from "../../tractis/draftStore.js"
+import { buildModel, applySeconds } from "../../tractis/trainModel.js"
+import { planDia, reassignTracks } from "../../tractis/plan.js"
+import { buildOccupancy, findConflicts, directionWarnings, rebuildShunts, syncShuntTracks, splitAfter, removeTrain, appendTo, renumber, padNo, newOpId } from "../../tractis/operations.js"
+import SecondsStep from "./tractis/SecondsStep.jsx"
+import TracksStep from "./tractis/TracksStep.jsx"
+import OperationsStep from "./tractis/OperationsStep.jsx"
 import "./TractisDev.css"
 
 const STEPS = [
   { key: "open", label: "読み込み" },
-  { key: "seconds", label: "秒の調整", todo: true },
+  { key: "seconds", label: "秒の調整" },
   { key: "stations", label: "駅の配線" },
-  { key: "tracks", label: "番線の割り当て", todo: true },
-  { key: "operations", label: "運用・運番", todo: true },
+  { key: "tracks", label: "番線の割り当て" },
+  { key: "operations", label: "運用・運番" },
   { key: "export", label: "確認して書き出す", todo: true },
 ]
 
@@ -119,6 +125,28 @@ function EvidenceChart({ proposal, diaIndex }) {
   )
 }
 
+const EMPTY_WORK = { seconds: {}, assign: {}, manual: {}, ops: {}, planned: {}, stationSig: null }
+
+// 駅の配線の「形」（番線の割り当てに効くところだけ）。割り当て後に変わったかを見る
+function stationsSignature(stations) {
+  return JSON.stringify(stations.map(station => station.tracks.map(track => [track.dir, track.kind, track.kind === TRACK_KIND.stabling ? (track.capacity || 1) : 0])))
+}
+
+// 手で決めた番線のうち、いまの配線でもホームとして残っているものだけ
+function validManual(manual, assign, stations) {
+  const next = {}
+  Object.keys(manual || {}).forEach(cell => {
+    const [key, station] = [cell.slice(0, cell.lastIndexOf("|")), Number(cell.slice(cell.lastIndexOf("|") + 1))]
+    const track = stations[station]?.tracks?.[assign?.[key]?.[station]]
+    if (track && track.kind !== TRACK_KIND.stabling) next[cell] = true
+  })
+  return next
+}
+
+function trainsOnly(ops) {
+  return (ops || []).map(op => ({ ...op, items: op.items.filter(item => item.t === "r") }))
+}
+
 export default function TractisDev() {
   const [step, setStep] = useState("open")
   const [file, setFile] = useState(null) // readOudBuffer の結果
@@ -133,7 +161,15 @@ export default function TractisDev() {
   const [drafts, setDrafts] = useState([])
   const [savedAt, setSavedAt] = useState(null)
   const [dragOver, setDragOver] = useState(false)
+  const [work, setWork] = useState(EMPTY_WORK)
   const inputRef = useRef(null)
+
+  // 列車のモデル（秒の調整前・後）
+  const baseModel = useMemo(() => (file ? buildModel(file.parsed) : null), [file])
+  const effModel = useMemo(() => (baseModel ? applySeconds(baseModel, work.seconds) : null), [baseModel, work.seconds])
+  const types = baseModel?.types || []
+  const stationSig = useMemo(() => stationsSignature(stations), [stations])
+  const stationsChanged = Boolean(work.stationSig && work.stationSig !== stationSig)
 
   useEffect(() => {
     const previous = document.title
@@ -157,12 +193,37 @@ export default function TractisDev() {
         buffer,
         step,
         stations: stations.map(({ index, name, tracks, status }) => ({ index, name, tracks, status })),
+        work,
       }).then(() => setSavedAt(Date.now())).catch(() => {})
     }, 600)
     return () => clearTimeout(timer)
-  }, [file, buffer, stations, step])
+  }, [file, buffer, stations, step, work])
 
-  const startFromBuffer = useCallback(async (arrayBuffer, fileName, savedStations = null) => {
+  // タブを閉じる・再読み込みするときは、待たずに保存する
+  const latestDraft = useRef(null)
+  useEffect(() => {
+    latestDraft.current = file && buffer && stations.length ? {
+      id: draftId(file.fileName, file.hash),
+      fileName: file.fileName,
+      hash: file.hash,
+      buffer,
+      step,
+      stations: stations.map(({ index, name, tracks, status }) => ({ index, name, tracks, status })),
+      work,
+    } : null
+  }, [file, buffer, stations, step, work])
+  useEffect(() => {
+    const flush = () => { if (latestDraft.current) saveDraft(latestDraft.current).catch(() => {}) }
+    const onVisibility = () => { if (document.visibilityState === "hidden") flush() }
+    window.addEventListener("pagehide", flush)
+    document.addEventListener("visibilitychange", onVisibility)
+    return () => {
+      window.removeEventListener("pagehide", flush)
+      document.removeEventListener("visibilitychange", onVisibility)
+    }
+  }, [])
+
+  const startFromBuffer = useCallback(async (arrayBuffer, fileName, savedStations = null, savedWork = null) => {
     const loaded = await readOudBuffer(arrayBuffer, fileName)
     const proposed = proposeStations(loaded.parsed)
     let next = proposed.map(proposal => ({ index: proposal.index, name: proposal.name, tracks: cloneTracks(proposal.tracks), status: "proposed" }))
@@ -178,6 +239,7 @@ export default function TractisDev() {
     setStations(next)
     setSelected(0)
     setDiaIndex(loaded.summary.diagrams[0]?.index ?? 0)
+    setWork(savedWork ? { ...EMPTY_WORK, ...savedWork } : EMPTY_WORK)
     return { loaded, next }
   }, [])
 
@@ -202,7 +264,17 @@ export default function TractisDev() {
         const settings = parseSettingsText(await jsonFile.text())
         const result = applySettings(settings, currentStations)
         setStations(result.stations)
+        const { work: diaWork, report } = applyDiaSettings(settings, buildModel(currentFile.parsed), currentFile.summary.diagrams)
+        if (report.dias.length) {
+          setWork(previous => {
+            const next = { ...previous, seconds: { ...previous.seconds }, assign: { ...previous.assign }, manual: { ...previous.manual }, ops: { ...previous.ops }, planned: { ...previous.planned } }
+            for (const key of ["seconds", "assign", "manual", "ops", "planned"]) Object.assign(next[key], diaWork[key])
+            next.stationSig = stationsSignature(result.stations)
+            return next
+          })
+        }
         setSettingsInfo({
+          report,
           fileName: jsonFile.name,
           applied: result.applied.length,
           missing: result.missing,
@@ -223,9 +295,9 @@ export default function TractisDev() {
     try {
       const draft = await loadDraft(id)
       if (!draft?.buffer) throw new Error("作業内容が見つかりませんでした")
-      await startFromBuffer(draft.buffer, draft.fileName, draft.stations)
+      await startFromBuffer(draft.buffer, draft.fileName, draft.stations, draft.work || null)
       setSettingsInfo(null)
-      setStep(draft.step === "stations" ? "stations" : "open")
+      setStep(STEPS.some(item => item.key === draft.step && !item.todo) ? draft.step : "open")
     } catch (err) {
       setError(err?.message || "作業内容を開けませんでした")
     } finally {
@@ -240,9 +312,147 @@ export default function TractisDev() {
 
   const exportSettings = useCallback(() => {
     if (!file) return
-    const settings = buildSettings({ fileName: file.fileName, hash: file.hash, stations })
+    const settings = buildSettings({ fileName: file.fileName, hash: file.hash, stations, model: baseModel, work, diagrams: file.summary.diagrams })
     downloadSettings(settings, settingsFileName(file.fileName))
-  }, [file, stations])
+  }, [file, stations, baseModel, work])
+
+  // ---- 秒の調整 ----
+  const setSecond = useCallback((dia, key, station, side, value) => {
+    setWork(previous => {
+      const diaSeconds = { ...(previous.seconds[dia] || {}) }
+      const byStation = { ...(diaSeconds[key] || {}) }
+      const pair = [...(byStation[station] || [0, 0])]
+      pair[side] = Math.round(Number(value) || 0)
+      if (!pair[0] && !pair[1]) delete byStation[station]
+      else byStation[station] = pair
+      if (Object.keys(byStation).length) diaSeconds[key] = byStation
+      else delete diaSeconds[key]
+      return { ...previous, seconds: { ...previous.seconds, [dia]: diaSeconds } }
+    })
+  }, [])
+  const setSecondsForDia = useCallback((dia, value) => {
+    setWork(previous => {
+      const cleaned = {}
+      Object.entries(value || {}).forEach(([key, byStation]) => {
+        const kept = {}
+        Object.entries(byStation || {}).forEach(([station, pair]) => { if (pair?.[0] || pair?.[1]) kept[station] = pair })
+        if (Object.keys(kept).length) cleaned[key] = kept
+      })
+      return { ...previous, seconds: { ...previous.seconds, [dia]: cleaned } }
+    })
+  }, [])
+
+  // ---- 運用・番線の自動計画（番線の割り当て・運用の手順を開いたときに、まだのダイヤだけ） ----
+  useEffect(() => {
+    if (!effModel || (step !== "tracks" && step !== "operations")) return
+    const pending = file.summary.diagrams.filter(diagram => !work.planned[diagram.index])
+    if (!pending.length) return
+    setWork(previous => {
+      const next = { ...previous, assign: { ...previous.assign }, ops: { ...previous.ops }, planned: { ...previous.planned }, manual: { ...previous.manual } }
+      for (const diagram of pending) {
+        const dia = diagram.index
+        const result = planDia({ model: effModel, dia, stations, ops: previous.ops[dia] ? trainsOnly(previous.ops[dia]) : null, current: previous.assign[dia] || {}, manual: previous.manual[dia] || {} })
+        next.assign[dia] = result.assign
+        next.ops[dia] = result.ops
+        next.planned[dia] = true
+      }
+      next.stationSig = stationSig
+      return next
+    })
+  }, [effModel, step, file, work.planned, stations, stationSig])
+
+  // 番線を決める（track が null なら自動に戻す）。moves = [[trainKey, station, track|null], ...]
+  const setTracks = useCallback((dia, moves) => {
+    setWork(previous => {
+      const assign = { ...(previous.assign[dia] || {}) }
+      const manual = { ...(previous.manual[dia] || {}) }
+      let needAuto = false
+      for (const [key, station, track] of moves) {
+        assign[key] = { ...(assign[key] || {}) }
+        if (track === null) {
+          delete manual[`${key}|${station}`]
+          needAuto = true
+        } else {
+          assign[key][station] = track
+          manual[`${key}|${station}`] = true
+        }
+      }
+      let nextAssign = assign
+      if (needAuto) nextAssign = reassignTracks({ model: effModel, dia, stations, ops: previous.ops[dia] || [], current: assign, manual })
+      const ops = syncShuntTracks({ model: effModel, dia, ops: previous.ops[dia] || [], assign: nextAssign })
+      return { ...previous, assign: { ...previous.assign, [dia]: nextAssign }, manual: { ...previous.manual, [dia]: manual }, ops: { ...previous.ops, [dia]: ops } }
+    })
+  }, [effModel, stations])
+
+  const reassign = useCallback((dia, { resetManual = false } = {}) => {
+    setWork(previous => {
+      const manual = resetManual ? {} : validManual(previous.manual[dia], previous.assign[dia], stations)
+      const assign = reassignTracks({ model: effModel, dia, stations, ops: previous.ops[dia] || [], current: previous.assign[dia] || {}, manual })
+      const ops = syncShuntTracks({ model: effModel, dia, ops: previous.ops[dia] || [], assign })
+      return { ...previous, assign: { ...previous.assign, [dia]: assign }, manual: { ...previous.manual, [dia]: manual }, ops: { ...previous.ops, [dia]: ops } }
+    })
+  }, [effModel, stations])
+
+  // 運用はそのままで、番線と入換を作り直す（駅の配線を変えたあと）。reinfer なら運用も推測からやり直す
+  const replan = useCallback((onlyDia = null, { reinfer = false } = {}) => {
+    setWork(previous => {
+      const next = { ...previous, assign: { ...previous.assign }, ops: { ...previous.ops }, manual: { ...previous.manual }, planned: { ...previous.planned } }
+      for (const diagram of file.summary.diagrams) {
+        const dia = diagram.index
+        if (onlyDia !== null && dia !== onlyDia) continue
+        const manual = reinfer ? {} : validManual(previous.manual[dia], previous.assign[dia], stations)
+        const result = planDia({ model: effModel, dia, stations, ops: reinfer ? null : trainsOnly(previous.ops[dia]), current: previous.assign[dia] || {}, manual })
+        next.assign[dia] = result.assign
+        next.ops[dia] = result.ops
+        next.manual[dia] = manual
+        next.planned[dia] = true
+      }
+      if (onlyDia === null) next.stationSig = stationSig
+      return next
+    })
+  }, [effModel, file, stations, stationSig])
+
+  // 運用の編集。mutate で直接書き換えるか、action で分ける・外す・つなぐ・作る・入換の作り直し
+  const editOps = useCallback((dia, mutate, action = null) => {
+    setWork(previous => {
+      let ops = previous.ops[dia] || []
+      let rebuildIds = []
+      if (mutate) ops = mutate(ops)
+      if (action?.split) ({ ops, ids: rebuildIds } = splitAfter(ops, ...action.split))
+      if (action?.remove) ({ ops, ids: rebuildIds } = removeTrain(ops, ...action.remove))
+      if (action?.append) ({ ops, ids: rebuildIds } = appendTo(ops, ...action.append))
+      if (action?.create) {
+        const created = { id: newOpId(), no: padNo(ops.length, ops.length + 1), items: [{ t: "r", key: action.create }] }
+        ops = [...ops, created]
+        rebuildIds = [created.id]
+      }
+      if (action?.rebuild) rebuildIds = [action.rebuild]
+      const assign = previous.assign[dia] || {}
+      if (rebuildIds.length) {
+        ops = rebuildShunts({ model: effModel, dia, ops: ops.map(op => (rebuildIds.includes(op.id) ? { ...op, items: op.items } : op)), stations, assign, targetIds: rebuildIds })
+      }
+      ops = syncShuntTracks({ model: effModel, dia, ops, assign })
+      return { ...previous, ops: { ...previous.ops, [dia]: ops } }
+    })
+  }, [effModel, stations])
+
+  const renumberOps = useCallback(dia => {
+    setWork(previous => ({ ...previous, ops: { ...previous.ops, [dia]: renumber(effModel, dia, previous.ops[dia] || []) } }))
+  }, [effModel])
+
+  // 重なり・容量・つながりの確認（ダイヤごと）
+  const analysis = useMemo(() => {
+    if (!effModel || (step !== "tracks" && step !== "operations")) return {}
+    const result = {}
+    for (const diagram of file.summary.diagrams) {
+      const dia = diagram.index
+      if (!work.planned[dia]) continue
+      const ctx = { model: effModel, dia, ops: work.ops[dia] || [], stations, assign: work.assign[dia] || {} }
+      const { occ, issues } = buildOccupancy(ctx)
+      result[dia] = { occ, issues, conflicts: findConflicts(occ, stations), dirWarnings: directionWarnings(ctx) }
+    }
+    return result
+  }, [effModel, step, file, work.planned, work.ops, work.assign, stations])
 
   const updateStation = useCallback((index, updater) => {
     setStations(list => list.map(station => (station.index === index ? updater(station) : station)))
@@ -300,6 +510,15 @@ export default function TractisDev() {
     return result
   }, [stations, proposals])
 
+  const stepClean = useMemo(() => {
+    const dias = file?.summary.diagrams || []
+    const ready = dias.length > 0 && dias.every(diagram => analysis[diagram.index])
+    return {
+      tracks: ready && dias.every(diagram => !analysis[diagram.index].conflicts.some(item => stations[item.station]?.tracks?.[item.track]?.kind !== TRACK_KIND.stabling) && !analysis[diagram.index].dirWarnings.length),
+      operations: ready && dias.every(diagram => !analysis[diagram.index].issues.length && !analysis[diagram.index].conflicts.some(item => stations[item.station]?.tracks?.[item.track]?.kind === TRACK_KIND.stabling)),
+    }
+  }, [analysis, file, stations])
+
   const current = stations.find(station => station.index === selected)
   const currentProposal = proposals[selected]
 
@@ -325,7 +544,11 @@ export default function TractisDev() {
       <nav className="tr-steps" aria-label="手順">
         {STEPS.map((item, i) => {
           const active = step === item.key
-          const done = (item.key === "open" && file && step !== "open") || (item.key === "stations" && counts.ok === stations.length && stations.length > 0)
+          const done = (item.key === "open" && file && step !== "open")
+            || (item.key === "stations" && counts.ok === stations.length && stations.length > 0)
+            || (item.key === "seconds" && Object.values(work.seconds).some(value => Object.keys(value || {}).length))
+            || (item.key === "tracks" && stepClean.tracks)
+            || (item.key === "operations" && stepClean.operations)
           const enabled = !item.todo && (item.key === "open" || file)
           return (
             <button
@@ -348,7 +571,7 @@ export default function TractisDev() {
         <main className="tr-open">
           <section className="tr-card tr-drop-card">
             <h1>旧 OuDia のダイヤを、ACTIS へ。</h1>
-            <p className="tr-sub">.oud を読み込んで、旧 OuDia にない「駅の配線・番線・運用」を補います。テスト版で動くのは「駅の配線」までです。</p>
+            <p className="tr-sub">.oud を読み込んで、旧 OuDia にない「秒・駅の配線・番線・運用」を補います。テスト版では「運用・運番」まで動きます（ACTIS へのアップロードはまだです）。</p>
             <div
               className={`tr-zone ${dragOver ? "over" : ""}`}
               onDragOver={event => { event.preventDefault(); setDragOver(true) }}
@@ -395,11 +618,18 @@ export default function TractisDev() {
                         設定ファイル · 駅 {settingsInfo.applied} 駅に当てはめ
                         {settingsInfo.missing.length > 0 && ` · 見つからなかった駅: ${settingsInfo.missing.join("、")}`}
                         {settingsInfo.hashMismatch && ` · 元の .oud（${settingsInfo.sourceName || "不明"}）と中身が変わっています`}
+                        {settingsInfo.report?.dias.length > 0 && ` · 秒・番線・運用を ${settingsInfo.report.dias.join("・")} に当てはめ`}
+                        {settingsInfo.report?.missingDias.length > 0 && ` · 見つからなかったダイヤ: ${settingsInfo.report.missingDias.join("、")}`}
+                        {settingsInfo.report?.missingTrains.length > 0 && ` · 見つからなかった列車 ${settingsInfo.report.missingTrains.length} 本（${settingsInfo.report.missingTrains.slice(0, 5).join("、")}${settingsInfo.report.missingTrains.length > 5 ? " ほか" : ""}）`}
+                        {settingsInfo.report?.changedTimes.length > 0 && ` · 元の時刻が変わっていて秒を当てなかったところ ${settingsInfo.report.changedTimes.length} か所（${settingsInfo.report.changedTimes.slice(0, 3).join("、")}${settingsInfo.report.changedTimes.length > 3 ? " ほか" : ""}）`}
+                        {settingsInfo.report?.missingOpTrains.length > 0 && ` · 運用から外した列車 ${settingsInfo.report.missingOpTrains.length} 本`}
                       </span>
                     </div>
-                    <span className={`tr-pill ${settingsInfo.missing.length || settingsInfo.hashMismatch ? "warn" : "ok"}`}>
-                      {settingsInfo.missing.length || settingsInfo.hashMismatch ? "一部だけ反映" : "自動で組み合わせ"}
-                    </span>
+                    {(() => {
+                      const report = settingsInfo.report
+                      const partial = settingsInfo.missing.length || settingsInfo.hashMismatch || report?.missingDias.length || report?.missingTrains.length || report?.changedTimes.length || report?.missingOpTrains.length
+                      return <span className={`tr-pill ${partial ? "warn" : "ok"}`}>{partial ? "一部だけ反映" : "自動で組み合わせ"}</span>
+                    })()}
                   </div>
                 )}
               </div>
@@ -408,6 +638,7 @@ export default function TractisDev() {
               <p className="tr-note">OuDiaSecond の形式です。番線・運用が入っているので、ふつうは TrACTIS を通さず ACTIS にそのままアップロードできます（テストとして続けることはできます）。</p>
             )}
             <div className="tr-actions">
+              <button type="button" className="tr-btn" disabled={!file} onClick={() => setStep("seconds")}>秒の調整から始める</button>
               <button type="button" className="tr-btn pri" disabled={!file} onClick={() => setStep("stations")}>駅の配線へ進む →</button>
             </div>
           </section>
@@ -421,7 +652,7 @@ export default function TractisDev() {
                 <div className="tr-draft" key={draft.id}>
                   <button type="button" onClick={() => resumeDraft(draft.id)}>
                     <b>{draft.fileName}</b>
-                    <span className="tr-sub">駅の配線 {draft.confirmed}/{draft.stationCount} 確認済み · {timeAgo(draft.updatedAt)}</span>
+                    <span className="tr-sub">駅の配線 {draft.confirmed}/{draft.stationCount} 確認済み{draft.opsCount ? ` · 運用 ${draft.opsCount}` : ""} · {timeAgo(draft.updatedAt)}</span>
                   </button>
                   <div className="tr-bar"><i style={{ width: `${draft.stationCount ? (draft.confirmed / draft.stationCount) * 100 : 0}%` }} /></div>
                   <button type="button" className="tr-x" aria-label={`${draft.fileName} の作業を消す`} onClick={() => removeDraft(draft.id)}>×</button>
@@ -432,8 +663,10 @@ export default function TractisDev() {
               <h2>テスト版でできること</h2>
               <ul className="tr-list">
                 <li>旧 OuDia の .oud（Shift_JIS）を読み込む</li>
+                <li>着発に秒を足す（1か所ずつ・まとめて）</li>
                 <li>列車の止まり方から、駅のホーム・留置線の数を提案</li>
-                <li>駅の配線を直して、確認済みにする</li>
+                <li>番線を自動で割り当て、重なりを直す</li>
+                <li>運用を推測し、分ける・つなぐ・入換（出区・入区）を直す</li>
                 <li>設定を .actis.json に書き出し、次回一緒に読み込む</li>
                 <li>作業内容をこのブラウザに自動で残す</li>
               </ul>
@@ -573,9 +806,60 @@ export default function TractisDev() {
                 <button type="button" className="tr-btn" onClick={resetStation}>提案に戻す</button>
                 <button type="button" className="tr-btn pri" onClick={confirmStation}>この駅を確認済みにする</button>
               </div>
+              <div className="tr-actions">
+                <button type="button" className="tr-btn" onClick={() => setStep("tracks")}>番線の割り当てへ →</button>
+              </div>
             </section>
           )}
         </main>
+      )}
+
+      {step === "seconds" && file && effModel && (
+        <SecondsStep
+          file={file}
+          model={baseModel}
+          effModel={effModel}
+          stations={stations}
+          types={types}
+          seconds={work.seconds}
+          setSecond={setSecond}
+          setSecondsForDia={setSecondsForDia}
+          onNext={() => setStep("stations")}
+        />
+      )}
+
+      {(step === "tracks" || step === "operations") && file && effModel && file.summary.diagrams.some(diagram => !analysis[diagram.index]) && (
+        <main className="tr-work"><section className="tr-card tr-work-main"><p className="tr-sub">番線と運用を組み立てています…</p></section></main>
+      )}
+
+      {step === "tracks" && file && effModel && file.summary.diagrams.every(diagram => analysis[diagram.index]) && (
+        <TracksStep
+          file={file}
+          effModel={effModel}
+          stations={stations}
+          types={types}
+          work={work}
+          analysis={analysis}
+          setTracks={setTracks}
+          clearManual={dia => reassign(dia, { resetManual: true })}
+          reassign={dia => reassign(dia)}
+          replan={() => replan()}
+          stationsChanged={stationsChanged}
+          onNext={() => setStep("operations")}
+        />
+      )}
+
+      {step === "operations" && file && effModel && file.summary.diagrams.every(diagram => analysis[diagram.index]) && (
+        <OperationsStep
+          file={file}
+          effModel={effModel}
+          stations={stations}
+          work={work}
+          analysis={analysis}
+          editOps={editOps}
+          onRenumber={renumberOps}
+          onRebuild={(dia, options) => replan(dia, options)}
+        />
       )}
     </div>
   )

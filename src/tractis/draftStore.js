@@ -36,7 +36,7 @@ export function draftId(fileName, hash) {
   return `${fileName}#${hash}`
 }
 
-// draft = { id, fileName, hash, buffer(ArrayBuffer), stations, step, updatedAt }
+// draft = { id, fileName, hash, buffer(ArrayBuffer), stations, step, work(秒・番線・運用), updatedAt }
 export function saveDraft(draft) {
   return run("readwrite", store => store.put({ ...draft, updatedAt: Date.now() }))
 }
@@ -48,8 +48,9 @@ export function loadDraft(id) {
 export async function listDrafts() {
   const all = (await run("readonly", store => store.getAll())) || []
   return all
-    .map(({ id, fileName, hash, step, updatedAt, stations }) => ({
+    .map(({ id, fileName, hash, step, updatedAt, stations, work }) => ({
       id, fileName, hash, step, updatedAt,
+      opsCount: Object.values(work?.ops || {}).reduce((sum, list) => sum + (list?.length || 0), 0),
       confirmed: (stations || []).filter(station => station.status === "confirmed").length,
       stationCount: (stations || []).length,
     }))
