@@ -10,12 +10,12 @@
 export const TRACK_KIND = { platform: 0, stabling: 1 }
 export const TRACK_DIR = { down: 0, up: 1, both: 2 }
 
-const STABLE_MIN = 30 * 60 // これ以上止まっていたら留置線の候補
+export const STABLE_MIN = 30 * 60 // これ以上止まっていたら留置線の候補
 const MIN_TURN = 60 // 折返しに最低限かかる時間
 const PASS_HALF = 15 // 通過列車が線をふさぐ時間（前後）
 const MIN_DWELL = 30 // 着発が同じ時刻のときの停車時間
-const DAY = 24 * 3600
-const DAY_START = 3 * 3600 // これより前の時刻は翌日として扱う
+export const DAY = 24 * 3600
+export const DAY_START = 3 * 3600 // これより前の時刻は翌日として扱う
 
 export function toSec(value) {
   const digits = String(value ?? "").replace(/[^0-9]/g, "")
@@ -44,7 +44,7 @@ export function formatSec(sec, withSeconds = false) {
 }
 
 // 列車ごとに、駅の並び順（下り方向の駅番号）で着発・通過の時刻を並べる
-function buildTrainPath(train, stationCount) {
+export function buildTrainPath(train, stationCount) {
   const raws = Array.isArray(train.rawTimes) ? train.rawTimes : []
   const isUp = train.direction === "Nobori"
   const points = []
