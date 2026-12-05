@@ -450,7 +450,9 @@ function Landing() {
           <Link to="/dashboard">ダッシュボード</Link>
           <Link to="/upload">アップロード</Link>
           <Link to="/tools">ツール</Link>
+          <Link to="/updates">アップデート履歴</Link>
           <a href={DISCORD_URL} target="_blank" rel="noopener noreferrer">公式Discord</a>
+          <Link to="/contact">お問い合わせ</Link>
           <Link to="/privacy">プライバシーポリシー</Link>
           <Link to="/terms">利用規約</Link>
         </nav>

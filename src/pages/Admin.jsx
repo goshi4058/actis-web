@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom"
 import { onAuthStateChanged } from "firebase/auth"
 import { auth, database } from "../firebase/config"
 import { isAdminUser } from "../utils/admin"
+import ContactInbox from "../components/admin/ContactInbox.jsx"
 import "./Admin.css"
 
 function countObject(value) {
@@ -181,6 +182,8 @@ function Admin() {
         <div className="admin-stat"><span>データセット</span><strong>{datasetCount}</strong></div>
         <div className="admin-stat"><span>列車データ</span><strong>{trainCount}</strong></div>
       </section>
+
+      <ContactInbox users={users} />
 
       <section className="admin-user-list">
         {users.length === 0 ? (

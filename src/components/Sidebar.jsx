@@ -53,6 +53,8 @@ function Sidebar({ onNavigate }) {
           <DiscordSymbol color="white" height={11} />
           公式Discord
         </a>
+        <Link to="/updates" onClick={onNavigate}>アップデート履歴</Link>
+        <Link to="/contact" onClick={onNavigate}>お問い合わせ</Link>
         <Link to="/privacy" onClick={onNavigate}>プライバシーポリシー</Link>
         <Link to="/terms" onClick={onNavigate}>利用規約</Link>
         <span>© 2026 ACTIS / goshi4058</span>

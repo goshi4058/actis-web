@@ -27,6 +27,9 @@ import Privacy from './pages/Privacy.jsx'
 import CrewRouteGenerator from './pages/CrewRouteGenerator.jsx'
 import CouplingExperiment from './pages/CouplingExperiment.jsx'
 import Terms from './pages/Terms.jsx'
+import Contact from './pages/site/Contact.jsx'
+import Updates from './pages/site/Updates.jsx'
+import ReplyNotifier from './components/site/ReplyNotifier.jsx'
 import Tools from './pages/tools/Tools.jsx'
 import TrActis from './pages/tools/TrActis.jsx'
 import TractisDev from './pages/dev/TractisDev.jsx'
@@ -42,6 +45,8 @@ function App() {
               <Routes>
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/terms" element={<Terms />} />
+                <Route path="/contact" element={<Contact />} />
+                <Route path="/updates" element={<Updates />} />
                 <Route path="/tools" element={<Tools />} />
                 <Route path="/tools/tractis" element={<TrActis />} />
                 {/* 共有ダイヤ: ログインなしで閲覧系のページを共有ダイヤのまま行き来できる。書き換える機能は置かない */}
@@ -197,6 +202,7 @@ function App() {
               </Routes>
         </AppLayout>
         </ShareProvider>
+        <ReplyNotifier />
       </BrowserRouter>
     </DatasetProvider>
   )

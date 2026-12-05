@@ -386,6 +386,10 @@ function Datasets() {
         [`sharedDatasets/${shareId}/crewRosters`]: crewRosters,
         [`users/${user.uid}/datasets/${dataset.id}/shareId`]: shareId
       }
+      // 再発行のときは前のURLの公開をやめる
+      if (dataset.shareId && dataset.shareId !== shareId) {
+        updates[`sharedDatasets/${dataset.shareId}`] = null
+      }
 
       await update(ref(database), updates)
 
@@ -408,6 +412,37 @@ function Datasets() {
   // ========================================
   // 削除
   // ========================================
+
+  // 共有の停止（共有URLを無効にする）
+  const stopSharing = async (dataset) => {
+    const user = auth.currentUser
+    if (!user || !dataset.shareId) return
+    const confirmed = window.confirm(
+      "このダイヤの共有を停止しますか？\n\n共有URLを開いても表示されなくなります。もう一度共有するときは、新しいURLが発行されます。"
+    )
+    if (!confirmed) return
+    try {
+      setSaving(true)
+      setError("")
+      await update(ref(database), {
+        [`sharedDatasets/${dataset.shareId}`]: null,
+        [`users/${user.uid}/datasets/${dataset.id}/shareId`]: null
+      })
+      setDatasets(current =>
+        current.map(item => {
+          if (item.id !== dataset.id) return item
+          const next = { ...item }
+          delete next.shareId
+          return next
+        })
+      )
+    } catch (err) {
+      console.error("Dataset unshare error:", err)
+      setError(`共有の停止に失敗しました: ${err.message}`)
+    } finally {
+      setSaving(false)
+    }
+  }
 
   const deleteDataset =
     async (
@@ -527,6 +562,11 @@ function Datasets() {
             }
           )
 
+        }
+
+        // 共有URLを発行していたら公開もやめる
+        if (dataset.shareId) {
+          updates[`sharedDatasets/${dataset.shareId}`] = null
         }
 
         await update(
@@ -873,6 +913,16 @@ function Datasets() {
                         >
                           {dataset.shareId ? "共有URL再発行" : "共有URL"}
                         </button>
+
+                        {dataset.shareId && (
+                          <button
+                            type="button"
+                            onClick={() => stopSharing(dataset)}
+                            disabled={saving}
+                          >
+                            共有を停止
+                          </button>
+                        )}
 
                         <button
                           type="button"

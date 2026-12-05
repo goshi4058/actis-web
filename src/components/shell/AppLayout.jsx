@@ -10,6 +10,8 @@ import { sharePath, useShare } from "../../context/ShareContext"
 
 const STORAGE_NAV = "actis.navCollapsed"
 
+const SITE_PAGES = new Set(["/", "/tools", "/dev/tractis", "/privacy", "/terms", "/contact", "/updates"])
+
 function readStorage(key, fallback) {
   try {
     return localStorage.getItem(key) ?? fallback
@@ -114,8 +116,9 @@ function AppLayout({ children }) {
     return () => document.removeEventListener("keydown", onKeyDown)
   }, [navigate, toggleNav, shareId])
 
-  // トップページとツール（/tools 以下、TrACTIS のテスト版）はアプリの枠を使わない独自デザイン
-  if (location.pathname === "/" || location.pathname === "/tools" || location.pathname.startsWith("/tools/") || location.pathname === "/dev/tractis") {
+  // トップページ・ツール（/tools 以下、TrACTIS のテスト版）・規約類・お問い合わせ・アップデート履歴は
+  // アプリの枠を使わない独自デザイン
+  if (SITE_PAGES.has(location.pathname) || location.pathname.startsWith("/tools/")) {
     return children
   }
 
