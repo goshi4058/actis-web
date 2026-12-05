@@ -28,6 +28,7 @@ import CouplingExperiment from './pages/CouplingExperiment.jsx'
 import Terms from './pages/Terms.jsx'
 import Tools from './pages/tools/Tools.jsx'
 import TrActis from './pages/tools/TrActis.jsx'
+import TractisDev from './pages/dev/TractisDev.jsx'
 import './App.css'
 import './styles/ui.css'
 
@@ -82,6 +83,14 @@ function App() {
                   element={
                     <AdminGuard>
                       <CrewRouteGenerator />
+                    </AdminGuard>
+                  }
+                />
+                <Route
+                  path="/dev/tractis"
+                  element={
+                    <AdminGuard>
+                      <TractisDev />
                     </AdminGuard>
                   }
                 />
