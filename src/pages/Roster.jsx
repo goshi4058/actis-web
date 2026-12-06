@@ -15,6 +15,7 @@ import {
   analyzeCoverage,
   analyzeRoster,
   connectionCandidates,
+  trainDirection,
   formatDuration,
   formatTime,
   operationFollowers,
@@ -395,9 +396,24 @@ function Roster() {
   const selectedRoster = selected?.roster || null
 
   const candidates = useMemo(
-    () => (selectedRoster ? connectionCandidates(selectedRoster, sortedTrains, trainsById, settings, 6) : []),
+    () => (selectedRoster ? connectionCandidates(selectedRoster, sortedTrains, trainsById, settings, 5) : []),
     [selectedRoster, sortedTrains, trainsById, settings]
   )
+
+  // 次に乗り継げる列車を方向ごとに分ける（最後の列車と同じ方向を先に、逆方向＝折り返しをあとに）
+  const candidateGroups = useMemo(() => {
+    const lastRow = selected ? [...selected.analysis.rows].reverse().find(row => row.kind === "train" && row.train) : null
+    const lastDirection = trainDirection(lastRow?.train)
+    const order = lastDirection === "Nobori" ? ["Nobori", "Kudari", ""] : ["Kudari", "Nobori", ""]
+    return order
+      .map(direction => ({
+        direction,
+        label: direction === "Kudari" ? "下り" : direction === "Nobori" ? "上り" : "方向不明",
+        reverse: Boolean(lastDirection && direction && direction !== lastDirection),
+        list: candidates.filter(candidate => candidate.direction === direction),
+      }))
+      .filter(group => group.list.length > 0)
+  }, [candidates, selected])
 
   const followers = useMemo(
     () => (selectedRoster ? operationFollowers(selectedRoster, sortedTrains, trainsById, 8) : { operation: "", trains: [] }),
@@ -1250,29 +1266,36 @@ function Roster() {
                     <div className="rs-candidates">
                       <div className="rs-candidates-head">
                         次に乗り継げる列車
-                        <span className="ax-muted ax-small">最後の列車の着駅から、乗継ぎの目安（{settings.minConnection}分）以上あとに出る列車</span>
+                        <span className="ax-muted ax-small">最後の列車の着駅から、乗継ぎの目安（{settings.minConnection}分）以上あとに出る列車（下り・上りそれぞれ5本まで）</span>
                       </div>
-                      <div className="rs-candidate-list">
-                        {candidates.map(c => {
-                          const cov = coverageById.get(String(c.train.id))
-                          return (
-                            <button
-                              type="button"
-                              key={c.train.id}
-                              className="rs-candidate"
-                              onClick={() => addTrain(c.train, c.fromOrigin ? "" : c.station)}
-                              title={c.fromOrigin ? "" : `${c.station}から途中乗務`}
-                            >
-                              <span className="ax-num rs-cand-time">{formatTime(c.departure)}</span>
-                              <b className="ax-num">{c.train.trainNo}</b>
-                              <TypeBadge train={c.train} />
-                              <span className="sub">{c.station}→{trainDestination(c.train)}</span>
-                              <span className="sub ax-num">+{Math.round(c.gap)}分</span>
-                              {cov && cov.status === "full" && <span className="rs-badge warn">担当済み</span>}
-                            </button>
-                          )
-                        })}
-                      </div>
+                      {candidateGroups.map(group => (
+                        <div className="rs-candidate-group" key={group.direction || "none"}>
+                          {candidateGroups.length > 1 && (
+                            <div className="rs-candidate-dir">{group.label}{group.reverse && <span className="ax-muted ax-small">（逆方向・折り返し）</span>}</div>
+                          )}
+                          <div className="rs-candidate-list">
+                            {group.list.map(c => {
+                              const cov = coverageById.get(String(c.train.id))
+                              return (
+                                <button
+                                  type="button"
+                                  key={c.train.id}
+                                  className="rs-candidate"
+                                  onClick={() => addTrain(c.train, c.fromOrigin ? "" : c.station)}
+                                  title={c.fromOrigin ? "" : `${c.station}から途中乗務`}
+                                >
+                                  <span className="ax-num rs-cand-time">{formatTime(c.departure)}</span>
+                                  <b className="ax-num">{c.train.trainNo}</b>
+                                  <TypeBadge train={c.train} />
+                                  <span className="sub">{c.station}→{trainDestination(c.train)}</span>
+                                  <span className="sub ax-num">+{Math.round(c.gap)}分</span>
+                                  {cov && cov.status === "full" && <span className="rs-badge warn">担当済み</span>}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   )}
                   </div>
