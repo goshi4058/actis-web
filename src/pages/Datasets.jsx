@@ -386,12 +386,12 @@ function Datasets() {
         [`sharedDatasets/${shareId}/crewRosters`]: crewRosters,
         [`users/${user.uid}/datasets/${dataset.id}/shareId`]: shareId
       }
-      // 再発行のときは前のURLの公開をやめる
-      if (dataset.shareId && dataset.shareId !== shareId) {
-        updates[`sharedDatasets/${dataset.shareId}`] = null
-      }
-
       await update(ref(database), updates)
+
+      // 再発行のときは前のURLの公開をやめる（失敗しても新しいURLの発行は済んでいる）
+      if (dataset.shareId && dataset.shareId !== shareId) {
+        await removeSharedCopy(dataset.shareId)
+      }
 
       const url = `${window.location.origin}/share/${shareId}`
       try { await navigator.clipboard?.writeText(url) } catch {}
@@ -412,6 +412,19 @@ function Datasets() {
   // ========================================
   // 削除
   // ========================================
+
+  // 共有ページ（sharedDatasets）を消す。古い共有は持ち主の項目の場所が違い、ルールによっては
+  // 消せないことがあるので、ほかの保存処理とは別に行い、失敗してもそこで止めない
+  const removeSharedCopy = async (shareId) => {
+    if (!shareId) return true
+    try {
+      await update(ref(database), { [`sharedDatasets/${shareId}`]: null })
+      return true
+    } catch (err) {
+      console.error("Shared dataset remove error:", err)
+      return false
+    }
+  }
 
   // 共有の停止（共有URLを無効にする）
   const stopSharing = async (dataset) => {
@@ -564,17 +577,17 @@ function Datasets() {
 
         }
 
-        // 共有URLを発行していたら公開もやめる
-        if (dataset.shareId) {
-          updates[`sharedDatasets/${dataset.shareId}`] = null
-        }
-
         await update(
           ref(
             database
           ),
           updates
         )
+
+        // 共有URLを発行していたら公開もやめる（失敗してもダイヤの削除は済んでいる）
+        if (dataset.shareId) {
+          await removeSharedCopy(dataset.shareId)
+        }
 
         setDatasets(
           current =>
