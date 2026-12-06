@@ -27,6 +27,9 @@ import Privacy from './pages/Privacy.jsx'
 import CrewRouteGenerator from './pages/CrewRouteGenerator.jsx'
 import CouplingExperiment from './pages/CouplingExperiment.jsx'
 import Terms from './pages/Terms.jsx'
+import Tools from './pages/tools/Tools.jsx'
+import TrActis from './pages/tools/TrActis.jsx'
+import TractisDev from './pages/dev/TractisDev.jsx'
 import './App.css'
 import './styles/ui.css'
 
@@ -39,6 +42,8 @@ function App() {
               <Routes>
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/terms" element={<Terms />} />
+                <Route path="/tools" element={<Tools />} />
+                <Route path="/tools/tractis" element={<TrActis />} />
                 {/* 共有ダイヤ: ログインなしで閲覧系のページを共有ダイヤのまま行き来できる。書き換える機能は置かない */}
                 <Route path="/share/:shareId" element={<ShareGate><SharedDataset /></ShareGate>} />
                 <Route path="/share/:shareId/trains" element={<ShareGate><Trains /></ShareGate>} />
@@ -86,6 +91,14 @@ function App() {
                   element={
                     <AdminGuard>
                       <CrewRouteGenerator />
+                    </AdminGuard>
+                  }
+                />
+                <Route
+                  path="/dev/tractis"
+                  element={
+                    <AdminGuard>
+                      <TractisDev />
                     </AdminGuard>
                   }
                 />

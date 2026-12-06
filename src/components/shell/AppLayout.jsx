@@ -114,8 +114,8 @@ function AppLayout({ children }) {
     return () => document.removeEventListener("keydown", onKeyDown)
   }, [navigate, toggleNav, shareId])
 
-  // トップページはアプリの枠を使わない独自デザイン
-  if (location.pathname === "/") {
+  // トップページとツール（/tools 以下、TrACTIS のテスト版）はアプリの枠を使わない独自デザイン
+  if (location.pathname === "/" || location.pathname === "/tools" || location.pathname.startsWith("/tools/") || location.pathname === "/dev/tractis") {
     return children
   }
 

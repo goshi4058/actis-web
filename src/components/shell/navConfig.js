@@ -8,6 +8,7 @@ export const NAV_GROUPS = [
     items: [
       { path: "/", label: "ACTISとは", icon: "info", end: true },
       { path: "/dashboard", label: "ダッシュボード", icon: "home", key: "h" },
+      { path: "/tools", label: "ツール", icon: "flask" },
     ],
   },
   {
@@ -41,6 +42,7 @@ export const NAV_GROUPS = [
       { path: "/admin", label: "管理センター", icon: "shield", tag: "管理", admin: true },
       { path: "/dev/crew-route", label: "行路自動生成", icon: "flask", tag: "実験", admin: true },
       { path: "/dev/coupling-experiment", label: "増解結解析", icon: "flask", tag: "実験", admin: true },
+      { path: "/dev/tractis", label: "TrACTIS（テスト版）", icon: "flask", tag: "実験", admin: true },
     ],
   },
 ]
