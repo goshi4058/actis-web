@@ -205,6 +205,13 @@ function linkCoupledContinuationTrains(trains) {
   }
 }
 
+// OuDia の色（AABBGGRR の16進）を #RRGGBB にする
+function oudColorToHex(value) {
+  const color = String(value || "").trim().replace(/^0x/i, "")
+  if (/^[0-9A-Fa-f]{8}$/.test(color)) return "#" + color.slice(6, 8) + color.slice(4, 6) + color.slice(2, 4)
+  if (/^[0-9A-Fa-f]{6}$/.test(color)) return "#" + color  // 文字色の解析と同じ扱い
+  return ""
+}
 function parseEkiJikoku(text) {
   if (!text) return []
   return String(text).split(",").map(value => {
@@ -380,7 +387,7 @@ function parseOud2(text, fileName = "") {
     if (line === ".") { if (inEkiTrack2) { inEkiTrack2 = false; continue }; currentStation = null; currentTrainType = null; currentDiagram = null; currentTrain = null; continue }
     if (line === "EkiTrack2." && currentStation) { inEkiTrack2 = true; continue }
     if (line === "Eki.") { inEkiTrack2 = false; section = "Eki"; currentStation = { name: "", timeName: "", diagramName: "", timeFormat: "", scale: "", downMain: "", upMain: "", tracks: [] }; result.stations.push(currentStation); continue }
-    if (line === "Ressyasyubetsu.") { section = "Ressyasyubetsu"; currentTrainType = { name: "", abbreviation: "", trainTypeColor: "", JikokuhyouMojiColor: "", JikokuhyouBackColor: "", index: result.trainTypes.length }; result.trainTypes.push(currentTrainType); continue }
+    if (line === "Ressyasyubetsu.") { section = "Ressyasyubetsu"; currentTrainType = { name: "", abbreviation: "", trainTypeColor: "", JikokuhyouMojiColor: "", JikokuhyouBackColor: "", diagramColor: "", diagramStyle: "", diagramBold: false, index: result.trainTypes.length }; result.trainTypes.push(currentTrainType); continue }
     if (line === "Dia.") { section = "Dia"; currentDiagram = { name: "", index: result.diagrams.length, kudariCount: 0, noboriCount: 0 }; result.diagrams.push(currentDiagram); diaIndex = currentDiagram.index; continue }
     if (line === "Kudari.") { section = "Kudari"; continue }
     if (line === "Nobori.") { section = "Nobori"; continue }
@@ -414,6 +421,10 @@ function parseOud2(text, fileName = "") {
         else if (/^[0-9A-Fa-f]{6}$/.test(color)) { currentTrainType.JikokuhyouMojiColor = "#" + color; currentTrainType.trainTypeColor = currentTrainType.JikokuhyouMojiColor }
       }
       else if (key === "JikokuhyouBackColor") currentTrainType.JikokuhyouBackColor = String(value || "").trim().replace(/^0x/i, "")
+      // ダイヤグラムの線（色・線種・太線）
+      else if (key === "DiagramSenColor") currentTrainType.diagramColor = oudColorToHex(value)
+      else if (key === "DiagramSenStyle") currentTrainType.diagramStyle = String(value || "").trim()
+      else if (key === "DiagramSenIsBold") currentTrainType.diagramBold = String(value || "").trim() === "1"
       continue
     }
 
@@ -430,7 +441,7 @@ function parseOud2(text, fileName = "") {
 
   for (const direction of ["Kudari", "Nobori"]) for (const train of result.trains[direction]) {
     const type = result.trainTypes[train.typeIndex] || null
-    train.type = type?.name || ""; train.typeShort = type?.abbreviation || ""; train.trainTypeColor = type?.JikokuhyouMojiColor || type?.trainTypeColor || ""; train.JikokuhyouMojiColor = type?.JikokuhyouMojiColor || ""; train.JikokuhyouBackColor = type?.JikokuhyouBackColor || ""
+    train.type = type?.name || ""; train.typeShort = type?.abbreviation || ""; train.trainTypeColor = type?.JikokuhyouMojiColor || type?.trainTypeColor || ""; train.JikokuhyouMojiColor = type?.JikokuhyouMojiColor || ""; train.JikokuhyouBackColor = type?.JikokuhyouBackColor || ""; train.diagramColor = type?.diagramColor || ""; train.diagramStyle = type?.diagramStyle || ""; train.diagramBold = type?.diagramBold === true
     if (train.stations?.length > 0) train.destination = train.stations[train.stations.length - 1].name
   }
   for (const direction of ["Kudari", "Nobori"]) {
