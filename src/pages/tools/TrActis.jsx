@@ -12,18 +12,16 @@ const FLOW = [
 
 const STEPS = [
   { title: "読み込み", text: ".oud をドロップ。前に書き出した設定ファイル（.actis.json）も一緒に選べば、続きから始められます。" },
-  { title: "秒の調整", text: "旧 OuDia の時刻は分まで。駅ごとの着発に秒を足せます。「普通の発車は +15秒」のような決まりでまとめて調整も。" },
   { title: "駅の配線", text: "列車の止まり方から、駅に必要なホームと留置線の数を提案。根拠を見ながら直せます。" },
-  { title: "番線の割り当て", text: "配線に合わせて列車の番線を自動で割り当て。重なりは赤で知らせます。" },
+  { title: "時刻・番線", text: "配線に合わせて列車の番線を自動で割り当て、重なりは赤で知らせます。同じ画面で、旧 OuDia にない秒も着発に足せます（「普通の発車は +15秒」のようにまとめても）。" },
   { title: "運用・運番", text: "折り返しから運用のつながりを推測して運番を付けます。出区・入区などの入換もここで。" },
   { title: "確認して書き出す", text: "ACTIS にアップロード（新規／上書き）するか、設定ファイルに書き出します。" },
 ]
 
 const PREVIEWS = [
   { src: "/tools/tractis/preview-1.webp", title: "読み込み" },
-  { src: "/tools/tractis/preview-2.webp", title: "秒の調整" },
   { src: "/tools/tractis/preview-3.webp", title: "駅の配線" },
-  { src: "/tools/tractis/preview-4.webp", title: "番線の割り当て" },
+  { src: "/tools/tractis/preview-4.webp", title: "時刻・番線" },
   { src: "/tools/tractis/preview-5.webp", title: "運用・運番" },
   { src: "/tools/tractis/preview-6.webp", title: "確認して書き出す" },
 ]
@@ -82,7 +80,7 @@ function TrActis() {
       <section className="lp-section">
         <div className="lp-head">
           <p className="lp-eyebrow">Steps</p>
-          <h2>6つの手順で、ACTIS へ</h2>
+          <h2>5つの手順で、ACTIS へ</h2>
         </div>
         <ol className="tl-steps">
           {STEPS.map((step, index) => (
