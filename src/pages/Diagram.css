@@ -1,0 +1,364 @@
+/* ダイヤグラム（/diagram）。クラス接頭辞 dg- */
+
+.dg-card {
+  overflow: hidden;
+}
+
+.dg-toolbar {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dg-zoom {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--ax-text-3);
+}
+
+.dg-zoom > span {
+  margin: 0 2px 0 8px;
+}
+
+.dg-zoom .ax-icon-btn {
+  width: 36px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+/* App.css の button:hover（緑の塗り）を打ち消す */
+.dg-zoom .ax-icon-btn:hover:not(:disabled),
+.dg-panel-head .ax-icon-btn:hover {
+  background: var(--ax-surface-2);
+  border-color: var(--ax-line);
+  color: var(--ax-text);
+}
+
+.dg-legend button:hover {
+  background: var(--ax-surface-2);
+  color: var(--ax-text);
+}
+
+.dg-zoom .ax-icon-btn:disabled {
+  opacity: .35;
+  cursor: default;
+}
+
+.dg-fit {
+  margin-left: 8px;
+}
+
+/* 種別の凡例（クリックで表示・非表示） */
+.dg-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--ax-line);
+  background: var(--ax-surface-2);
+}
+
+.dg-legend button {
+  display: inline-flex;
+  width: auto;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1px solid var(--ax-line);
+  border-radius: 999px;
+  background: var(--ax-surface);
+  color: var(--ax-text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.dg-legend button i {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.dg-legend button small {
+  color: var(--ax-text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.dg-legend button.off {
+  opacity: .45;
+  text-decoration: line-through;
+}
+
+.dg-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--ax-text-3);
+}
+
+/* 図の枠。駅名の列と時刻の見出しはスクロールしても残す */
+.dg-wrap {
+  position: relative;
+}
+
+.dg-scroll {
+  height: calc(100vh - 300px);
+  min-height: 360px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--ax-surface);
+}
+
+.dg-grid {
+  display: grid;
+  /* 中身の幅にしないと、横スクロールで駅名の列が一緒に流れてしまう */
+  width: max-content;
+}
+
+.dg-grid > svg {
+  display: block;
+}
+
+.dg-corner {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  background: var(--ax-surface);
+  border-right: 1px solid var(--ax-line-strong);
+  border-bottom: 1px solid var(--ax-line-strong);
+}
+
+.dg-time {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--ax-surface);
+  border-bottom: 1px solid var(--ax-line-strong);
+}
+
+.dg-stations {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--ax-surface);
+  border-right: 1px solid var(--ax-line-strong);
+}
+
+.dg-hour {
+  font: 600 12px var(--ax-mono);
+  fill: var(--ax-text);
+}
+
+.dg-min {
+  font: 10px var(--ax-mono);
+  fill: var(--ax-text-3);
+}
+
+.dg-tick-hour {
+  stroke: var(--ax-text-2);
+}
+
+.dg-tick {
+  stroke: var(--ax-line-strong);
+}
+
+.dg-st {
+  font-size: 12px;
+  text-anchor: end;
+  fill: var(--ax-text-2);
+}
+
+.dg-st.main {
+  font-weight: 700;
+  fill: var(--ax-text);
+}
+
+/* 本体 */
+.dg-bg {
+  fill: transparent;
+}
+
+.dg-v {
+  stroke: var(--ax-line);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.dg-v.hour {
+  stroke: #b9c4cc;
+}
+
+.dg-v.half {
+  stroke: #d7dee3;
+}
+
+.dg-v.ten {
+  stroke-dasharray: 3 3;
+}
+
+.dg-v.fine {
+  stroke: #eef1f3;
+}
+
+.dg-h {
+  stroke: #d7dee3;
+  shape-rendering: crispEdges;
+}
+
+.dg-h.main {
+  stroke: #9fadb8;
+}
+
+.dg-train {
+  cursor: pointer;
+}
+
+.dg-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 9;
+}
+
+.dg-line {
+  fill: none;
+  stroke: var(--c);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.dg-no {
+  font: 10px var(--ax-mono);
+  fill: var(--c);
+  paint-order: stroke;
+  stroke: #fff;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+/* 列車にカーソルを合わせた・選んだときは、ほかを薄くする */
+.dg-plot.has-focus .dg-train:not(.focus) {
+  opacity: .28;
+}
+
+.dg-train.focus .dg-line {
+  stroke-width: 3px;
+}
+
+.dg-train.focus .dg-no {
+  font-weight: 700;
+}
+
+.dg-now {
+  stroke: var(--ax-red);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.dg-now-tag {
+  fill: var(--ax-red);
+}
+
+.dg-now-text {
+  font: 600 10px var(--ax-mono);
+  fill: #fff;
+  text-anchor: middle;
+}
+
+/* 列車の詳細 */
+.dg-panel {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 4;
+  width: 270px;
+  max-height: calc(100% - 60px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--ax-line);
+  border-radius: var(--ax-radius);
+  background: var(--ax-surface);
+  box-shadow: var(--ax-shadow-lg);
+}
+
+.dg-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dg-panel-head b {
+  font-size: 20px;
+}
+
+.dg-panel-head .ax-icon-btn {
+  margin-left: auto;
+  font-size: 18px;
+}
+
+.dg-panel-type {
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--c);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.dg-panel-route {
+  font-size: 13px;
+}
+
+.dg-panel-meta {
+  font-size: 12px;
+  color: var(--ax-text-2);
+}
+
+.dg-panel-times {
+  overflow: auto;
+  border-top: 1px solid var(--ax-line);
+  padding-top: 6px;
+  font-size: 12px;
+}
+
+.dg-panel-times > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.dg-panel-times > div.pass {
+  color: var(--ax-text-3);
+}
+
+.dg-panel-actions {
+  display: flex;
+  gap: 6px;
+}
+
+@media (max-width: 720px) {
+  .dg-scroll {
+    height: calc(100vh - 340px);
+  }
+
+  .dg-hint {
+    display: none;
+  }
+
+  .dg-zoom {
+    margin-left: 0;
+  }
+
+  .dg-panel {
+    left: 10px;
+    right: 10px;
+    width: auto;
+    max-height: 55%;
+  }
+}
