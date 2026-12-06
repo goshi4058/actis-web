@@ -15,6 +15,7 @@ const SHARE_PAGES = [
   { path: "/board", label: "駅発車標", icon: "board" },
   { path: "/trains", label: "運用一覧", icon: "train" },
   { path: "/lines", label: "路線一覧", icon: "route" },
+  { path: "/diagram", label: "ダイヤグラム", icon: "chart" },
 ]
 
 function SharedDataset() {
@@ -39,7 +40,7 @@ function SharedDataset() {
         <div>
           <p className="eyebrow">共有ダイヤ</p>
           <h1>{dataset.name || dataset.fileName || "共有ダイヤ"}</h1>
-          <p>共有URLから閲覧できるダイヤです。左のメニューから時刻表・発車標・運用一覧・スタフも見られます。</p>
+          <p>共有URLから閲覧できるダイヤです。左のメニューから時刻表・発車標・運用一覧・ダイヤグラム・スタフも見られます。</p>
         </div>
       </div>
 

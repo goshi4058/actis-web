@@ -12,7 +12,7 @@ const FEATURES = [
   { path: "/timetable", icon: "clock", title: "駅時刻表", text: "駅に貼ってあるような時刻表を、種別ごとに色分けして表示します。" },
   { path: "/trains", icon: "train", title: "運用一覧", text: "運用番号ごとに、どの列車がどうつながっているかを一覧できます。" },
   { path: "/trains", icon: "staff", title: "スタフ", text: "運転士用の時刻表。秒単位の時刻、待避・接続、乗務員交代まで。運用一覧から開けます。" },
-  { path: "/lines", icon: "route", title: "路線一覧", text: "取り込んだ路線と駅を確認できます。上り・下りの方面もひと目で。" },
+  { path: "/diagram", icon: "chart", title: "ダイヤグラム", text: "列車運行図で1日のダイヤを俯瞰。線の傾きで速さや待避がひと目でわかります。" },
   { path: "/datasets", icon: "share", title: "共有URL", text: "URLを送るだけで、ログインしていない人にもダイヤを見てもらえます。" },
 ]
 

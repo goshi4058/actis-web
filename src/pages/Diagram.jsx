@@ -1,10 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { onAuthStateChanged } from "firebase/auth"
-import { get, ref } from "firebase/database"
-
-import { auth, database } from "../firebase/config"
 import { useDataset } from "../context/DatasetContext"
+import { useDataSource } from "../data/dataSource"
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
 import {
@@ -31,19 +28,6 @@ const H_STEPS = [60, 90, 120, 180, 240, 360, 480, 720, 960, 1440, 2160]
 const V_MIN = 3
 const V_MAX = 80
 
-function getCurrentUser() {
-  return new Promise(resolve => {
-    if (auth.currentUser) {
-      resolve(auth.currentUser)
-      return
-    }
-    const unsubscribe = onAuthStateChanged(auth, user => {
-      unsubscribe()
-      resolve(user)
-    })
-  })
-}
-
 function nowSec() {
   const d = new Date()
   const sec = d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()
@@ -60,6 +44,8 @@ function operationOf(train) {
 
 function Diagram() {
   const { selectedDatasetId } = useDataset()
+  // ふだんは自分のダイヤ、共有ダイヤを見ているときは共有の中身を読む
+  const source = useDataSource()
 
   const [lines, setLines] = useState([])
   const [trains, setTrains] = useState([])
@@ -86,15 +72,11 @@ function Diagram() {
       try {
         setLoading(true)
         setError("")
-        const user = await getCurrentUser()
-        if (!user) {
+        const [linesSnap, trainsSnap] = await Promise.all([source.read("lines"), source.read("trains")])
+        if (!linesSnap || !trainsSnap) {
           setError("ACTISアカウントにログインしてください。")
           return
         }
-        const [linesSnap, trainsSnap] = await Promise.all([
-          get(ref(database, `users/${user.uid}/lines`)),
-          get(ref(database, `users/${user.uid}/trains`)),
-        ])
         if (cancelled) return
         const sameDataset = value =>
           !selectedDatasetId || String(value?.datasetId || "") === String(selectedDatasetId)
@@ -119,7 +101,7 @@ function Diagram() {
     return () => {
       cancelled = true
     }
-  }, [selectedDatasetId])
+  }, [selectedDatasetId, source])
 
   useEffect(() => {
     const timer = setInterval(() => setNow(nowSec()), 30000)
@@ -310,7 +292,7 @@ function Diagram() {
   // ---------- 表示 ----------
   const head = (
     <PageHead
-      crumbs={["閲覧"]}
+      crumbs={[source.isShared ? "共有ダイヤ" : "閲覧"]}
       title="ダイヤグラム"
       description={
         loading || error || !line
@@ -318,7 +300,7 @@ function Diagram() {
           : `${line.name || line.railwayName || "路線"} · ${visible.length}本を表示中（全${items.length}本）`
       }
       actions={
-        <Link className="ax-btn" to="/timetable">
+        <Link className="ax-btn" to={source.to("/timetable")}>
           <Icon name="clock" size={16} />駅時刻表
         </Link>
       }
@@ -339,7 +321,11 @@ function Diagram() {
       <div className="dg-page">
         {head}
         <div className="ax-card ax-empty">
-          表示できる路線がありません。<Link className="ax-link" to="/upload">OUD2をアップロード</Link>してください。
+          {source.isShared ? (
+            "このダイヤには表示できる路線がありません。"
+          ) : (
+            <>表示できる路線がありません。<Link className="ax-link" to="/upload">OUD2をアップロード</Link>してください。</>
+          )}
         </div>
       </div>
     )
@@ -554,12 +540,12 @@ function Diagram() {
               </div>
               <div className="dg-panel-actions">
                 {selected.train.trainId && (
-                  <Link className="ax-btn" to={`/staff/${encodeURIComponent(selected.train.trainId)}`}>
+                  <Link className="ax-btn" to={source.to(`/staff/${encodeURIComponent(selected.train.trainId)}`)}>
                     <Icon name="staff" size={16} />スタフ
                   </Link>
                 )}
                 {operationOf(selected.train) && (
-                  <Link className="ax-btn" to={`/trains?op=${encodeURIComponent(operationOf(selected.train))}`}>
+                  <Link className="ax-btn" to={source.to(`/trains?op=${encodeURIComponent(operationOf(selected.train))}`)}>
                     <Icon name="train" size={16} />運用一覧
                   </Link>
                 )}

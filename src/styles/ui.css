@@ -648,6 +648,8 @@ textarea:focus {
 }
 
 .ax-quick .ax-q:hover { border-color: var(--ax-accent); background: var(--ax-accent-weak); }
+/* 数が奇数のとき、最後の1つは横いっぱいに */
+.ax-quick .ax-q:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .ax-qi { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border: 1px solid var(--ax-line); border-radius: 8px; background: var(--ax-surface-2); color: var(--ax-accent-text); }
 .ax-q b { display: block; font-size: 13.5px; }
 .ax-q small { color: var(--ax-text-3); font-size: 12px; }

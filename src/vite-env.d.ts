@@ -5,3 +5,6 @@ declare module "*.jsx" {
   export const ShareProvider: any;
   export const ShareGate: any;
 }
+
+// package.json の "version"（vite.config の define）
+declare const __APP_VERSION__: string;

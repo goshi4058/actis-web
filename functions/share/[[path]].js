@@ -16,6 +16,7 @@ const PAGE_NAMES = {
   timetable: "駅時刻表",
   board: "駅発車標",
   lines: "路線一覧",
+  diagram: "ダイヤグラム",
   staff: "スタフ",
 }
 
