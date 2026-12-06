@@ -157,9 +157,9 @@ function App() {
                 <Route
                   path="/diagram"
                   element={
-                    <BetaGuard>
+                    <AuthGuard>
                       <Diagram />
-                    </BetaGuard>
+                    </AuthGuard>
                   }
                 />
                 <Route

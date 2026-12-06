@@ -339,7 +339,7 @@ function Diagram() {
       <div className="dg-page">
         {head}
         <div className="ax-card ax-empty">
-          表示できる路線がありません。<Link to="/upload">OUD2をアップロード</Link>してください。
+          表示できる路線がありません。<Link className="ax-link" to="/upload">OUD2をアップロード</Link>してください。
         </div>
       </div>
     )
