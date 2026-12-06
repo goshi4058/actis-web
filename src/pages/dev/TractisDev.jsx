@@ -1,5 +1,6 @@
 // TrACTIS 本体（テスト版・管理者のみ）
-// いま動くのは「1. 読み込み」〜「5. 運用・運番」。「6. 確認して書き出す」（ACTIS へのアップロード）は未実装。
+// いま動くのは「1. 読み込み」〜「4. 運用・運番」（3 は秒の調整と番線の割り当てを1画面にまとめた「時刻・番線」）。
+// 「5. 確認して書き出す」（ACTIS へのアップロード）は未実装。
 // 作業はすべてブラウザの中だけで行い、サーバーには何も送らない。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -11,16 +12,14 @@ import { draftId, saveDraft, loadDraft, listDrafts, deleteDraft } from "../../tr
 import { buildModel, applySeconds } from "../../tractis/trainModel.js"
 import { planDia, reassignTracks } from "../../tractis/plan.js"
 import { buildOccupancy, findConflicts, directionWarnings, rebuildShunts, syncShuntTracks, splitAfter, removeTrain, appendTo, renumber, padNo, newOpId } from "../../tractis/operations.js"
-import SecondsStep from "./tractis/SecondsStep.jsx"
-import TracksStep from "./tractis/TracksStep.jsx"
+import TimetableStep from "./tractis/TimetableStep.jsx"
 import OperationsStep from "./tractis/OperationsStep.jsx"
 import "./TractisDev.css"
 
 const STEPS = [
   { key: "open", label: "読み込み" },
-  { key: "seconds", label: "秒の調整" },
   { key: "stations", label: "駅の配線" },
-  { key: "tracks", label: "番線の割り当て" },
+  { key: "tracks", label: "時刻・番線" },
   { key: "operations", label: "運用・運番" },
   { key: "export", label: "確認して書き出す", todo: true },
 ]
@@ -297,7 +296,9 @@ export default function TractisDev() {
       if (!draft?.buffer) throw new Error("作業内容が見つかりませんでした")
       await startFromBuffer(draft.buffer, draft.fileName, draft.stations, draft.work || null)
       setSettingsInfo(null)
-      setStep(STEPS.some(item => item.key === draft.step && !item.todo) ? draft.step : "open")
+      // 以前の「秒の調整」は「時刻・番線」にまとめた
+      const savedStep = draft.step === "seconds" ? "tracks" : draft.step
+      setStep(STEPS.some(item => item.key === savedStep && !item.todo) ? savedStep : "open")
     } catch (err) {
       setError(err?.message || "作業内容を開けませんでした")
     } finally {
@@ -546,7 +547,6 @@ export default function TractisDev() {
           const active = step === item.key
           const done = (item.key === "open" && file && step !== "open")
             || (item.key === "stations" && counts.ok === stations.length && stations.length > 0)
-            || (item.key === "seconds" && Object.values(work.seconds).some(value => Object.keys(value || {}).length))
             || (item.key === "tracks" && stepClean.tracks)
             || (item.key === "operations" && stepClean.operations)
           const enabled = !item.todo && (item.key === "open" || file)
@@ -638,7 +638,6 @@ export default function TractisDev() {
               <p className="tr-note">OuDiaSecond の形式です。番線・運用が入っているので、ふつうは TrACTIS を通さず ACTIS にそのままアップロードできます（テストとして続けることはできます）。</p>
             )}
             <div className="tr-actions">
-              <button type="button" className="tr-btn" disabled={!file} onClick={() => setStep("seconds")}>秒の調整から始める</button>
               <button type="button" className="tr-btn pri" disabled={!file} onClick={() => setStep("stations")}>駅の配線へ進む →</button>
             </div>
           </section>
@@ -807,37 +806,27 @@ export default function TractisDev() {
                 <button type="button" className="tr-btn pri" onClick={confirmStation}>この駅を確認済みにする</button>
               </div>
               <div className="tr-actions">
-                <button type="button" className="tr-btn" onClick={() => setStep("tracks")}>番線の割り当てへ →</button>
+                <button type="button" className="tr-btn" onClick={() => setStep("tracks")}>時刻・番線へ →</button>
               </div>
             </section>
           )}
         </main>
       )}
 
-      {step === "seconds" && file && effModel && (
-        <SecondsStep
-          file={file}
-          model={baseModel}
-          effModel={effModel}
-          stations={stations}
-          types={types}
-          seconds={work.seconds}
-          setSecond={setSecond}
-          setSecondsForDia={setSecondsForDia}
-          onNext={() => setStep("stations")}
-        />
-      )}
 
       {(step === "tracks" || step === "operations") && file && effModel && file.summary.diagrams.some(diagram => !analysis[diagram.index]) && (
         <main className="tr-work"><section className="tr-card tr-work-main"><p className="tr-sub">番線と運用を組み立てています…</p></section></main>
       )}
 
       {step === "tracks" && file && effModel && file.summary.diagrams.every(diagram => analysis[diagram.index]) && (
-        <TracksStep
+        <TimetableStep
           file={file}
           effModel={effModel}
           stations={stations}
+          model={baseModel}
           types={types}
+          setSecond={setSecond}
+          setSecondsForDia={setSecondsForDia}
           work={work}
           analysis={analysis}
           setTracks={setTracks}
