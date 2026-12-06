@@ -21,6 +21,9 @@ import {
 } from "../firebase/config"
 
 
+import { ensureSlimDatasets } from "../data/datasetStore"
+
+
 const STORAGE_KEY =
   "actis.selectedDatasetId"
 
@@ -173,6 +176,9 @@ export function DatasetProvider({ children }) {
       return []
 
     }
+
+    // 古いダイヤに残っている重い項目を一度だけ取り除いてから読む
+    await ensureSlimDatasets(user.uid)
 
     const snapshot =
       await get(

@@ -12,7 +12,6 @@ import {
 } from "../context/DatasetContext"
 
 import {
-  get,
   ref,
   update
 } from "firebase/database"
@@ -27,6 +26,7 @@ import {
 } from "../firebase/config"
 
 import parseOud2, { pickDiagram } from "../parser/oud2Parser"
+import { clearDatasetCache, readDatasetNode, slimFiles } from "../data/datasetStore"
 
 
 function getCurrentUser() {
@@ -280,7 +280,8 @@ function buildDatasetWrites(uid, datasetId, datasets, meta, now, overwrite = fal
   }
 
   const content = {
-    files: datasets,
+    // 列車の一覧は users/{uid}/trains に入れるので、解析結果からは除く（ダイヤ一覧が重くならないように）
+    files: slimFiles(datasets),
     fileCount: datasets.length,
     railwayName: datasets.map(dataset => dataset?.railwayName).filter(Boolean).join(" / "),
     kudariCount: datasets.reduce((sum, dataset) => sum + (dataset?.trains?.Kudari?.length || 0), 0),
@@ -601,18 +602,15 @@ function Upload() {
           // 上書きするデータセットの古い列車・路線を消す（新しい内容を後から書くので、同じIDはそのまま置き換わる）
           const overwriteIds = new Set(plan.filter(entry => entry.existing).map(entry => entry.datasetId))
 
-          const [trainsSnapshot, linesSnapshot] = await Promise.all([
-            get(ref(database, `users/${uid}/trains`)),
-            get(ref(database, `users/${uid}/lines`))
-          ])
-
-          Object.entries(trainsSnapshot.exists() ? trainsSnapshot.val() : {}).forEach(([id, train]) => {
-            if (overwriteIds.has(train?.datasetId)) updates[`users/${uid}/trains/${id}`] = null
-          })
-
-          Object.entries(linesSnapshot.exists() ? linesSnapshot.val() : {}).forEach(([id, line]) => {
-            if (overwriteIds.has(line?.datasetId)) updates[`users/${uid}/lines/${id}`] = null
-          })
+          // 上書きするダイヤの分だけを読む
+          for (const overwriteId of overwriteIds) {
+            const [oldTrains, oldLines] = await Promise.all([
+              readDatasetNode(uid, "trains", overwriteId),
+              readDatasetNode(uid, "lines", overwriteId)
+            ])
+            Object.keys(oldTrains).forEach(id => { updates[`users/${uid}/trains/${id}`] = null })
+            Object.keys(oldLines).forEach(id => { updates[`users/${uid}/lines/${id}`] = null })
+          }
 
           const writes = {}
 
@@ -626,6 +624,7 @@ function Upload() {
           Object.assign(updates, writes)
 
           await update(ref(database), updates)
+          overwriteIds.forEach(id => clearDatasetCache(id))
 
           // 共有URLを発行済みのダイヤは、共有ページの中身も新しいダイヤにする
           let shareFailed = false

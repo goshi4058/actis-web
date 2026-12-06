@@ -239,16 +239,24 @@
   pointer-events: none;
 }
 
-/* 列車にカーソルを合わせた・選んだときは、ほかを薄くする */
-.dg-plot.has-focus .dg-train:not(.focus) {
+/* 列車にカーソルを合わせた・選んだときは、ほかを薄くする（React で描き直さず CSS だけで切り替える） */
+.dg-plot.has-selection .dg-train:not(.selected),
+.dg-plot:has(.dg-train:hover) .dg-train:not(:hover) {
   opacity: .28;
 }
 
-.dg-train.focus .dg-line {
+/* 選んだ列車があっても、カーソルを合わせた列車ははっきり見せる */
+.dg-plot.has-selection .dg-train:not(.selected):hover {
+  opacity: 1;
+}
+
+.dg-train.selected .dg-line,
+.dg-train:hover .dg-line {
   stroke-width: 3px;
 }
 
-.dg-train.focus .dg-no {
+.dg-train.selected .dg-no,
+.dg-train:hover .dg-no {
   font-weight: 700;
 }
 

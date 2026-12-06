@@ -1,40 +1,43 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
-import Account from './pages/Account.jsx'
-import Admin from './pages/Admin.jsx'
-import Datasets from './pages/Datasets.jsx'
-import Diagram from './pages/Diagram.jsx'
-import Home from './pages/Home.jsx'
 import Landing from './pages/Landing.jsx'
-import Lines from './pages/Lines.jsx'
-import Login from './pages/login.jsx'
-import Staff from './pages/Staff.jsx'
-import StaffRoster from './pages/StaffRoster.jsx'
-import StaffOperation from './pages/StaffOperation.jsx'
-import Roster from './pages/Roster.jsx'
-import TestFirebase from './pages/TestFirebase.jsx'
-import Timetable from './pages/Timetable.jsx'
-import DepartureBoard from './pages/DepartureBoard.jsx'
-import Trains from './pages/trains.jsx'
-import Upload from './pages/upload.jsx'
-import SharedDataset from './pages/SharedDataset.jsx'
 import AuthGuard from './components/AuthGuard.jsx'
 import AdminGuard from './components/AdminGuard.jsx'
 import BetaGuard from './components/BetaGuard.jsx'
 import AppLayout from './components/shell/AppLayout.jsx'
 import { DatasetProvider } from './context/DatasetContext.jsx'
 import { ShareGate, ShareProvider } from './context/ShareContext.jsx'
-import Privacy from './pages/Privacy.jsx'
-import CrewRouteGenerator from './pages/CrewRouteGenerator.jsx'
-import CouplingExperiment from './pages/CouplingExperiment.jsx'
-import Terms from './pages/Terms.jsx'
-import Contact from './pages/site/Contact.jsx'
-import Updates from './pages/site/Updates.jsx'
 import ReplyNotifier from './components/site/ReplyNotifier.jsx'
-import Tools from './pages/tools/Tools.jsx'
-import TrActis from './pages/tools/TrActis.jsx'
-import TractisDev from './pages/dev/TractisDev.jsx'
 import './App.css'
 import './styles/ui.css'
+
+// ページはそれぞれ必要になったときに読み込む（最初に開くページを軽くするため。トップページだけはすぐ出す）
+const Account = lazy(() => import('./pages/Account.jsx'))
+const Admin = lazy(() => import('./pages/Admin.jsx'))
+const Datasets = lazy(() => import('./pages/Datasets.jsx'))
+const Diagram = lazy(() => import('./pages/Diagram.jsx'))
+const Home = lazy(() => import('./pages/Home.jsx'))
+const Lines = lazy(() => import('./pages/Lines.jsx'))
+const Login = lazy(() => import('./pages/login.jsx'))
+const Staff = lazy(() => import('./pages/Staff.jsx'))
+const StaffRoster = lazy(() => import('./pages/StaffRoster.jsx'))
+const StaffOperation = lazy(() => import('./pages/StaffOperation.jsx'))
+const Roster = lazy(() => import('./pages/Roster.jsx'))
+const TestFirebase = lazy(() => import('./pages/TestFirebase.jsx'))
+const Timetable = lazy(() => import('./pages/Timetable.jsx'))
+const DepartureBoard = lazy(() => import('./pages/DepartureBoard.jsx'))
+const Trains = lazy(() => import('./pages/trains.jsx'))
+const Upload = lazy(() => import('./pages/upload.jsx'))
+const SharedDataset = lazy(() => import('./pages/SharedDataset.jsx'))
+const Privacy = lazy(() => import('./pages/Privacy.jsx'))
+const CrewRouteGenerator = lazy(() => import('./pages/CrewRouteGenerator.jsx'))
+const CouplingExperiment = lazy(() => import('./pages/CouplingExperiment.jsx'))
+const Terms = lazy(() => import('./pages/Terms.jsx'))
+const Contact = lazy(() => import('./pages/site/Contact.jsx'))
+const Updates = lazy(() => import('./pages/site/Updates.jsx'))
+const Tools = lazy(() => import('./pages/tools/Tools.jsx'))
+const TrActis = lazy(() => import('./pages/tools/TrActis.jsx'))
+const TractisDev = lazy(() => import('./pages/dev/TractisDev.jsx'))
 
 function App() {
   return (
@@ -42,6 +45,7 @@ function App() {
       <BrowserRouter>
         <ShareProvider>
         <AppLayout>
+              <Suspense fallback={<div className="ax-page-loading">読み込み中…</div>}>
               <Routes>
                 <Route path="/privacy" element={<Privacy />} />
                 <Route path="/terms" element={<Terms />} />
@@ -201,6 +205,7 @@ function App() {
                   }
                 />
               </Routes>
+              </Suspense>
         </AppLayout>
         </ShareProvider>
         <ReplyNotifier />

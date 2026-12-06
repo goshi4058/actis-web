@@ -1,3 +1,4 @@
+import { readDatasetSnapshot } from "../data/datasetStore"
 import { useEffect, useMemo, useState } from "react"
 import { onAuthStateChanged } from "firebase/auth"
 import { get, ref } from "firebase/database"
@@ -791,8 +792,8 @@ function CrewRouteGeneratorPage() {
         }
 
         const [trainSnapshot, lineSnapshot] = await Promise.all([
-          get(ref(database, `users/${user.uid}/trains`)),
-          get(ref(database, `users/${user.uid}/lines`))
+          readDatasetSnapshot(user.uid, "trains", selectedDatasetId),
+          readDatasetSnapshot(user.uid, "lines", selectedDatasetId)
         ])
 
         if (cancelled) return

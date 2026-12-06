@@ -21,6 +21,7 @@ import {
 import {
   useDataset
 } from "../context/DatasetContext"
+import { clearDatasetCache, ensureSlimDatasets, readDatasetNode, slimFiles } from "../data/datasetStore"
 
 
 
@@ -120,6 +121,8 @@ function Datasets() {
 
           return
         }
+
+        await ensureSlimDatasets(user.uid)
 
         const snapshot =
           await get(
@@ -343,27 +346,13 @@ function Datasets() {
           : `${Date.now()}_${Math.random().toString(36).slice(2)}`
 
       const root = `users/${user.uid}`
-      const trainsSnapshot = await get(ref(database, `${root}/trains`))
-      const linesSnapshot = await get(ref(database, `${root}/lines`))
-      const crewRostersSnapshot = await get(
-        ref(database, `${root}/datasets/${dataset.id}/crewRosters`)
-      )
-
-      const trains = {}
-      const lines = {}
+      // このダイヤの列車・路線だけを読む
+      const [trains, lines, crewRostersSnapshot] = await Promise.all([
+        readDatasetNode(user.uid, "trains", dataset.id),
+        readDatasetNode(user.uid, "lines", dataset.id),
+        get(ref(database, `${root}/datasets/${dataset.id}/crewRosters`)),
+      ])
       const crewRosters = {}
-
-      if (trainsSnapshot.exists()) {
-        Object.entries(trainsSnapshot.val()).forEach(([id, train]) => {
-          if (train?.datasetId === dataset.id) trains[id] = train
-        })
-      }
-
-      if (linesSnapshot.exists()) {
-        Object.entries(linesSnapshot.val()).forEach(([id, line]) => {
-          if (line?.datasetId === dataset.id) lines[id] = line
-        })
-      }
 
       if (crewRostersSnapshot.exists()) {
         Object.assign(crewRosters, crewRostersSnapshot.val() || {})
@@ -371,6 +360,8 @@ function Datasets() {
 
       const publicDataset = {
         ...dataset,
+        // 解析結果に残っている列車の一覧は共有ページでは使わない（列車は trains に入れる）
+        files: slimFiles(dataset.files),
         shareId,
         sharedAt: Date.now(),
         ownerUid: user.uid,
@@ -504,78 +495,17 @@ function Datasets() {
           `${root}/datasets/${dataset.id}`
         ] = null
 
-        const trainsSnapshot =
-          await get(
-            ref(
-              database,
-              `${root}/trains`
-            )
-          )
-
-        if (
-          trainsSnapshot.exists()
-        ) {
-
-          const trains =
-            trainsSnapshot.val()
-
-          Object.entries(
-            trains
-          ).forEach(
-            (
-              [
-                trainId,
-                train
-              ]
-            ) => {
-
-              if (
-                train?.datasetId ===
-                dataset.id
-              ) {
-
-                updates[
-                  `${root}/trains/${trainId}`
-                ] = null
-
-              }
-
-            }
-          )
-
-        }
-
-        const linesSnapshot =
-          await get(
-            ref(
-              database,
-              `${root}/lines`
-            )
-          )
-
-        if (linesSnapshot.exists()) {
-
-          const lines =
-            linesSnapshot.val()
-
-          Object.entries(lines).forEach(
-            ([lineId, line]) => {
-
-              if (
-                line?.datasetId ===
-                dataset.id
-              ) {
-
-                updates[
-                  `${root}/lines/${lineId}`
-                ] = null
-
-              }
-
-            }
-          )
-
-        }
+        // このダイヤの列車・路線だけを読んで消す
+        const [trainsOfDataset, linesOfDataset] = await Promise.all([
+          readDatasetNode(user.uid, "trains", dataset.id),
+          readDatasetNode(user.uid, "lines", dataset.id),
+        ])
+        Object.keys(trainsOfDataset).forEach(trainId => {
+          updates[`${root}/trains/${trainId}`] = null
+        })
+        Object.keys(linesOfDataset).forEach(lineId => {
+          updates[`${root}/lines/${lineId}`] = null
+        })
 
         await update(
           ref(
@@ -583,6 +513,8 @@ function Datasets() {
           ),
           updates
         )
+
+        clearDatasetCache(dataset.id)
 
         // 共有URLを発行していたら公開もやめる（失敗してもダイヤの削除は済んでいる）
         if (dataset.shareId) {

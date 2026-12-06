@@ -1,3 +1,4 @@
+import { readDatasetSnapshot } from "../../data/datasetStore"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { get, ref } from "firebase/database"
@@ -72,7 +73,7 @@ function CommandPalette({ open, onClose, isAdmin, isBeta, actions }) {
       return
     }
     let cancelled = false
-    get(ref(database, `users/${user.uid}/trains`))
+    readDatasetSnapshot(user.uid, "trains", selectedDatasetId)
       .then(snapshot => {
         if (cancelled) {
           return
@@ -89,12 +90,12 @@ function CommandPalette({ open, onClose, isAdmin, isBeta, actions }) {
     return () => {
       cancelled = true
     }
-  }, [open, trains, shareId, share.data])
+  }, [open, trains, shareId, share.data, selectedDatasetId])
 
   // ダイヤを追加・切替したら（共有ダイヤとの行き来も）再読み込み
   useEffect(() => {
     setTrains(null)
-  }, [datasets.length, shareId])
+  }, [datasets.length, shareId, selectedDatasetId])
 
   const items = useMemo(() => {
     const q = query.trim().toLowerCase()

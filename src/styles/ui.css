@@ -1058,3 +1058,6 @@ tr.open .ax-chev { transform: rotate(90deg); }
 .ax-dia-pick label input { flex: none; width: auto; margin: 0; }
 .ax-dia-pick label small { color: var(--ax-text-3); font-size: 12px; }
 .ax-dia-pick-note { margin: 6px 0 0; color: var(--ax-text-2); font-size: 12.5px; }
+
+/* ページの読み込み中（ページごとに分けて読み込むため、初めて開くページで一瞬出る） */
+.ax-page-loading { padding: 48px 0; text-align: center; color: var(--ax-text-3); font-size: 13px; }

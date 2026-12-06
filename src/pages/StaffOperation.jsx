@@ -1,3 +1,4 @@
+import { readDatasetSnapshot } from "../data/datasetStore"
 import { useEffect, useMemo, useState } from "react"
 import "./Staff.css"
 import { ref, get } from "firebase/database"
@@ -126,7 +127,7 @@ function StaffOperation() {
         }
 
         const [snapshot, rosterSnapshot] = await Promise.all([
-          get(ref(database, `users/${user.uid}/trains`)),
+          readDatasetSnapshot(user.uid, "trains", selectedDatasetId),
           selectedDatasetId
             ? get(ref(database, `users/${user.uid}/datasets/${selectedDatasetId}/crewRosters`))
             : Promise.resolve({ exists: () => false })

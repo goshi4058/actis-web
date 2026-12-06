@@ -4,11 +4,46 @@ import { useNavigate } from "react-router-dom"
 import { onAuthStateChanged } from "firebase/auth"
 import { auth, database } from "../firebase/config"
 import { isAdminUser } from "../utils/admin"
+import { clearDatasetCache, ensureSlimDatasets, readDatasetNode } from "../data/datasetStore"
 import ContactInbox from "../components/admin/ContactInbox.jsx"
 import "./Admin.css"
 
 function countObject(value) {
   return value && typeof value === "object" ? Object.keys(value).length : 0
+}
+
+// ダイヤに保存してある本数（アップロード時に数えたもの）
+function datasetTrainCount(dataset) {
+  const count = Number(dataset?.kudariCount || 0) + Number(dataset?.noboriCount || 0)
+  return count || null
+}
+
+function datasetLineCount(dataset) {
+  return Number(dataset?.fileCount || (Array.isArray(dataset?.files) ? dataset.files.length : 0)) || null
+}
+
+// ユーザーIDの一覧だけを取る（REST の shallow。列車などの中身は送られてこない）
+async function listUserIds() {
+  const url = database?.app?.options?.databaseURL
+  if (!url || typeof fetch !== "function") return null
+  const token = await auth.currentUser.getIdToken()
+  const response = await fetch(`${url}/users.json?shallow=true&auth=${encodeURIComponent(token)}`)
+  if (!response.ok) throw new Error(`ユーザー一覧の取得に失敗しました（${response.status}）`)
+  return Object.keys((await response.json()) || {})
+}
+
+// 同時に読みすぎないよう、数件ずつ順に処理する
+async function mapLimited(items, limit, task) {
+  const results = new Array(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = await task(items[index])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker))
+  return results
 }
 
 function datasetName(dataset, id) {
@@ -35,16 +70,30 @@ function Admin() {
       }
       setAdmin(true)
 
-      const snapshot = await get(ref(database, "users"))
-      const value = snapshot.exists() ? snapshot.val() : {}
-      const list = Object.entries(value || {}).map(([uid, data]) => {
+      // 以前は users をまるごと読んでいた（全員の列車まで届いて重い）。
+      // ID の一覧だけを取り、ユーザーごとにプロフィールとダイヤの概要だけを読む
+      const uids = await listUserIds()
+      let entries
+      if (uids) {
+        entries = await mapLimited(uids, 6, async uid => {
+          // 古いダイヤに残っている重い項目を先に取り除く（ユーザー本人が開いたときと同じ処理）
+          await ensureSlimDatasets(uid)
+          const [profileSnap, datasetsSnap] = await Promise.all([
+            get(ref(database, `users/${uid}/profile`)),
+            get(ref(database, `users/${uid}/datasets`)),
+          ])
+          return [uid, { profile: profileSnap.val(), datasets: datasetsSnap.val() }]
+        })
+      } else {
+        const snapshot = await get(ref(database, "users"))
+        entries = Object.entries(snapshot.exists() ? snapshot.val() || {} : {})
+      }
+      const list = entries.map(([uid, data]) => {
         const item = data && typeof data === "object" ? data : {}
         return {
           uid,
           profile: item.profile || {},
-          datasets: item.datasets || {},
-          trains: item.trains || {},
-          lines: item.lines || {}
+          datasets: item.datasets || {}
         }
       }).sort((a, b) => {
         const at = Number(a.profile.updatedAt || a.profile.createdAt || 0)
@@ -83,13 +132,14 @@ function Admin() {
       setBusy(`dataset:${user.uid}:${datasetId}`)
       const updates = {}
       updates[`users/${user.uid}/datasets/${datasetId}`] = null
-      Object.entries(user.trains || {}).forEach(([id, train]) => {
-        if (train?.datasetId === datasetId) updates[`users/${user.uid}/trains/${id}`] = null
-      })
-      Object.entries(user.lines || {}).forEach(([id, line]) => {
-        if (line?.datasetId === datasetId) updates[`users/${user.uid}/lines/${id}`] = null
-      })
+      const [trains, lines] = await Promise.all([
+        readDatasetNode(user.uid, "trains", datasetId),
+        readDatasetNode(user.uid, "lines", datasetId),
+      ])
+      Object.keys(trains).forEach(id => { updates[`users/${user.uid}/trains/${id}`] = null })
+      Object.keys(lines).forEach(id => { updates[`users/${user.uid}/lines/${id}`] = null })
       await update(ref(database), updates)
+      clearDatasetCache(datasetId)
       await load()
     } catch (err) {
       console.error("Admin dataset delete error:", err)
@@ -162,7 +212,7 @@ function Admin() {
   }
 
   const datasetCount = users.reduce((sum, user) => sum + countObject(user.datasets), 0)
-  const trainCount = users.reduce((sum, user) => sum + countObject(user.trains), 0)
+  const trainCount = users.reduce((sum, user) => sum + Object.values(user.datasets).reduce((n, dataset) => n + (datasetTrainCount(dataset) || 0), 0), 0)
 
   return (
     <div className="admin-page">
@@ -229,8 +279,8 @@ function Admin() {
               <div className="admin-user-body">
                 <div className="admin-meta">
                   <span>データセット: {countObject(user.datasets)}</span>
-                  <span>列車: {countObject(user.trains)}</span>
-                  <span>路線: {countObject(user.lines)}</span>
+                  <span>列車: {Object.values(user.datasets).reduce((n, dataset) => n + (datasetTrainCount(dataset) || 0), 0)}</span>
+                  <span>路線: {Object.values(user.datasets).reduce((n, dataset) => n + (datasetLineCount(dataset) || 0), 0)}</span>
                   <span>連携: {Array.isArray(user.profile.providers) ? user.profile.providers.join(" / ") : "—"}</span>
                 </div>
                 <div className="admin-datasets">
@@ -240,7 +290,7 @@ function Admin() {
                     <div className="admin-dataset" key={id}>
                       <div className="admin-dataset-info">
                         <strong>{datasetName(dataset, id)}</strong>
-                        <span>ID: {id} / 列車 {Object.values(user.trains).filter(train => train?.datasetId === id).length} / 路線 {Object.values(user.lines).filter(line => line?.datasetId === id).length}</span>
+                        <span>ID: {id} / 列車 {datasetTrainCount(dataset) ?? "—"} / 路線 {datasetLineCount(dataset) ?? "—"}</span>
                       </div>
                       <button type="button" className="admin-danger" disabled={busy !== ""} onClick={() => deleteDataset(user, id)}>
                         {busy === `dataset:${user.uid}:${id}` ? "削除中..." : "削除"}

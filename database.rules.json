@@ -5,7 +5,9 @@
 
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || auth.uid === 'ACTIS_15e1bbda2e5246729263')",
-        ".write": "auth != null && (auth.uid === $uid || auth.uid === 'ACTIS_15e1bbda2e5246729263')"
+        ".write": "auth != null && (auth.uid === $uid || auth.uid === 'ACTIS_15e1bbda2e5246729263')",
+        "trains": { ".indexOn": ["datasetId"] },
+        "lines": { ".indexOn": ["datasetId"] }
       }
     },
 

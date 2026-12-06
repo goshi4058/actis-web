@@ -3,6 +3,8 @@ import { onAuthStateChanged } from "firebase/auth"
 import { get, ref } from "firebase/database"
 import { auth, database } from "../firebase/config"
 import { sharePath, useShare } from "../context/ShareContext"
+import { useDataset } from "../context/DatasetContext"
+import { readDatasetNode } from "./datasetStore"
 
 // ページがダイヤのデータを読むときの窓口。
 // ふだんは users/{uid}/... を読み、共有ダイヤを見ているときは
@@ -47,6 +49,7 @@ function pickShared(data, subpath) {
 
 export function useDataSource() {
   const { shareId, data } = useShare()
+  const { selectedDatasetId } = useDataset()
 
   return useMemo(() => {
     const isShared = Boolean(shareId)
@@ -58,12 +61,18 @@ export function useDataSource() {
       // ログイン中のユーザー。共有中はログインしていなくても読めるので、代わりの値を返す
       getUser: async () => (isShared ? { uid: "", isShareViewer: true } : currentUser()),
       // users/{uid}/{subpath} を読む。ログインしていなければ null
-      read: async subpath => {
+      // "trains" と "lines" は、選択中のダイヤ（options.datasetId があればそのダイヤ）の分だけを読む。
+      // ダイヤが選ばれていないときは従来どおり全部
+      read: async (subpath, options = {}) => {
         if (isShared) return snapshotOf(pickShared(data, subpath))
         const user = await currentUser()
         if (!user) return null
+        const datasetId = options.datasetId || selectedDatasetId
+        if ((subpath === "trains" || subpath === "lines") && datasetId) {
+          return snapshotOf(await readDatasetNode(user.uid, subpath, datasetId))
+        }
         return get(ref(database, `users/${user.uid}/${subpath}`))
       },
     }
-  }, [shareId, data])
+  }, [shareId, data, selectedDatasetId])
 }

@@ -57,7 +57,6 @@ function Diagram() {
   const [hiddenTypes, setHiddenTypes] = useState(() => new Set())
   const [hScale, setHScale] = useState(360)
   const [vScale, setVScale] = useState(12)
-  const [hoverId, setHoverId] = useState("")
   const [selectedId, setSelectedId] = useState("")
   const [now, setNow] = useState(nowSec)
 
@@ -278,15 +277,16 @@ function Diagram() {
           label = { x: (x1 + x2) / 2, y: (y1 + y2) / 2, angle }
           break
         }
-        return { ...item, d, label }
+        const e = trainEnds(item.train, item.points, stations)
+        const tip = `${item.train.trainNo} ${item.train.type || ""}` + (e ? `\n${e.from} ${formatSec(e.fromSec)} → ${e.to} ${formatSec(e.toSec)}` : "")
+        return { ...item, d, label, tip }
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [visible, hScale, vScale, offsets]
+    [visible, hScale, vScale, offsets, stations]
   )
 
   // 絞り込みで隠れた列車は選択していないものとして扱う
   const selected = visible.find(item => item.id === selectedId) || null
-  const focusId = hoverId || selected?.id || ""
   const ends = selected ? trainEnds(selected.train, selected.points, stations) : null
 
   // ---------- 表示 ----------
@@ -444,7 +444,7 @@ function Diagram() {
 
               {/* 本体 */}
               <svg
-                className={`dg-plot${focusId ? " has-focus" : ""}`}
+                className={`dg-plot${selected ? " has-selection" : ""}`}
                 width={width}
                 height={height}
               >
@@ -464,43 +464,33 @@ function Diagram() {
                   />
                 ))}
 
-                {drawn.map(item => {
-                  const focused = item.id === focusId
-                  return (
-                    <g
-                      key={item.id}
-                      className={`dg-train${focused ? " focus" : ""}`}
-                      style={{ "--c": item.color }}
-                      onMouseEnter={() => setHoverId(item.id)}
-                      onMouseLeave={() => setHoverId(current => (current === item.id ? "" : current))}
-                      onClick={() => setSelectedId(current => (current === item.id ? "" : item.id))}
-                    >
-                      <path d={item.d} className="dg-hit" />
-                      <path
-                        d={item.d}
-                        className="dg-line"
-                        strokeDasharray={item.dash}
-                        strokeWidth={item.bold ? 2.2 : 1.3}
-                      />
-                      {showTrainNo && item.label && (
-                        <text
-                          className="dg-no"
-                          transform={`translate(${item.label.x.toFixed(1)} ${item.label.y.toFixed(1)}) rotate(${item.label.angle.toFixed(1)})`}
-                          y={-3}
-                        >
-                          {item.train.trainNo}
-                        </text>
-                      )}
-                      <title>
-                        {`${item.train.trainNo} ${item.train.type || ""}`}
-                        {(() => {
-                          const e = trainEnds(item.train, item.points, stations)
-                          return e ? `\n${e.from} ${formatSec(e.fromSec)} → ${e.to} ${formatSec(e.toSec)}` : ""
-                        })()}
-                      </title>
-                    </g>
-                  )
-                })}
+                {/* カーソルを合わせたときの強調は CSS（:hover）で行い、描き直さない */}
+                {drawn.map(item => (
+                  <g
+                    key={item.id}
+                    className={`dg-train${item.id === selected?.id ? " selected" : ""}`}
+                    style={{ "--c": item.color }}
+                    onClick={() => setSelectedId(current => (current === item.id ? "" : item.id))}
+                  >
+                    <path d={item.d} className="dg-hit" />
+                    <path
+                      d={item.d}
+                      className="dg-line"
+                      strokeDasharray={item.dash}
+                      strokeWidth={item.bold ? 2.2 : 1.3}
+                    />
+                    {showTrainNo && item.label && (
+                      <text
+                        className="dg-no"
+                        transform={`translate(${item.label.x.toFixed(1)} ${item.label.y.toFixed(1)}) rotate(${item.label.angle.toFixed(1)})`}
+                        y={-3}
+                      >
+                        {item.train.trainNo}
+                      </text>
+                    )}
+                    <title>{item.tip}</title>
+                  </g>
+                ))}
 
                 {now >= domainStart && now <= domainEnd && (
                   <line x1={x(now)} x2={x(now)} y1={0} y2={height} className="dg-now" />

@@ -486,7 +486,7 @@ function Staff() {
 
           if (!data && trainNo) {
             const snapshot =
-              await source.read("trains")
+              await source.read("trains", { datasetId: datasetFromUrl || selectedDatasetId || "" })
 
             if (snapshot.exists()) {
               const allTrains = snapshot.val() || {}
@@ -554,12 +554,13 @@ function Staff() {
           }
 
 
+          // 列車IDで開いたときは、その列車のダイヤを使う（選択中のダイヤと違うこともある）
           const effectiveDatasetId =
-            datasetFromUrl || selectedDatasetId
+            datasetFromUrl || data?.datasetId || selectedDatasetId
 
           // 待避・連絡判定用に、同一データセットの全列車を保持する。
           const trainSnapshot =
-            await source.read("trains")
+            await source.read("trains", { datasetId: effectiveDatasetId })
 
           const loadedTrains = trainSnapshot.exists()
             ? Object.entries(trainSnapshot.val() || {})
