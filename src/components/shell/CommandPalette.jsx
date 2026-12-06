@@ -1,10 +1,12 @@
+import { readDatasetSnapshot } from "../../data/datasetStore"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { get, ref } from "firebase/database"
 import { auth, database } from "../../firebase/config"
 import { useDataset } from "../../context/DatasetContext"
 import Icon from "./Icon.jsx"
-import { datasetLabel, visibleNavGroups } from "./navConfig.js"
+import { datasetLabel, shareNavGroups, visibleNavGroups } from "./navConfig.js"
+import { sharePath, useShare } from "../../context/ShareContext"
 
 function firstTime(train) {
   const stations = Array.isArray(train?.stations) ? train.stations : []
@@ -42,6 +44,10 @@ function CommandPalette({ open, onClose, isAdmin, isBeta, actions }) {
   const [selected, setSelected] = useState(0)
   const [trains, setTrains] = useState(null)
   const { datasets, selectedDatasetId, setSelectedDatasetId } = useDataset()
+  const share = useShare()
+  const shareId = share.shareId
+  // 共有ダイヤを見ているあいだは、共有ダイヤの中だけを検索する
+  const to = path => (shareId ? sharePath(shareId, path) : path)
 
   useEffect(() => {
     if (!open) {
@@ -57,13 +63,17 @@ function CommandPalette({ open, onClose, isAdmin, isBeta, actions }) {
     if (!open || trains !== null) {
       return
     }
+    if (shareId) {
+      setTrains(Object.entries(share.data?.trains || {}).map(([id, train]) => ({ id, ...train })))
+      return
+    }
     const user = auth.currentUser
     if (!user) {
       setTrains([])
       return
     }
     let cancelled = false
-    get(ref(database, `users/${user.uid}/trains`))
+    readDatasetSnapshot(user.uid, "trains", selectedDatasetId)
       .then(snapshot => {
         if (cancelled) {
           return
@@ -80,12 +90,12 @@ function CommandPalette({ open, onClose, isAdmin, isBeta, actions }) {
     return () => {
       cancelled = true
     }
-  }, [open, trains])
+  }, [open, trains, shareId, share.data, selectedDatasetId])
 
-  // ダイヤを追加・切替したら再読み込み
+  // ダイヤを追加・切替したら（共有ダイヤとの行き来も）再読み込み
   useEffect(() => {
     setTrains(null)
-  }, [datasets.length])
+  }, [datasets.length, shareId, selectedDatasetId])
 
   const items = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -103,7 +113,7 @@ function CommandPalette({ open, onClose, isAdmin, isBeta, actions }) {
           icon: "train",
           label: `${t.trainNo}  ${t.typeShort || t.type || ""} ${t.destination || t.finalDest || ""}${t.destination || t.finalDest ? "行" : ""}`,
           hint: [firstTime(t), operationOf(t)].filter(Boolean).join(" · "),
-          run: () => navigate(`/staff/${t.id}`),
+          run: () => navigate(to(`/staff/${t.id}`)),
         }))
 
       const ops = [...new Set(scoped.map(operationOf).filter(Boolean))]
@@ -115,11 +125,11 @@ function CommandPalette({ open, onClose, isAdmin, isBeta, actions }) {
         icon: "route",
         label: `運用 ${op}`,
         hint: `${scoped.filter(t => operationOf(t) === op).length}本`,
-        run: () => navigate(`/trains?op=${encodeURIComponent(op)}`),
+        run: () => navigate(to(`/trains?op=${encodeURIComponent(op)}`)),
       }))
     }
 
-    visibleNavGroups(isAdmin, isBeta)
+    ;(shareId ? shareNavGroups(shareId) : visibleNavGroups(isAdmin, isBeta))
       .flatMap(group => group.items)
       .filter(item => !q || item.label.toLowerCase().includes(q) || item.path.includes(q))
       .forEach(item => result.push({
@@ -130,7 +140,7 @@ function CommandPalette({ open, onClose, isAdmin, isBeta, actions }) {
         run: () => navigate(item.path),
       }))
 
-    datasets
+    ;(shareId ? [] : datasets)
       .filter(d => !q || datasetLabel(d).toLowerCase().includes(q))
       .slice(0, 6)
       .forEach(d => result.push({
@@ -145,12 +155,17 @@ function CommandPalette({ open, onClose, isAdmin, isBeta, actions }) {
       .filter(a => !q || a.label.includes(q))
       .forEach(a => result.push({ group: "操作", ...a }))
 
-    if (!q || "アカウント設定".includes(q)) {
+    if (shareId) {
+      if (!q || "自分のダイヤに戻る".includes(q)) {
+        result.push({ group: "操作", icon: "home", label: "自分のダイヤに戻る", hint: "", run: () => navigate("/dashboard") })
+      }
+    } else if (!q || "アカウント設定".includes(q)) {
       result.push({ group: "操作", icon: "user", label: "アカウント設定", hint: "", run: () => navigate("/account") })
     }
 
     return result
-  }, [query, trains, datasets, selectedDatasetId, setSelectedDatasetId, isAdmin, isBeta, actions, navigate])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, trains, datasets, selectedDatasetId, setSelectedDatasetId, isAdmin, isBeta, actions, navigate, shareId])
 
   useEffect(() => {
     setSelected(0)

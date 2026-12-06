@@ -20,6 +20,7 @@ import {
 } from "firebase/database"
 
 import {
+  Link,
   useNavigate
 } from "react-router-dom"
 
@@ -753,6 +754,10 @@ function Login() {
           </p>
 
         )}
+
+        <p className="login-consent">
+          サインインすると、<Link to="/terms">利用規約</Link>と<Link to="/privacy">プライバシーポリシー</Link>に同意したものとみなされます。
+        </p>
 
       </div>
 

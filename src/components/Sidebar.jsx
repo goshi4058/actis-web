@@ -1,12 +1,15 @@
 import { Link, NavLink } from "react-router-dom"
 import Icon from "./shell/Icon.jsx"
 import DiscordSymbol from "./brand/DiscordSymbol.jsx"
-import { visibleNavGroups } from "./shell/navConfig.js"
+import { shareNavGroups, visibleNavGroups } from "./shell/navConfig.js"
 import { useAuthUser } from "./shell/useAuthUser.js"
+import { useShare } from "../context/ShareContext"
 
 function Sidebar({ onNavigate }) {
-  const { isAdmin, isBeta } = useAuthUser()
-  const groups = visibleNavGroups(isAdmin, isBeta)
+  const { user, isAdmin, isBeta } = useAuthUser()
+  const { shareId } = useShare()
+  // 共有ダイヤを見ているあいだは、共有ダイヤのページだけを並べる（押しても自分のダイヤに戻らない）
+  const groups = shareId ? shareNavGroups(shareId) : visibleNavGroups(isAdmin, isBeta)
 
   return (
     <nav className="ax-nav" aria-label="メインナビゲーション">
@@ -35,11 +38,23 @@ function Sidebar({ onNavigate }) {
         </div>
       ))}
 
+      {shareId && (
+        <div className="ax-nav-group">
+          <div className="ax-nav-label">ACTIS</div>
+          <Link to={user ? "/dashboard" : "/"} onClick={onNavigate}>
+            <Icon name="home" />
+            <span>{user ? "自分のダイヤに戻る" : "ACTISのトップへ"}</span>
+          </Link>
+        </div>
+      )}
+
       <div className="ax-nav-foot">
         <a className="ax-nav-discord" href="https://discord.gg/d6wh6KtYB4" target="_blank" rel="noopener noreferrer">
           <DiscordSymbol color="white" height={11} />
           公式Discord
         </a>
+        <Link to="/updates" onClick={onNavigate}>アップデート履歴</Link>
+        <Link to="/contact" onClick={onNavigate}>お問い合わせ</Link>
         <Link to="/privacy" onClick={onNavigate}>プライバシーポリシー</Link>
         <Link to="/terms" onClick={onNavigate}>利用規約</Link>
         <span>© 2026 ACTIS / goshi4058</span>

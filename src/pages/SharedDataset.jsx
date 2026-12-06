@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react"
-import { Link, useParams, useSearchParams } from "react-router-dom"
-import { get, ref } from "firebase/database"
-import { database } from "../firebase/config"
+import { Link } from "react-router-dom"
+import { sharePath, useShare } from "../context/ShareContext"
+import Icon from "../components/shell/Icon.jsx"
 
 function formatTime(value) {
   if (!value) return "—"
@@ -10,35 +9,17 @@ function formatTime(value) {
   return `${text.slice(0, -4) || "0"}:${text.slice(-4, -2)}`
 }
 
+// 共有ダイヤの概要（データは ShareProvider が読み込み済み）
+const SHARE_PAGES = [
+  { path: "/timetable", label: "駅時刻表", icon: "clock" },
+  { path: "/board", label: "駅発車標", icon: "board" },
+  { path: "/trains", label: "運用一覧", icon: "train" },
+  { path: "/lines", label: "路線一覧", icon: "route" },
+  { path: "/diagram", label: "ダイヤグラム", icon: "chart" },
+]
+
 function SharedDataset() {
-  const { shareId } = useParams()
-  const [searchParams] = useSearchParams()
-  const selectedTrainId = searchParams.get("train") || ""
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState("")
-
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const snapshot = await get(ref(database, `sharedDatasets/${shareId}`))
-        if (!snapshot.exists()) {
-          setError("この共有ダイヤは存在しないか、公開が終了しています。")
-          return
-        }
-        setData(snapshot.val())
-      } catch (err) {
-        console.error("Shared dataset load error:", err)
-        setError("共有ダイヤを読み込めませんでした。")
-      } finally {
-        setLoading(false)
-      }
-    }
-    load()
-  }, [shareId])
-
-  if (loading) return <div><h1>共有ダイヤ</h1><p>読み込み中...</p></div>
-  if (error) return <div><h1>共有ダイヤ</h1><p>{error}</p></div>
+  const { shareId, data } = useShare()
 
   const dataset = data?.dataset || {}
   const trains = Object.values(data?.trains || {})
@@ -53,30 +34,13 @@ function SharedDataset() {
     trains.map(train => [String(train.id || train.trainId || ""), train])
   )
 
-  const selectedTrain = selectedTrainId
-    ? trainMap.get(String(selectedTrainId)) ||
-      trains.find(train => String(train.trainNo || "") === String(selectedTrainId))
-    : null
-
-  const selectedTrainRosters = selectedTrain
-    ? crewRosters.filter(roster =>
-        roster.items.some(item =>
-          item?.type === "train" &&
-          (
-            String(item.trainId || "") === String(selectedTrain.id || selectedTrain.trainId || "") ||
-            String(item.trainNo || "") === String(selectedTrain.trainNo || "")
-          )
-        )
-      )
-    : []
-
   return (
     <div className="shared-dataset-page">
       <div className="page-hero">
         <div>
           <p className="eyebrow">共有ダイヤ</p>
           <h1>{dataset.name || dataset.fileName || "共有ダイヤ"}</h1>
-          <p>このページは共有URLから閲覧できる公開ダイヤです。</p>
+          <p>共有URLから閲覧できるダイヤです。左のメニューから時刻表・発車標・運用一覧・ダイヤグラム・スタフも見られます。</p>
         </div>
       </div>
 
@@ -86,6 +50,14 @@ function SharedDataset() {
         <div><span>列車数</span><strong>{trains.length}</strong></div>
         <div><span>行路数</span><strong>{crewRosters.length}</strong></div>
       </div>
+
+      <nav className="shared-page-links" aria-label="共有ダイヤのページ">
+        {SHARE_PAGES.map(page => (
+          <Link key={page.path} className="ax-btn" to={sharePath(shareId, page.path)}>
+            <Icon name={page.icon} size={16} />{page.label}
+          </Link>
+        ))}
+      </nav>
 
       {lines.map((line, index) => (
         <section className="shared-line-card" key={index}>
@@ -108,7 +80,7 @@ function SharedDataset() {
                   <Link
                     className="shared-train-card"
                     key={train.trainId || train.id || index}
-                    to={`/share/${encodeURIComponent(shareId)}?train=${encodeURIComponent(train.id || train.trainId || train.trainNo || "")}`}
+                    to={sharePath(shareId, `/staff/${encodeURIComponent(train.id || train.trainId || train.trainNo || "")}`)}
                   >
                     <strong>{train.trainNo || "—"}</strong>
                     <span>{train.typeShort || train.type || "—"}</span>
@@ -121,55 +93,6 @@ function SharedDataset() {
           </div>
         )}
       </section>
-
-      {selectedTrain && (
-        <section className="shared-trains-section shared-selected-staff">
-          <div className="shared-section-header">
-            <div>
-              <p className="eyebrow">スタフ</p>
-              <h2>{selectedTrain.trainNo || "—"} のスタフ</h2>
-              <p>{selectedTrain.origin || selectedTrain.stations?.[0]?.name || "—"} → {selectedTrain.destination || selectedTrain.finalDest || selectedTrain.stations?.at(-1)?.name || "—"}</p>
-            </div>
-            <Link className="shared-back-link" to={`/share/${encodeURIComponent(shareId)}`}>列車一覧へ戻る</Link>
-          </div>
-          {selectedTrainRosters.length === 0 ? (
-            <p>この列車を担当するスタフが共有されていません。</p>
-          ) : (
-            <div className="shared-roster-list">
-              {selectedTrainRosters.map(roster => (
-                <article className="shared-roster-card" key={roster.id}>
-                  <div className="shared-roster-header">
-                    <div>
-                      <p className="eyebrow">行路</p>
-                      <h3>{roster.name || "名称未設定"}</h3>
-                    </div>
-                    <span>{roster.crewType || "乗務員"}</span>
-                  </div>
-                  <div className="shared-roster-sequence">
-                    {roster.items.map((item, index) => {
-                      if (item?.type !== "train") {
-                        const labels = { change: "乗務員交代", break: "休憩", wait: "待機", report: "出勤", finish: "退勤" }
-                        return <div className="shared-roster-event" key={`event-${index}`}><strong>{labels[item?.type] || "イベント"}</strong><span>{item?.time || "—"} / {item?.station || "場所未設定"}</span></div>
-                      }
-                      const train = trainMap.get(String(item.trainId || "")) || trains.find(value => String(value.trainNo || "") === String(item.trainNo || ""))
-                      const isSelected = String(train?.id || train?.trainId || "") === String(selectedTrain.id || selectedTrain.trainId || "")
-                      const trainRoute = train
-                        ? (train.origin || train.stations?.[0]?.name || "—") + " → " + (train.destination || train.finalDest || train.stations?.at(-1)?.name || "—")
-                        : "列車データなし"
-                      return (
-                        <div className={"shared-roster-train" + (isSelected ? " active" : "")} key={"train-" + index}>
-                          <strong>{train?.trainNo || item.trainNo || "—"}</strong>
-                          <span>{trainRoute}</span>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
 
       <section className="shared-trains-section shared-rosters-section">
         <h2>スタフ・行路</h2>

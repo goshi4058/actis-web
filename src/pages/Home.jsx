@@ -11,6 +11,7 @@ const quickLinks = [
   { path: "/board", icon: "board", label: "駅発車標", description: "LED／フルカラー表示", key: "G B" },
   { path: "/trains", icon: "train", label: "運用一覧", description: "運用と列車のつながり", key: "G O" },
   { path: "/lines", icon: "route", label: "路線一覧", description: "駅と路線の確認", key: "G L" },
+  { path: "/diagram", icon: "chart", label: "ダイヤグラム", description: "列車運行図で全体を見る" },
 ]
 
 function datasetTime(dataset) {
@@ -119,7 +120,7 @@ function Home() {
                 <Link className="ax-q" to={link.path} key={link.path}>
                   <span className="ax-qi"><Icon name={link.icon} /></span>
                   <span><b>{link.label}</b><small>{link.description}</small></span>
-                  <kbd>{link.key}</kbd>
+                  {link.key && <kbd>{link.key}</kbd>}
                 </Link>
               ))}
             </div>

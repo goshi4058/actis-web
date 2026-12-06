@@ -4,10 +4,13 @@ import Header from "../Header.jsx"
 import DiaTabs from "./DiaTabs.jsx"
 import Sidebar from "../Sidebar.jsx"
 import CommandPalette from "./CommandPalette.jsx"
-import { NAV_GROUPS } from "./navConfig.js"
+import { NAV_GROUPS, SHARE_NAV_ITEMS } from "./navConfig.js"
 import { useAuthUser } from "./useAuthUser.js"
+import { sharePath, useShare } from "../../context/ShareContext"
 
 const STORAGE_NAV = "actis.navCollapsed"
+
+const SITE_PAGES = new Set(["/", "/tools", "/dev/tractis", "/privacy", "/terms", "/contact", "/updates"])
 
 function readStorage(key, fallback) {
   try {
@@ -35,11 +38,16 @@ const SHORTCUTS = Object.fromEntries(
     .map(item => [item.key, item.path])
 )
 
+const SHARE_SHORTCUTS = Object.fromEntries(
+  SHARE_NAV_ITEMS.filter(item => item.key).map(item => [item.key, item.path])
+)
+
 // ヘッダー・サイドバー・検索パレットをまとめたアプリ全体の枠
 function AppLayout({ children }) {
   const navigate = useNavigate()
   const location = useLocation()
   const { isAdmin, isBeta } = useAuthUser()
+  const { shareId } = useShare()
 
   const [collapsed, setCollapsed] = useState(() => readStorage(STORAGE_NAV, "0") === "1")
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -95,17 +103,22 @@ function AppLayout({ children }) {
         gPressedAt.current = Date.now()
         return
       }
-      if (gPressedAt.current && Date.now() - gPressedAt.current < 1000 && SHORTCUTS[key]) {
+      // 共有ダイヤを見ているあいだは、共有ダイヤのページへ移動する
+      const target = shareId
+        ? (SHARE_SHORTCUTS[key] !== undefined ? sharePath(shareId, SHARE_SHORTCUTS[key]) : "")
+        : SHORTCUTS[key]
+      if (gPressedAt.current && Date.now() - gPressedAt.current < 1000 && target) {
         gPressedAt.current = 0
-        navigate(SHORTCUTS[key])
+        navigate(target)
       }
     }
     document.addEventListener("keydown", onKeyDown)
     return () => document.removeEventListener("keydown", onKeyDown)
-  }, [navigate, toggleNav])
+  }, [navigate, toggleNav, shareId])
 
-  // トップページとツール（/tools 以下、TrACTIS のテスト版）はアプリの枠を使わない独自デザイン
-  if (location.pathname === "/" || location.pathname === "/tools" || location.pathname.startsWith("/tools/") || location.pathname === "/dev/tractis") {
+  // トップページ・ツール（/tools 以下、TrACTIS のテスト版）・規約類・お問い合わせ・アップデート履歴は
+  // アプリの枠を使わない独自デザイン
+  if (SITE_PAGES.has(location.pathname) || location.pathname.startsWith("/tools/")) {
     return children
   }
 

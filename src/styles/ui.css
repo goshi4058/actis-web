@@ -648,6 +648,8 @@ textarea:focus {
 }
 
 .ax-quick .ax-q:hover { border-color: var(--ax-accent); background: var(--ax-accent-weak); }
+/* 数が奇数のとき、最後の1つは横いっぱいに */
+.ax-quick .ax-q:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .ax-qi { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border: 1px solid var(--ax-line); border-radius: 8px; background: var(--ax-surface-2); color: var(--ax-accent-text); }
 .ax-q b { display: block; font-size: 13.5px; }
 .ax-q small { color: var(--ax-text-3); font-size: 12px; }
@@ -885,6 +887,75 @@ tr.open .ax-chev { transform: rotate(90deg); }
 /* =========================================================
    レスポンシブ
 ========================================================= */
+/* ---------- Shared dataset (共有ダイヤを閲覧中) ---------- */
+.ax-share-badge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 520px;
+  height: 36px;
+  padding: 0 4px 0 10px;
+  border: 1px solid #c9daf5;
+  border-radius: var(--ax-radius-sm);
+  background: #eef4fd;
+  color: var(--ax-text);
+}
+
+.ax-share-badge-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--ax-blue);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ax-share-badge-name { min-width: 0; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.ax-share-badge-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid #c9daf5;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ax-blue);
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ax-share-badge-back:hover { background: #f6f9fe; border-color: var(--ax-blue); }
+
+.ax-share-state { padding: 24px 4px; }
+
+.shared-page-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 18px; }
+.shared-page-links .ax-btn { text-decoration: none; }
+
+/* ---------- Upload: 同じファイル名のダイヤに上書き ---------- */
+.ax-overwrite {
+  margin: 14px 0;
+  padding: 12px 14px;
+  border: 1px solid #f0d9a8;
+  border-radius: var(--ax-radius-sm);
+  background: #fffaf0;
+}
+
+.ax-overwrite legend { padding: 0 4px; font-weight: 700; }
+.ax-overwrite label { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; cursor: pointer; }
+.ax-overwrite label input { margin-top: 3px; }
+.ax-overwrite label span { display: flex; flex-direction: column; gap: 2px; }
+.ax-overwrite small { color: var(--ax-text-2); }
+.ax-overwrite-note { margin: 8px 0 0; color: var(--ax-text-2); font-size: 12.5px; }
+.ax-overwrite-warn { margin: 8px 0 0; color: #a24a12; font-size: 12.5px; font-weight: 600; }
+
 @media (max-width: 1100px) {
   .ax-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ax-two { grid-template-columns: 1fr; }
@@ -926,6 +997,9 @@ tr.open .ax-chev { transform: rotate(90deg); }
   .ax-topbar .user-name { display: none; }
   .ax-topbar .ax-search-btn { flex: none; width: 36px; justify-content: center; padding: 0; }
   .ax-topbar .ax-ds-button { max-width: 46vw; }
+  .ax-share-badge { max-width: 58vw; }
+  .ax-share-badge-label span,
+  .ax-share-badge-back span { display: none; }
   .ax-ds-menu { width: min(360px, 92vw); }
 
   .ax-main { padding: 16px 14px 50px; }
@@ -984,3 +1058,6 @@ tr.open .ax-chev { transform: rotate(90deg); }
 .ax-dia-pick label input { flex: none; width: auto; margin: 0; }
 .ax-dia-pick label small { color: var(--ax-text-3); font-size: 12px; }
 .ax-dia-pick-note { margin: 6px 0 0; color: var(--ax-text-2); font-size: 12.5px; }
+
+/* ページの読み込み中（ページごとに分けて読み込むため、初めて開くページで一瞬出る） */
+.ax-page-loading { padding: 48px 0; text-align: center; color: var(--ax-text-3); font-size: 13px; }

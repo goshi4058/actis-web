@@ -1,0 +1,149 @@
+import { createContext, useContext, useEffect, useMemo, useState } from "react"
+import { useLocation } from "react-router-dom"
+import { get, ref } from "firebase/database"
+import { database } from "../firebase/config"
+import DatasetContext, { useDataset } from "./DatasetContext"
+
+// 共有ダイヤ（/share/:shareId 以下）を見ているあいだの状態。
+// 共有中は DatasetContext を「共有ダイヤ1つだけ」に差し替えるので、
+// 各ページは自分のデータと同じ書き方のまま共有ダイヤを表示できる。
+const ShareContext = createContext({ shareId: "", data: null, loading: false, error: "", dataset: null })
+
+const SHARE_PATH = /^\/share\/([^/]+)/
+
+export function shareIdFromPath(pathname) {
+  const match = SHARE_PATH.exec(pathname || "")
+  if (!match) return ""
+  try {
+    return decodeURIComponent(match[1])
+  } catch {
+    return match[1]
+  }
+}
+
+// 共有ダイヤのページへのパス（/share/:shareId + path）
+export function sharePath(shareId, path = "") {
+  const base = `/share/${encodeURIComponent(shareId)}`
+  if (!path || path === "/") return base
+  return `${base}${path.startsWith("/") ? path : `/${path}`}`
+}
+
+// 共有ダイヤの元のデータセットID（列車・路線の datasetId と一致させる）
+function sourceDatasetIdOf(data) {
+  const dataset = data?.dataset || {}
+  if (dataset.sourceDatasetId) return dataset.sourceDatasetId
+  const firstTrain = Object.values(data?.trains || {}).find(train => train?.datasetId)
+  if (firstTrain) return firstTrain.datasetId
+  const firstLine = Object.values(data?.lines || {}).find(line => line?.datasetId)
+  if (firstLine) return firstLine.datasetId
+  return "shared"
+}
+
+function sharedDatasetOf(shareId, data) {
+  if (!data) return null
+  const dataset = data.dataset || {}
+  const files = Array.isArray(dataset.files) ? dataset.files : []
+  return {
+    ...dataset,
+    id: sourceDatasetIdOf(data),
+    files,
+    fileName: dataset.fileName || files.map(file => file?.fileName).filter(Boolean).join(", "),
+    railwayName: dataset.railwayName || files.map(file => file?.railwayName).filter(Boolean).join(" / "),
+    shareId,
+    isShared: true,
+    // 共有ダイヤは1つだけなので、ダイヤのタブ（groupId）は出さない
+    groupId: null,
+  }
+}
+
+export function ShareProvider({ children }) {
+  const location = useLocation()
+  const shareId = shareIdFromPath(location.pathname)
+  const ownDatasets = useDataset()
+  const [state, setState] = useState({ id: "", data: null, loading: false, error: "" })
+
+  useEffect(() => {
+    if (!shareId || state.id === shareId) return undefined
+    let cancelled = false
+    setState({ id: shareId, data: null, loading: true, error: "" })
+    get(ref(database, `sharedDatasets/${shareId}`))
+      .then(snapshot => {
+        if (cancelled) return
+        if (!snapshot.exists()) {
+          setState({ id: shareId, data: null, loading: false, error: "この共有ダイヤは存在しないか、公開が終了しています。" })
+          return
+        }
+        setState({ id: shareId, data: snapshot.val(), loading: false, error: "" })
+      })
+      .catch(error => {
+        console.error("Shared dataset load error:", error)
+        if (!cancelled) {
+          setState({ id: shareId, data: null, loading: false, error: "共有ダイヤを読み込めませんでした。" })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [shareId, state.id])
+
+  const current = state.id === shareId ? state : { data: null, loading: Boolean(shareId), error: "" }
+  const dataset = useMemo(() => sharedDatasetOf(shareId, current.data), [shareId, current.data])
+
+  const shareValue = useMemo(() => ({
+    shareId,
+    data: current.data,
+    loading: current.loading,
+    error: current.error,
+    dataset,
+  }), [shareId, current.data, current.loading, current.error, dataset])
+
+  const datasetValue = useMemo(() => {
+    if (!shareId) return ownDatasets
+    const list = dataset ? [dataset] : []
+    return {
+      datasets: list,
+      selectedDataset: dataset,
+      selectedDatasetId: dataset?.id || "",
+      setSelectedDatasetId: () => {},
+      reloadDatasets: async () => list,
+      loading: current.loading,
+      error: current.error,
+    }
+  }, [shareId, ownDatasets, dataset, current.loading, current.error])
+
+  return (
+    <ShareContext.Provider value={shareValue}>
+      <DatasetContext.Provider value={datasetValue}>
+        {children}
+      </DatasetContext.Provider>
+    </ShareContext.Provider>
+  )
+}
+
+export function useShare() {
+  return useContext(ShareContext)
+}
+
+// 共有ダイヤのページは、読み込みが終わってから中身を出す
+export function ShareGate({ children }) {
+  const { loading, error, data } = useShare()
+  if (error) {
+    return (
+      <div className="ax-share-state">
+        <h1>共有ダイヤ</h1>
+        <p>{error}</p>
+      </div>
+    )
+  }
+  if (loading || !data) {
+    return (
+      <div className="ax-share-state">
+        <h1>共有ダイヤ</h1>
+        <p>読み込み中...</p>
+      </div>
+    )
+  }
+  return children
+}
+
+export default ShareContext

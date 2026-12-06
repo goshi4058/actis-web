@@ -5,15 +5,55 @@
 
       "$uid": {
         ".read": "auth != null && (auth.uid === $uid || auth.uid === 'ACTIS_15e1bbda2e5246729263')",
-        ".write": "auth != null && (auth.uid === $uid || auth.uid === 'ACTIS_15e1bbda2e5246729263')"
+        ".write": "auth != null && (auth.uid === $uid || auth.uid === 'ACTIS_15e1bbda2e5246729263')",
+        "trains": { ".indexOn": ["datasetId"] },
+        "lines": { ".indexOn": ["datasetId"] }
       }
     },
 
     "sharedDatasets": {
       "$shareId": {
         ".read": true,
-        ".write": "auth != null && (!data.exists() ? newData.child('ownerUid').val() === auth.uid : data.child('ownerUid').val() === auth.uid)",
-        ".validate": "newData.hasChildren(['ownerUid', 'dataset']) && newData.child('ownerUid').isString()"
+        ".write": "auth != null && (!data.exists() ? (newData.child('ownerUid').val() === auth.uid || newData.child('dataset/ownerUid').val() === auth.uid) : (data.child('ownerUid').val() === auth.uid || data.child('dataset/ownerUid').val() === auth.uid))",
+        ".validate": "newData.hasChild('dataset') && (newData.child('ownerUid').isString() || newData.child('dataset/ownerUid').isString())"
+      }
+    },
+    "contactMessages": {
+      ".read": "(auth != null && auth.uid === 'ACTIS_15e1bbda2e5246729263') || (auth != null && query.orderByChild == 'uid' && query.equalTo == auth.uid)",
+      ".indexOn": ["uid"],
+      "$messageId": {
+        ".read": "auth != null && data.child('uid').val() === auth.uid",
+        ".write": "(!data.exists() && newData.exists()) || (auth != null && auth.uid === 'ACTIS_15e1bbda2e5246729263')",
+        ".validate": "newData.hasChildren(['category', 'message', 'createdAt'])",
+        "category": { ".validate": "newData.isString() && newData.val().matches(/^(bug|request|account|privacy|other)$/)" },
+        "message": { ".validate": "newData.isString() && newData.val().length >= 5 && newData.val().length <= 4000" },
+        "name": { ".validate": "newData.isString() && newData.val().length <= 100" },
+        "email": { ".validate": "newData.isString() && newData.val().length <= 254 && newData.val().matches(/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/)" },
+        "uid": { ".validate": "newData.val() === data.val() || (auth != null && newData.val() === auth.uid)" },
+        "createdAt": { ".validate": "newData.val() === data.val() || newData.val() === now" },
+        "status": {
+          ".write": "auth != null && data.parent().child('uid').val() === auth.uid && newData.val() === 'open'",
+          ".validate": "newData.isString() && newData.val().matches(/^(open|done)$/) && ((auth != null && auth.uid === 'ACTIS_15e1bbda2e5246729263') || newData.val() === 'open')"
+        },
+        "handledAt": {
+          ".write": "auth != null && data.parent().child('uid').val() === auth.uid && !newData.exists()",
+          ".validate": "(auth != null && auth.uid === 'ACTIS_15e1bbda2e5246729263') && newData.isNumber()"
+        },
+        "unread": {
+          ".write": "auth != null && data.parent().child('uid').val() === auth.uid && !newData.exists()",
+          ".validate": "(auth != null && auth.uid === 'ACTIS_15e1bbda2e5246729263') && newData.isBoolean()"
+        },
+        "replies": {
+          "$replyId": {
+            ".write": "!data.exists() && auth != null && data.parent().parent().child('uid').val() === auth.uid && newData.child('by').val() === 'user'",
+            ".validate": "newData.hasChildren(['body', 'by', 'createdAt'])",
+            "body": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 4000" },
+            "by": { ".validate": "newData.isString() && (newData.val() === 'user' || (newData.val() === 'admin' && (auth != null && auth.uid === 'ACTIS_15e1bbda2e5246729263')))" },
+            "createdAt": { ".validate": "newData.val() === data.val() || newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
       }
     }
   }

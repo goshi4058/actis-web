@@ -18,7 +18,7 @@ export const NAV_GROUPS = [
       { path: "/board", label: "駅発車標", icon: "board", key: "b" },
       { path: "/trains", label: "運用一覧", icon: "train", key: "o" },
       { path: "/lines", label: "路線一覧", icon: "route", key: "l" },
-      { path: "/diagram", label: "ダイヤグラム", icon: "chart", tag: "開発中", admin: true },
+      { path: "/diagram", label: "ダイヤグラム", icon: "chart" },
     ],
   },
   {
@@ -72,4 +72,25 @@ export function datasetSiblings(datasets, dataset) {
   return datasets
     .filter(item => item.groupId === dataset.groupId)
     .sort((a, b) => Number(a.groupOrder ?? a.diaIndex ?? 0) - Number(b.groupOrder ?? b.diaIndex ?? 0))
+}
+
+// 共有ダイヤを見ているときのメニュー（閲覧だけ。行路組み立てなど書き換える機能は出さない）
+// path は /share/:shareId からの相対
+export const SHARE_NAV_ITEMS = [
+  { path: "", label: "共有ダイヤの概要", icon: "info", end: true },
+  { path: "/timetable", label: "駅時刻表", icon: "clock", key: "t" },
+  { path: "/board", label: "駅発車標", icon: "board", key: "b" },
+  { path: "/trains", label: "運用一覧", icon: "train", key: "o" },
+  { path: "/lines", label: "路線一覧", icon: "route", key: "l" },
+  { path: "/diagram", label: "ダイヤグラム", icon: "chart" },
+]
+
+export function shareNavGroups(shareId) {
+  const base = `/share/${encodeURIComponent(shareId)}`
+  return [
+    {
+      label: "共有ダイヤ",
+      items: SHARE_NAV_ITEMS.map(item => ({ ...item, path: `${base}${item.path}` })),
+    },
+  ]
 }

@@ -5,26 +5,13 @@ import {  useEffect,
 } from "react"
 
 import {
-  ref,
-  get
-} from "firebase/database"
-
-import {
-  onAuthStateChanged
-} from "firebase/auth"
-
-import {
   useParams,
   useSearchParams
 } from "react-router-dom"
 
-import {
-  auth,
-  database
-} from "../firebase/config"
-
 import StaffCard from "../components/staff/StaffCard"
 import { useDataset } from "../context/DatasetContext"
+import { useDataSource } from "../data/dataSource"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
 
 
@@ -40,42 +27,6 @@ function formatOperationNoteTime(value) {
   return second === "00" ? time : `${time}:${second}`
 }
 
-function getCurrentUser() {
-
-  return new Promise(
-    resolve => {
-
-      if (
-        auth.currentUser
-      ) {
-
-        resolve(
-          auth.currentUser
-        )
-
-        return
-
-      }
-
-
-      const unsubscribe =
-        onAuthStateChanged(
-          auth,
-          user => {
-
-            unsubscribe()
-
-            resolve(
-              user
-            )
-
-          }
-        )
-
-    }
-  )
-
-}
 
 
 // ========================================
@@ -416,6 +367,8 @@ function Staff() {
   } =
     useDataset()
 
+  const source = useDataSource()
+
 
   const {
     trainId
@@ -504,7 +457,7 @@ function Staff() {
 
 
           const user =
-            await getCurrentUser()
+            await source.getUser()
 
 
           if (
@@ -524,12 +477,7 @@ function Staff() {
 
           if (trainId) {
             const snapshot =
-              await get(
-                ref(
-                  database,
-                  `users/${user.uid}/trains/${trainId}`
-                )
-              )
+              await source.read(`trains/${trainId}`)
 
             if (snapshot.exists()) {
               data = snapshot.val()
@@ -538,12 +486,7 @@ function Staff() {
 
           if (!data && trainNo) {
             const snapshot =
-              await get(
-                ref(
-                  database,
-                  `users/${user.uid}/trains`
-                )
-              )
+              await source.read("trains", { datasetId: datasetFromUrl || selectedDatasetId || "" })
 
             if (snapshot.exists()) {
               const allTrains = snapshot.val() || {}
@@ -611,17 +554,13 @@ function Staff() {
           }
 
 
+          // 列車IDで開いたときは、その列車のダイヤを使う（選択中のダイヤと違うこともある）
           const effectiveDatasetId =
-            datasetFromUrl || selectedDatasetId
+            datasetFromUrl || data?.datasetId || selectedDatasetId
 
           // 待避・連絡判定用に、同一データセットの全列車を保持する。
           const trainSnapshot =
-            await get(
-              ref(
-                database,
-                "users/" + user.uid + "/trains"
-              )
-            )
+            await source.read("trains", { datasetId: effectiveDatasetId })
 
           const loadedTrains = trainSnapshot.exists()
             ? Object.entries(trainSnapshot.val() || {})
@@ -639,12 +578,7 @@ function Staff() {
           let loadedCrewRosters = []
 
           if (effectiveDatasetId) {
-            const rosterSnapshot = await get(
-              ref(
-                database,
-                `users/${user.uid}/datasets/${effectiveDatasetId}/crewRosters`
-              )
-            )
+            const rosterSnapshot = await source.read(`datasets/${effectiveDatasetId}/crewRosters`)
 
             if (rosterSnapshot.exists()) {
               const rosterValue = rosterSnapshot.val() || {}
@@ -1067,7 +1001,7 @@ function Staff() {
 
     }
 
-  }, [trainId, trainNo, datasetFromUrl, rosterIdFromUrl, selectedDatasetId])
+  }, [trainId, trainNo, datasetFromUrl, rosterIdFromUrl, selectedDatasetId, source])
 
 
   if (

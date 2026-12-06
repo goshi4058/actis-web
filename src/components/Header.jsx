@@ -4,7 +4,8 @@ import UserMenu from "./usermenu.jsx"
 import Icon from "./shell/Icon.jsx"
 import DatasetSwitch from "./shell/DatasetSwitch.jsx"
 
-const APP_VERSION = "0.2.2.2"
+// package.json の "version"（vite.config の define で埋め込む）
+const APP_VERSION = __APP_VERSION__
 
 function Clock() {
   const [now, setNow] = useState(() => new Date())

@@ -1,6 +1,7 @@
 import StaffTable from "./StaffTable"
 import { useNavigate } from "react-router-dom"
 import { useStaffNightMode } from "./useStaffNightMode"
+import { useDataSource } from "../../data/dataSource"
 import "./StaffSheet.css"
 
 function getOperationNumber(train) {
@@ -125,6 +126,7 @@ function StaffCard({
   dutyOnly = false
 }) {
   const navigate = useNavigate()
+  const source = useDataSource()
   const [night, toggleNight] = useStaffNightMode()
   const stations = Array.isArray(train?.stations) ? train.stations : []
 
@@ -181,18 +183,21 @@ function StaffCard({
 
       const canonicalTrainId = `${datasetId}_${targetDirection}_${targetTrainNo}`
       // datasetクエリは付けない。列車IDだけで対象データセットと方向を特定する。
-      navigate(`/staff/${encodeURIComponent(canonicalTrainId)}`)
+      navigate(source.to(`/staff/${encodeURIComponent(canonicalTrainId)}`))
       return
     }
 
     // dataset/directionを特定できない場合のみ、渡されたFirebase trainIdを使用する。
     if (trainIdOverride) {
-      navigate(`/staff/${encodeURIComponent(trainIdOverride)}`)
+      navigate(source.to(`/staff/${encodeURIComponent(trainIdOverride)}`))
       return
     }
 
     if (targetTrainNo) {
-      navigate(`/staff/train/${encodeURIComponent(targetTrainNo)}`)
+      // 共有ダイヤでは列車番号で探す（/staff/:trainId は列車番号でも見つけられる）
+      navigate(source.isShared
+        ? source.to(`/staff/${encodeURIComponent(targetTrainNo)}`)
+        : `/staff/train/${encodeURIComponent(targetTrainNo)}`)
     }
   }
 

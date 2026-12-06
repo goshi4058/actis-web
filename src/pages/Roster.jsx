@@ -1,3 +1,4 @@
+import { readDatasetSnapshot } from "../data/datasetStore"
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { get, push, ref, remove, set, update } from "firebase/database"
 import { onAuthStateChanged } from "firebase/auth"
@@ -320,7 +321,7 @@ function Roster() {
       try {
         const [rosterSnap, trainSnap, settingsSnap] = await Promise.all([
           get(ref(database, `users/${user.uid}/datasets/${selectedDatasetId}/crewRosters`)),
-          get(ref(database, `users/${user.uid}/trains`)),
+          readDatasetSnapshot(user.uid, "trains", selectedDatasetId),
           get(ref(database, `users/${user.uid}/datasets/${selectedDatasetId}/rosterSettings`)),
         ])
         if (cancelled) return
