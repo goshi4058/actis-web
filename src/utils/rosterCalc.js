@@ -468,7 +468,18 @@ export function analyzeCoverage(rosters, trains) {
   })
 }
 
+export function trainDirection(train) {
+  const text = String(train?.direction || "").trim()
+  if (text === "Nobori" || text === "上り" || text === "1") return "Nobori"
+  if (text === "Kudari" || text === "下り" || text === "0") return "Kudari"
+  const id = String(train?.id || train?.trainId || "")
+  if (id.includes("_Nobori_")) return "Nobori"
+  if (id.includes("_Kudari_")) return "Kudari"
+  return ""
+}
+
 // 最後の列車の着駅から乗り継げる列車の候補（手で組むときのおすすめ）
+// limit は方向ごとの件数。同じ方向の列車ばかりで、折り返す逆方向の列車が押し出されないように、下り・上りを別々に数える
 export function connectionCandidates(roster, trains, trainsById, settings = DEFAULT_ROSTER_SETTINGS, limit = 8) {
   const analysis = analyzeRoster(roster, trainsById, settings)
   const lastTrain = [...analysis.rows].reverse().find(row => row.kind === "train" && row.segment && row.end !== null)
@@ -490,11 +501,14 @@ export function connectionCandidates(roster, trains, trainsById, settings = DEFA
       if (gap < minConnection - 1e-6) {
         return null
       }
-      return { train, station: stop.name, departure: stop.departure, gap, fromOrigin: stop === stops[0] }
+      return { train, station: stop.name, departure: stop.departure, gap, fromOrigin: stop === stops[0], direction: trainDirection(train) }
     })
     .filter(Boolean)
     .sort((a, b) => a.departure - b.departure)
-    .slice(0, limit)
+    .filter((candidate, _index, list) => {
+      const sameDirection = list.filter(other => other.direction === candidate.direction)
+      return sameDirection.indexOf(candidate) < limit
+    })
 }
 
 // ---------------------------------------------------------
