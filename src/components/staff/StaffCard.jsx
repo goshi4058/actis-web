@@ -118,6 +118,7 @@ function StaffCard({
   rosterItem = null,
   stationRemarks = {},
   relationRemarks = {},
+  handoverRemarks = {},
   nextTrainNoOverride = "",
   previousTrainNoOverride = "",
   nextTrainIdOverride = "",
@@ -263,7 +264,7 @@ function StaffCard({
         </button>
       </div>
 
-      <StaffTable stations={stations} stationRemarks={stationRemarks} relationRemarks={relationRemarks} />
+      <StaffTable stations={stations} stationRemarks={stationRemarks} relationRemarks={relationRemarks} handoverRemarks={handoverRemarks} />
 
       <section className="sf-notes">
         <h3>特記事項</h3>

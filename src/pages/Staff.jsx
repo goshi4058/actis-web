@@ -15,7 +15,7 @@ import { useDataSource } from "../data/dataSource"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
 
 
-import { crewChangesForTrain } from "../utils/crewChange"
+import { crewChangesForTrain, crewHandoversForRoster } from "../utils/crewChange"
 
 // OUD2 の Operation に書かれた時刻（548 / 0548 / 54800 など）を 5:48 の形にする
 function formatOperationNoteTime(value) {
@@ -1090,6 +1090,11 @@ function Staff() {
     ? {}
     : crewChangesForTrain(train, allCrewRosters)
 
+  // 行路ごとのスタフでは、交代する駅の記事に「交代　〇行路へ」（渡す）・「交代　〇行路」（渡される）
+  const rosterHandoverRemarks = rosterIdFromUrl && rosterInfo
+    ? crewHandoversForRoster(train, currentRosterItem, rosterInfo.id, allCrewRosters)
+    : {}
+
   return (
 
     <div>
@@ -1176,6 +1181,7 @@ function Staff() {
           rosterItem={currentRosterItem}
           stationRemarks={rosterStationRemarks}
           relationRemarks={waitConnectionRemarks}
+          handoverRemarks={rosterHandoverRemarks}
           nextTrainNoOverride={nextRosterTrainItem?.trainNo || ""}
           nextTrainIdOverride={nextRosterTrainItem?.trainId || ""}
           previousTrainNoOverride={previousRosterTrainItem?.trainNo || ""}

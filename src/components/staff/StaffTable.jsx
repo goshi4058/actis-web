@@ -168,7 +168,7 @@ function relationTag(relation) {
   }
 }
 
-function getTags(station, relationRemarks = {}) {
+function getTags(station, relationRemarks = {}, handoverRemarks = {}) {
   const tags = []
   const seen = new Set()
   const add = (tag) => {
@@ -185,6 +185,11 @@ function getTags(station, relationRemarks = {}) {
   const stationName = String(station?.name || "").trim()
   const relations = Array.isArray(relationRemarks?.[stationName]) ? relationRemarks[stationName] : []
   for (const relation of relations) add(relationTag(relation))
+
+  // 行路ごとのスタフの交代（「交代　3行路へ」「交代　1行路」）
+  const stationShortName = String(station?.shortName || "").trim()
+  const handovers = handoverRemarks?.[stationName] || (stationShortName ? handoverRemarks?.[stationShortName] : null) || []
+  for (const handover of Array.isArray(handovers) ? handovers : []) add(handover)
 
   const manualRemark = String(station?.remarks || "").trim()
   if (manualRemark) add({ label: "", body: manualRemark })
@@ -206,7 +211,7 @@ function Tag({ tag }) {
   )
 }
 
-function StaffTable({ stations = [], stationRemarks = {}, relationRemarks = {} }) {
+function StaffTable({ stations = [], stationRemarks = {}, relationRemarks = {}, handoverRemarks = {} }) {
   const context = { lastHour: null }
   let previousLeave = null
 
@@ -230,7 +235,7 @@ function StaffTable({ stations = [], stationRemarks = {}, relationRemarks = {} }
             const departure = parseTime(station?.departure || station?.dep || "")
             const isPass = station?.isPass === true
             const track = getTrackDisplay(station)
-            const tags = getTags(station, relationRemarks)
+            const tags = getTags(station, relationRemarks, handoverRemarks)
             const change = crewChangeText(station, stationRemarks)
             const isFirst = index === 0
 
