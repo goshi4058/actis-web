@@ -28,13 +28,25 @@ function formatDate(value) {
   return `${y}年${m}月${d}日`
 }
 
+// vX.Y.Z.md と、同じバージョンの小さな修正 vX.Y.Z-fix.md（-fix2, -fix3 …）
 const UPDATES = Object.entries(NOTE_FILES)
   .map(([path, text]) => {
-    const match = path.match(/v(\d+(?:\.\d+)+)\.md$/)
-    return match ? { version: match[1], date: UPDATE_DATES[match[1]] || "", text } : null
+    const match = path.match(/v(\d+(?:\.\d+)+)(?:-fix(\d*))?\.md$/)
+    if (!match) return null
+    const isFix = match[2] !== undefined
+    const fixNo = isFix ? Number(match[2] || 1) : 0
+    const key = isFix ? `${match[1]}-fix${match[2]}` : match[1]
+    return {
+      key,
+      version: match[1],
+      fixNo,
+      label: isFix ? `v${match[1]}（修正${match[2]}）` : `v${match[1]}`,
+      date: UPDATE_DATES[key] || "",
+      text,
+    }
   })
   .filter(Boolean)
-  .sort((a, b) => compareVersions(b.version, a.version))
+  .sort((a, b) => compareVersions(b.version, a.version) || b.fixNo - a.fixNo)
 
 function Updates() {
   usePageTitle("アップデート履歴 | ACTIS")
@@ -59,9 +71,9 @@ function Updates() {
         ) : (
           <ol className="st-updates">
             {UPDATES.map((item, index) => (
-              <li className="st-update" id={`v${item.version}`} key={item.version}>
+              <li className="st-update" id={`v${item.key}`} key={item.key}>
                 <div className="st-update-side">
-                  <a className="st-update-ver" href={`#v${item.version}`}>v{item.version}</a>
+                  <a className="st-update-ver" href={`#v${item.key}`}>{item.label}</a>
                   {item.date && <time className="st-update-date" dateTime={item.date}>{formatDate(item.date)}</time>}
                   {index === 0 && <span className="st-update-latest">最新</span>}
                 </div>

@@ -3,6 +3,7 @@ name: ACTIS Update Discord
 # 利用者向けのお知らせを Discord に送る。
 # .github/update-notes/vX.Y.Z.md を追加して main に push すると、その文章をそのまま送る。
 # - タイトル「🚆 ACTIS Web アップデート vX.Y.Z」とサイトへのリンクは自動で付く（バージョンはファイル名から）
+# - 同じバージョンの小さな修正は vX.Y.Z-fix.md（2回目以降は -fix2, -fix3 …）。タイトルは「vX.Y.Z（修正）」になる
 # - お知らせファイルが追加されていない push では何も送らない
 # - 一度送ったファイルを書き換えても再送しない
 
@@ -121,13 +122,14 @@ jobs:
               if os.environ["MODE"] == "previous":
                   raise SystemExit("お知らせファイルがありません。")
           for path in paths:
-              m = re.search(r"v(\d+(?:\.\d+)+)\.md$", path)
+              m = re.search(r"v(\d+(?:\.\d+)+)(?:-fix(\d*))?\.md$", path)
               version = m.group(1) if m else ""
+              fix = None if not m or m.group(2) is None else (f"（修正{m.group(2)}）" if m.group(2) else "（修正）")
               text = open(path, encoding="utf-8").read().strip()
               if not text:
                   print(f"{path} が空なので送りません。")
                   continue
-              post(f"🚆 ACTIS Web アップデート v{version}" if version else "🚆 ACTIS Web アップデート",
+              post(f"🚆 ACTIS Web アップデート v{version}{fix or ''}" if version else "🚆 ACTIS Web アップデート",
                    text,
                    f"ACTIS Web v{version}" if version else "ACTIS Web")
               print(f"送信しました: {path}")

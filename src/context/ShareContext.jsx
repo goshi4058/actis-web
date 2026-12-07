@@ -62,8 +62,12 @@ export function ShareProvider({ children }) {
   const ownDatasets = useDataset()
   const [state, setState] = useState({ id: "", data: null, loading: false, error: "" })
 
+  // 依存は shareId だけにする。state.id を入れると、下の setState で effect が再実行され、
+  // その前の後始末（cancelled = true）で読み込み結果が捨てられて「読み込み中...」のまま止まる
+  // （モックのように get がすぐ返る環境では再現しない）。同じ共有ダイヤ内のページ移動では shareId が
+  // 変わらないので読み直さない
   useEffect(() => {
-    if (!shareId || state.id === shareId) return undefined
+    if (!shareId) return undefined
     let cancelled = false
     setState({ id: shareId, data: null, loading: true, error: "" })
     get(ref(database, `sharedDatasets/${shareId}`))
@@ -84,7 +88,7 @@ export function ShareProvider({ children }) {
     return () => {
       cancelled = true
     }
-  }, [shareId, state.id])
+  }, [shareId])
 
   const current = state.id === shareId ? state : { data: null, loading: Boolean(shareId), error: "" }
   const dataset = useMemo(() => sharedDatasetOf(shareId, current.data), [shareId, current.data])
