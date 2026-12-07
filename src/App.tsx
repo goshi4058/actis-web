@@ -60,6 +60,7 @@ function App() {
                 <Route path="/share/:shareId/board" element={<ShareGate><DepartureBoard /></ShareGate>} />
                 <Route path="/share/:shareId/lines" element={<ShareGate><Lines /></ShareGate>} />
                 <Route path="/share/:shareId/diagram" element={<ShareGate><Diagram /></ShareGate>} />
+                <Route path="/share/:shareId/staff" element={<ShareGate><StaffRoster /></ShareGate>} />
                 <Route path="/share/:shareId/staff/:trainId" element={<ShareGate><Staff /></ShareGate>} />
                 <Route path="/" element={<Landing />} />
                 <Route path="/dashboard" element={<Home />} />

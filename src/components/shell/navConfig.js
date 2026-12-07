@@ -83,6 +83,7 @@ export const SHARE_NAV_ITEMS = [
   { path: "/trains", label: "運用一覧", icon: "train", key: "o" },
   { path: "/lines", label: "路線一覧", icon: "route", key: "l" },
   { path: "/diagram", label: "ダイヤグラム", icon: "chart" },
+  { path: "/staff", label: "行路・スタフ", icon: "staff", end: true },
 ]
 
 export function shareNavGroups(shareId) {

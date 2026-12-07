@@ -1411,6 +1411,19 @@ textarea:focus {
   white-space: nowrap;
 }
 
+.shared-roster-staff-link {
+  display: inline-block;
+  margin: 2px 0 8px;
+  color: #2563eb;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.shared-roster-staff-link:hover {
+  text-decoration: underline;
+}
+
 .shared-section-header {
   display: flex;
   align-items: flex-start;
