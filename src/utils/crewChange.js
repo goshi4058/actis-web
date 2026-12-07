@@ -50,3 +50,41 @@ export function crewChangesForTrain(train, rosters = []) {
   }
   return result
 }
+
+// 行路ごとのスタフで、この行路が交代する駅と相手の行路
+//   この列車の途中で降りる駅（endDutyStation）→ 「交代　〇行路へ」（ほかの行路に渡す）
+//   この列車の途中から乗る駅（startDutyStation）→ 「交代　〇行路」（ほかの行路から渡される）
+//   相手は、同じ列車を同じ駅から乗る／同じ駅まで乗るほかの行路。見つからなければ「交代」だけ
+// 戻り値: { [駅名]: [{ label: "交代", body: "3行路へ" }] }
+export function crewHandoversForRoster(train, rosterItem, rosterId, rosters = []) {
+  const result = {}
+  if (!rosterItem || !isSameTrain(rosterItem, train)) return result
+
+  const others = (Array.isArray(rosters) ? rosters : []).filter(roster => String(roster?.id || "") !== String(rosterId || ""))
+  const partnerNames = (station, stationOf) => {
+    const names = []
+    for (const roster of others) {
+      const items = Array.isArray(roster?.items) ? roster.items : []
+      const hit = items.some(item => isSameTrain(item, train) && stationOf(item) === station)
+      const name = String(roster?.name || "").trim() || "行路"
+      if (hit && !names.includes(name)) names.push(name)
+    }
+    return names.join("・")
+  }
+  const add = (station, tag) => {
+    if (!station) return
+    result[station] = [...(result[station] || []), tag]
+  }
+
+  const end = endStationOf(rosterItem)
+  if (end) {
+    const to = partnerNames(end, startStationOf)
+    add(end, { label: "交代", body: to ? `${to}へ` : "" })
+  }
+  const start = startStationOf(rosterItem)
+  if (start) {
+    const from = partnerNames(start, endStationOf)
+    add(start, { label: "交代", body: from })
+  }
+  return result
+}
