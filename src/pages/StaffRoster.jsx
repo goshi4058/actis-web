@@ -1,24 +1,8 @@
-import { readDatasetSnapshot } from "../data/datasetStore"
 import { useEffect, useMemo, useState } from "react"
-import { get, ref } from "firebase/database"
-import { onAuthStateChanged } from "firebase/auth"
-import { useNavigate } from "react-router-dom"
-import { auth, database } from "../firebase/config"
+import { useNavigate, useSearchParams } from "react-router-dom"
 import { useDataset } from "../context/DatasetContext"
+import { useDataSource } from "../data/dataSource"
 import "./StaffRoster.css"
-
-function getCurrentUser() {
-  return new Promise(resolve => {
-    if (auth.currentUser) {
-      resolve(auth.currentUser)
-      return
-    }
-    const unsubscribe = onAuthStateChanged(auth, user => {
-      unsubscribe()
-      resolve(user)
-    })
-  })
-}
 
 function firstTime(train) {
   const stations = Array.isArray(train?.stations) ? train.stations : []
@@ -42,7 +26,11 @@ function lastStation(train) {
 
 function StaffRoster() {
   const { selectedDatasetId } = useDataset()
+  const source = useDataSource()
   const navigate = useNavigate()
+  // ?roster=<行路ID> で開く行路を指定できる（共有ダイヤの概要から）
+  const [searchParams] = useSearchParams()
+  const rosterFromUrl = searchParams.get("roster") || ""
   const [rosters, setRosters] = useState([])
   const [trains, setTrains] = useState([])
   const [selectedRosterId, setSelectedRosterId] = useState("")
@@ -62,7 +50,8 @@ function StaffRoster() {
       setError("")
 
       try {
-        const user = await getCurrentUser()
+        // 共有ダイヤはログインしなくても見られる
+        const user = await source.getUser()
         if (!user) {
           setError("ACTISアカウントにログインしてください。")
           return
@@ -76,27 +65,28 @@ function StaffRoster() {
         }
 
         const [rosterSnap, trainSnap] = await Promise.all([
-          get(ref(database, `users/${user.uid}/datasets/${selectedDatasetId}/crewRosters`)),
-          readDatasetSnapshot(user.uid, "trains", selectedDatasetId)
+          source.read(`datasets/${selectedDatasetId}/crewRosters`),
+          source.read("trains", { datasetId: selectedDatasetId })
         ])
 
         if (cancelled) return
 
-        const rosterValue = rosterSnap.exists() ? rosterSnap.val() : {}
+        const rosterValue = rosterSnap?.exists() ? rosterSnap.val() : {}
         const rosterList = Object.entries(rosterValue)
           .map(([id, value]) => ({ id, ...(value || {}) }))
           .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "ja", { numeric: true }))
 
-        const trainValue = trainSnap.exists() ? trainSnap.val() : {}
+        const trainValue = trainSnap?.exists() ? trainSnap.val() : {}
         const trainList = Object.entries(trainValue)
           .map(([id, value]) => ({ id, ...(value || {}) }))
           .filter(train => String(train.datasetId || "") === String(selectedDatasetId))
 
         setRosters(rosterList)
         setTrains(trainList)
-        setSelectedRosterId(current =>
-          rosterList.some(roster => roster.id === current) ? current : rosterList[0]?.id || ""
-        )
+        setSelectedRosterId(current => {
+          if (rosterFromUrl && rosterList.some(roster => roster.id === rosterFromUrl)) return rosterFromUrl
+          return rosterList.some(roster => roster.id === current) ? current : rosterList[0]?.id || ""
+        })
       } catch (err) {
         console.error("Staff roster load error:", err)
         if (!cancelled) setError(`行路一覧を取得できませんでした：${err.message}`)
@@ -107,7 +97,7 @@ function StaffRoster() {
 
     load()
     return () => { cancelled = true }
-  }, [selectedDatasetId])
+  }, [selectedDatasetId, source, rosterFromUrl])
 
   const rosterItems = Array.isArray(selectedRoster?.items) ? selectedRoster.items : []
 
@@ -120,9 +110,12 @@ function StaffRoster() {
           <h1>スタフ</h1>
           <p>行路を選択して、担当列車のスタフを閲覧します。</p>
         </div>
-        <button className="staff-roster-edit" onClick={() => navigate("/roster")}>
-          行路組み立てを開く
-        </button>
+        {/* 共有ダイヤは閲覧だけなので、行路組み立ては出さない */}
+        {!source.isShared && (
+          <button className="staff-roster-edit" onClick={() => navigate("/roster")}>
+            行路組み立てを開く
+          </button>
+        )}
       </header>
 
       {error && <div className="staff-roster-error">{error}</div>}
@@ -140,7 +133,11 @@ function StaffRoster() {
             </div>
 
             {rosters.length === 0 ? (
-              <div className="staff-roster-empty">行路がありません。<br />「行路組み立て」から作成してください。</div>
+              <div className="staff-roster-empty">
+                {source.isShared
+                  ? "この共有ダイヤには行路がありません。"
+                  : <>行路がありません。<br />「行路組み立て」から作成してください。</>}
+              </div>
             ) : rosters.map(roster => {
               const count = Array.isArray(roster.items)
                 ? roster.items.filter(item => item?.type === "train").length
@@ -201,7 +198,9 @@ function StaffRoster() {
                       <button
                         className="staff-roster-train"
                         key={`${item.trainId}-${index}`}
-                        onClick={() => navigate(`/staff/${encodeURIComponent(train.id)}?dataset=${encodeURIComponent(selectedDatasetId)}&rosterId=${encodeURIComponent(selectedRoster.id)}`)}
+                        onClick={() => navigate(source.isShared
+                          ? `${source.to(`/staff/${encodeURIComponent(train.id)}`)}?rosterId=${encodeURIComponent(selectedRoster.id)}`
+                          : `/staff/${encodeURIComponent(train.id)}?dataset=${encodeURIComponent(selectedDatasetId)}&rosterId=${encodeURIComponent(selectedRoster.id)}`)}
                       >
                         <div className="staff-roster-order">{index + 1}</div>
                         <div className="staff-roster-train-time">
