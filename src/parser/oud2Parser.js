@@ -278,7 +278,7 @@ function buildOperationEvents(train) {
   const events = []
   train.operationLines.forEach(operation => {
     const station = resolveOperationStation(train, operation); if (!station) return
-    const notes = Array.isArray(operation.notes) ? operation.notes : [], note = notes.find(item => item && item.time); if (!note) return
+    const notes = Array.isArray(operation.notes) ? operation.notes : [], note = notes.find(item => item && item.time && item.label !== "入区" && item.label !== "出庫"); if (!note) return
     const sec = timeToSec(note.time); if (sec < 0) return
     events.push({ role: operation.side === "B" ? "out" : "in", side: operation.side, station: station.name || "", rawIndex: operation.rawIndex, time: note.time, sec, trackKey: note.trackKey || "", train })
   })
@@ -288,49 +288,54 @@ function hasOperationSide(train, side) {
   if (!train || !Array.isArray(train.operationLines)) return false
   return train.operationLines.some(operation => operation && operation.side === side && (Array.isArray(operation.notes) ? operation.notes : []).some(note => note && note.time))
 }
+// 列車どうしのつながりは列車オブジェクトで持つ（列車番号の重複・空欄があっても取り違えないように）。
+// nextTrainNo / previousTrainNo は表示用にこれまでどおり入れる。
+const nextTrainOf = new WeakMap(), previousTrainOf = new WeakMap()
+function linkTrains(current, next) {
+  nextTrainOf.set(current, next); previousTrainOf.set(next, current)
+  current.nextTrainNo = next.trainNo || ""; next.previousTrainNo = current.trainNo || ""
+}
 function linkTrainsByOperation(sortedTrains) {
   const inEvents = [], outEvents = []
   sortedTrains.forEach(train => { train.operationTurnback = null; buildOperationEvents(train).forEach(event => event.role === "in" ? inEvents.push(event) : outEvents.push(event)) })
   inEvents.sort((a, b) => a.sec - b.sec); outEvents.sort((a, b) => a.sec - b.sec)
   inEvents.forEach(inEvent => {
-    const current = inEvent.train; if (!current || current.nextTrainNo) return
+    const current = inEvent.train; if (!current || nextTrainOf.has(current)) return
     let best = null, bestDiff = Infinity
     outEvents.forEach(outEvent => {
       const candidate = outEvent.train
-      if (!candidate || candidate === current || candidate.previousTrainNo) return
+      if (!candidate || candidate === current || previousTrainOf.has(candidate)) return
       if (normalizeStation(inEvent.station) !== normalizeStation(outEvent.station)) return
       if (outEvent.sec < inEvent.sec) return
       if (inEvent.trackKey && outEvent.trackKey && String(inEvent.trackKey) !== String(outEvent.trackKey)) return
       const diff = outEvent.sec - inEvent.sec; if (diff < bestDiff) { bestDiff = diff; best = outEvent }
     })
     if (!best) return
-    const next = best.train; current.nextTrainNo = next.trainNo || ""; next.previousTrainNo = current.trainNo || ""
+    const next = best.train; linkTrains(current, next)
     current.operationTurnback = { station: inEvent.station, inTime: inEvent.time, outTime: best.time, trackKey: inEvent.trackKey || best.trackKey || "" }
   })
 }
 function linkPhysicalTrains(sortedTrains) {
-  const linkedAsNext = new Set(); sortedTrains.forEach(train => { if (train.nextTrainNo) linkedAsNext.add(String(train.nextTrainNo)) })
   sortedTrains.forEach(train => {
-    if (train.nextTrainNo || hasOperationSide(train, "A") || !Array.isArray(train.stations) || !train.stations.length) return
+    if (nextTrainOf.has(train) || hasOperationSide(train, "A") || !Array.isArray(train.stations) || !train.stations.length) return
     const last = train.stations[train.stations.length - 1], endTime = timeToSec(last.arrival || last.departure || last.single); if (endTime < 0) return
     let best = null, bestDiff = Infinity
     sortedTrains.forEach(candidate => {
-      if (candidate === train || (candidate.trainNo && linkedAsNext.has(String(candidate.trainNo))) || hasOperationSide(candidate, "B") || candidate.previousTrainNo || !Array.isArray(candidate.stations) || !candidate.stations.length) return
+      if (candidate === train || hasOperationSide(candidate, "B") || previousTrainOf.has(candidate) || !Array.isArray(candidate.stations) || !candidate.stations.length) return
       const first = candidate.stations[0], startTime = timeToSec(first.departure || first.arrival || first.single); if (startTime < 0 || startTime < endTime) return
       if (normalizeStation(last.name) !== normalizeStation(first.name)) return
       if (last.track && first.track && String(last.track) !== String(first.track)) return
       const diff = startTime - endTime; if (diff < bestDiff) { bestDiff = diff; best = candidate }
     })
-    if (best) { train.nextTrainNo = best.trainNo || ""; best.previousTrainNo = train.trainNo || ""; linkedAsNext.add(String(best.trainNo || "")) }
+    if (best) linkTrains(train, best)
   })
 }
 function assignOperations(trains) {
-  const trainMap = new Map(); trains.forEach(train => { if (train.trainNo) trainMap.set(String(train.trainNo), train) })
   const groups = [], visited = new Set()
   trains.forEach(train => {
-    if (visited.has(train) || train.previousTrainNo) return
+    if (visited.has(train) || previousTrainOf.has(train)) return
     const group = []; let current = train
-    while (current && !visited.has(current)) { group.push(current); visited.add(current); current = current.nextTrainNo ? trainMap.get(String(current.nextTrainNo)) : null }
+    while (current && !visited.has(current)) { group.push(current); visited.add(current); current = nextTrainOf.get(current) || null }
     if (group.length) groups.push(group)
   })
   trains.forEach(train => { if (!visited.has(train)) { groups.push([train]); visited.add(train) } })
@@ -372,7 +377,7 @@ function assignOperations(trains) {
   return groups
 }
 function analyzeOperations(trains) {
-  trains.forEach(train => { train.nextTrainNo = ""; train.previousTrainNo = ""; train.operationSequence = null; train.operationLength = null; train.operationTurnback = null })
+  trains.forEach(train => { nextTrainOf.delete(train); previousTrainOf.delete(train); train.nextTrainNo = ""; train.previousTrainNo = ""; train.operationSequence = null; train.operationLength = null; train.operationTurnback = null })
   const sortedTrains = [...trains].sort((a, b) => { const aFirst = a.stations?.[0], bFirst = b.stations?.[0]; return timeToSec(aFirst?.departure || aFirst?.arrival || aFirst?.single) - timeToSec(bFirst?.departure || bFirst?.arrival || bFirst?.single) })
   linkTrainsByOperation(sortedTrains); linkPhysicalTrains(sortedTrains); return assignOperations(sortedTrains)
 }
