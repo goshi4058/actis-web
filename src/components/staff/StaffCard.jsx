@@ -143,6 +143,14 @@ function StaffCard({
       : ""
   const direction = directionKey === "Kudari" ? "下り" : directionKey === "Nobori" ? "上り" : ""
   const operationRemarks = getOperationRemarks(train, rosterItem)
+  // 増結車の運用（どこから・どこまで併結するか）
+  const stationName = rawIndex => stations.find(station => Number(station?.rawIndex) === Number(rawIndex))?.name || ""
+  const coupled = (Array.isArray(train?.coupledUnits) ? train.coupledUnits : []).map(unit => {
+    const from = unit.fromIndex === null || unit.fromIndex === undefined ? "" : stationName(unit.fromIndex)
+    const to = unit.toIndex === null || unit.toIndex === undefined ? "" : stationName(unit.toIndex)
+    const range = from && to ? `${from}〜${to}` : from ? `${from}から` : to ? `${to}まで` : ""
+    return range ? `${unit.unyo}（${range}）` : String(unit.unyo)
+  })
 
   const sequence = train?.operationSequence !== undefined && train?.operationSequence !== null
     ? String(train.operationSequence)
@@ -234,6 +242,12 @@ function StaffCard({
         <dl className="sf-meta">
           <dt>運用</dt>
           <dd>{operation || "—"}</dd>
+          {coupled.length > 0 && (
+            <>
+              <dt>併結</dt>
+              <dd>{coupled.join("、")}</dd>
+            </>
+          )}
           <dt>順序</dt>
           <dd>{sequence ? (operationLength ? `${sequence} / ${operationLength}` : sequence) : "—"}</dd>
           {rosterName && (
