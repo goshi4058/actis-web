@@ -53,16 +53,21 @@ function parseCouplingOperation(value, rawIndex, keySide, childSide = "") {
 
   const beforeDollar = String(match[2] || "").trim()
   const afterDollar = String(match[3] || "").trim()
-  const timeToken = type === 1 || type === 2
+  // 増結: 1/位置$時刻　解結: 2/位置$編成数/時刻　出区・入区: 3/時刻$運番
+  const couplingTime = type === 1
     ? afterDollar.split("/")[0]
-    : beforeDollar
+    : type === 2
+      ? afterDollar.split("/")[1]
+      : ""
+  const timeToken = type === 1 || type === 2 ? couplingTime : beforeDollar
   const time = normalizeOperationTime(timeToken)
   if (!time) return null
 
   let label = ""
   if (type === 1) label = "増結 ●レ"
   else if (type === 2) label = "解結 ●レ"
-  else if (type === 3) label = "出区"
+  // 3 は出区・入区のどちらも表す。増結編成の前作業（.nB）なら出区、解結編成の後作業（.nA）なら入区
+  else if (type === 3) label = (childSide || keySide) === "A" ? "入区" : "出区"
   else if (type === 4) label = "入区"
   else return null
 
@@ -80,7 +85,7 @@ function parseCouplingOperation(value, rawIndex, keySide, childSide = "") {
     label,
     // 増解結は駅の記事として表示するため、時刻を記事本文へ重ねない。
     time: type === 1 || type === 2 ? "" : time,
-    matchTime: type === 1 || type === 2 ? normalizeOperationTime(afterDollar.split("/")[0]) : "",
+    matchTime: type === 1 || type === 2 ? normalizeOperationTime(couplingTime) : "",
     trackKey: "",
     source: "oud2-operation"
   }
@@ -97,8 +102,10 @@ function parseOperationLine(train, line) {
   const value = match[5] || ""
   const isChildOperation = Boolean(match[3])
 
-  const couplingOperation = parseCouplingOperation(value, rawIndex, side, childSide)
-  if (couplingOperation) {
+  // 1つの駅作業に複数の作業があるときはカンマ区切り（例: 解結のあとに入換）
+  for (const token of value.split(",")) {
+    const couplingOperation = parseCouplingOperation(token.trim(), rawIndex, side, childSide)
+    if (!couplingOperation) continue
     if (!Array.isArray(train.couplingOperations)) train.couplingOperations = []
     train.couplingOperations.push(couplingOperation)
   }
