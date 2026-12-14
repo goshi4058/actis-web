@@ -13,7 +13,7 @@ import {
 function mailtoLink(item, body) {
   const subject = "ACTIS お問い合わせへの返信"
   const quoted = String(item.message || "").split("\n").map(line => `> ${line}`).join("\n")
-  const text = `${body}\n\n――――――――――\nお問い合わせ内容（${formatContactDate(item.createdAt)}）\n${quoted}\n\nACTIS 運営（goshi4058）\nhttps://actis-web.pages.dev/`
+  const text = `${body}\n\n――――――――――\nお問い合わせ内容（${formatContactDate(item.createdAt)}）\n${quoted}\n\nACTIS 運営（goshi4058）\nhttps://actis-web.com/`
   return `mailto:${item.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`
 }
 

@@ -9,7 +9,7 @@ Cloudflare Worker for ACTIS Discord/Google OAuth and Firebase Custom Token issua
 - Keep the existing `AUTH_KV` namespace and its data.
 - Replace the placeholder KV namespace ID in `wrangler.toml` before CLI deployment.
 - For Cloudflare Workers Builds, set the root directory to `workers/actis-auth`.
-- Preserve the existing Worker service/name and routes so `actis-auth.actis.workers.dev` continues to work.
+- Preserve the existing Worker service/name and routes so `actis-auth.actis.workers.dev` and the custom domain `auth.actis-web.com` continue to work.
 
 ## Required environment variables/secrets
 

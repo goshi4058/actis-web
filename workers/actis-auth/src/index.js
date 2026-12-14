@@ -1112,7 +1112,8 @@ async function getOrCreateAccount(
 
 // ========================================
 // ログイン後に戻る先（プレビュー環境で検証できるように）
-// 戻れるのは ACTIS_ORIGIN と、そのプレビュー（https://<ブランチ>.actis-web.pages.dev）、ローカル開発、
+// 戻れるのは ACTIS_ORIGIN（https://actis-web.com）、Pages のプレビュー（https://<ブランチ>.actis-web.pages.dev。
+// ホストは PAGES_PREVIEW_HOST で変えられる）、ローカル開発、
 // それと EXTRA_RETURN_ORIGINS に書いた ACTIS のツール（BveTracker など。カンマ区切りで完全一致）だけ
 // ========================================
 
@@ -1142,17 +1143,13 @@ function allowedReturnOrigin(env, value) {
   const origin = url.origin
   if (origin === base) return origin
   if (extraReturnOrigins(env).includes(origin)) return origin
-  let baseHost = ""
-  try {
-    baseHost = new URL(base).hostname
-  } catch {
-    baseHost = ""
-  }
+  const previewHost = String(env.PAGES_PREVIEW_HOST || "actis-web.pages.dev").trim()
   if (
     url.protocol === "https:" &&
-    baseHost.endsWith(".pages.dev") &&
-    url.hostname.endsWith(`.${baseHost}`) &&
-    /^[a-z0-9-]+$/.test(url.hostname.slice(0, -(baseHost.length + 1)))
+    previewHost.endsWith(".pages.dev") &&
+    (url.hostname === previewHost ||
+      (url.hostname.endsWith(`.${previewHost}`) &&
+        /^[a-z0-9-]+$/.test(url.hostname.slice(0, -(previewHost.length + 1)))))
   ) {
     return origin
   }

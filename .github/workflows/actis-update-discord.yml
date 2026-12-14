@@ -92,7 +92,7 @@ jobs:
                   "embeds": [{
                       "title": title,
                       "description": description[:4096],
-                      "url": "https://actis-web.pages.dev/",
+                      "url": "https://actis-web.com/",
                       "footer": {"text": footer},
                   }],
               }
