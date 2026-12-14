@@ -1112,8 +1112,23 @@ async function getOrCreateAccount(
 
 // ========================================
 // ログイン後に戻る先（プレビュー環境で検証できるように）
-// 戻れるのは ACTIS_ORIGIN と、そのプレビュー（https://<ブランチ>.actis-web.pages.dev）、ローカル開発だけ
+// 戻れるのは ACTIS_ORIGIN と、そのプレビュー（https://<ブランチ>.actis-web.pages.dev）、ローカル開発、
+// それと EXTRA_RETURN_ORIGINS に書いた ACTIS のツール（BveTracker など。カンマ区切りで完全一致）だけ
 // ========================================
+
+function extraReturnOrigins(env) {
+  return String(env.EXTRA_RETURN_ORIGINS || "")
+    .split(",")
+    .map((item) => {
+      try {
+        const url = new URL(item.trim())
+        return url.protocol === "https:" ? url.origin : ""
+      } catch {
+        return ""
+      }
+    })
+    .filter(Boolean)
+}
 
 function allowedReturnOrigin(env, value) {
   const base = String(env.ACTIS_ORIGIN || "").trim()
@@ -1126,6 +1141,7 @@ function allowedReturnOrigin(env, value) {
   }
   const origin = url.origin
   if (origin === base) return origin
+  if (extraReturnOrigins(env).includes(origin)) return origin
   let baseHost = ""
   try {
     baseHost = new URL(base).hostname

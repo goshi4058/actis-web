@@ -9,7 +9,7 @@ Cloudflare Worker for ACTIS Discord/Google OAuth and Firebase Custom Token issua
 - Keep the existing `AUTH_KV` namespace and its data.
 - Replace the placeholder KV namespace ID in `wrangler.toml` before CLI deployment.
 - For Cloudflare Workers Builds, set the root directory to `workers/actis-auth`.
-- Preserve the existing Worker service/name and routes so `actis-auth.goshi20080226.workers.dev` continues to work.
+- Preserve the existing Worker service/name and routes so `actis-auth.actis.workers.dev` continues to work.
 
 ## Required environment variables/secrets
 
@@ -23,6 +23,7 @@ Cloudflare Worker for ACTIS Discord/Google OAuth and Firebase Custom Token issua
 `GOOGLE_CLIENT_SECRET`
 `GOOGLE_REDIRECT_URI`
 `ACTIS_ORIGIN`
+`EXTRA_RETURN_ORIGINS` (optional, in wrangler.toml `[vars]`: comma-separated https origins of ACTIS tools allowed as `return_to`, e.g. BveTracker)
 
 ## KV
 

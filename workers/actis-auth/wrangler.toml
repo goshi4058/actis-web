@@ -3,6 +3,11 @@ main = "src/index.js"
 compatibility_date = "2026-08-14"
 keep_vars = true
 
+# ログイン後に戻ってよい ACTIS のツール（カンマ区切り、https のオリジンのみ）
+# 戻り先は <オリジン>/login#... になるので、ツール側に /login のページが必要
+[vars]
+EXTRA_RETURN_ORIGINS = "https://bve-tracker.actis.workers.dev"
+
 [[kv_namespaces]]
 binding = "AUTH_KV"
 id = "e1f10565b85349e399c459a7e79f5468"
