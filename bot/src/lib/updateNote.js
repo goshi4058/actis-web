@@ -2,7 +2,7 @@
 // 常駐 bot（/actis latest）と GitHub Actions の送信スクリプト（scripts/announce.js）の両方から使う。
 // 外部パッケージに依存しないこと（Actions では npm install せずに動かすため）。
 
-export const SITE_URL = 'https://actis-web.pages.dev/';
+export const SITE_URL = 'https://actis-web.com/';
 export const EMBED_COLOR = 0x1f6fd1;
 
 // Discord のメッセージフラグ SUPPRESS_NOTIFICATIONS（@silent）

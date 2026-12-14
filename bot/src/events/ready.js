@@ -4,7 +4,7 @@ import { config } from '../config.js';
 import { fetchLatestNote } from '../lib/github.js';
 
 async function refreshPresence(client) {
-  let state = '🚆 actis-web.pages.dev';
+  let state = '🚆 actis-web.com';
   try {
     const note = await fetchLatestNote({ force: true });
     if (note?.version) state = `🚆 ACTIS Web v${note.version}`;
