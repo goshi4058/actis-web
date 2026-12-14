@@ -33,7 +33,7 @@ import "./login.css"
 
 
 const WORKER_URL =
-  "https://actis-auth.actis.workers.dev"
+  "https://auth.actis-web.com"
 
 
 function Login() {

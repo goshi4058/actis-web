@@ -24,7 +24,7 @@ import {
 
 import "./Account.css"
 
-const WORKER_URL = "https://actis-auth.actis.workers.dev"
+const WORKER_URL = "https://auth.actis-web.com"
 
 
 function Account() {
