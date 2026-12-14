@@ -68,6 +68,27 @@
   height: auto;
 }
 
+/* ロゴ画像がないツールは名前を文字で（ロゴと同じくらいの高さに） */
+.tl-tool-name {
+  display: flex;
+  flex-direction: column;
+  min-height: 63px;
+  justify-content: center;
+  color: var(--lp-text, #13233a);
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: .01em;
+  line-height: 1.1;
+}
+
+.tl-tool-name small {
+  margin-top: 4px;
+  color: var(--lp-text-2);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: .12em;
+}
+
 .tl-badge {
   padding: 2px 10px;
   border: 1px solid rgba(31, 95, 174, .3);
