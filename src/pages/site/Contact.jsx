@@ -7,6 +7,7 @@ import SiteChrome, { CONTACT_EMAIL, DISCORD_URL, usePageTitle } from "../../comp
 import { useAuthUser } from "../../components/shell/useAuthUser.js"
 import { useMyContacts } from "../../components/site/useMyContacts.js"
 import ContactHistory from "../../components/site/ContactHistory.jsx"
+import { notifyContact } from "../../utils/notify.js"
 import { CONTACT_CATEGORIES, CONTACT_LIMITS, CONTACT_PATH, EMAIL_PATTERN } from "../../utils/contact.js"
 import "./Site.css"
 
@@ -92,7 +93,8 @@ function Contact() {
 
     try {
       setSending(true)
-      await push(ref(database, CONTACT_PATH), payload)
+      const saved = await push(ref(database, CONTACT_PATH), payload)
+      notifyContact(saved.key)
       writeLastSent(Date.now())
       setSent(true)
       window.scrollTo({ top: 0, behavior: "smooth" })

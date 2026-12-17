@@ -1,4 +1,4 @@
-// β版だけで出る操作パネル（画面左下の「β版」ボタン）。
+// β版だけで出る操作パネル（画面右下の「β版」ボタン）。
 // main.tsx から β のときだけ読み込まれる（本番のビルドには入らない）。
 import { useEffect, useState } from "react"
 import { createRoot } from "react-dom/client"
@@ -28,12 +28,22 @@ function currentAccountId() {
 function BetaBar() {
   const [open, setOpen] = useState(false)
   const [message, setMessage] = useState("")
+  const [logs, setLogs] = useState([])
   const accountId = currentAccountId()
   const user = getAuth().currentUser
 
   useEffect(() => {
     ensureProfile(getAuth().currentUser)
   }, [])
+
+  // 本番なら Discord に送られる通知（画面のエラー・お問い合わせ）を、パネルを開いたときに読む
+  useEffect(() => {
+    if (!open) return
+    ready.then(() => {
+      const pick = (path, label) => Object.values(readRaw(path) || {}).map(item => ({ ...item, label }))
+      setLogs([...pick("errorReports", "エラー"), ...pick("notifications", "お問い合わせ")].sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 8))
+    })
+  }, [open])
 
   const switchTo = async id => {
     // "signed-out" はどのアカウントにも当たらないので、ログアウトになる
@@ -103,6 +113,15 @@ function BetaBar() {
               <input type="file" accept="application/json,.json" onChange={upload} />
             </label>
             <button type="button" className="is-danger" onClick={reset}>データを全部消す</button>
+          </div>
+          <div className="beta-bar-logs">
+            <b>本番なら Discord に送られる通知</b>
+            {logs.length === 0 && <small>まだありません</small>}
+            {logs.map((item, index) => (
+              <small key={index}>
+                {new Date(item.at).toLocaleTimeString("ja-JP")} {item.label}: {item.message || `お問い合わせ ${item.id}`}
+              </small>
+            ))}
           </div>
           <p className="beta-bar-hint">Discord・Google のログインと、アカウント連携は β版では使えません。</p>
           {message && <p className="beta-bar-error">{message}</p>}

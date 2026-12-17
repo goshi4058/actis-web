@@ -89,3 +89,19 @@
 .beta-bar-file input {
   display: none;
 }
+
+.beta-bar-logs {
+  display: grid;
+  gap: 2px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #e1e6eb;
+  font-size: 12px;
+}
+
+.beta-bar-logs small {
+  overflow: hidden;
+  color: #5b6672;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

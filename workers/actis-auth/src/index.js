@@ -1,3 +1,4 @@
+import { handleContactNotify, handleErrorReport, notifyPreflight } from "./notify.js"
 const FIREBASE_AUDIENCE =
 
   "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
@@ -3216,6 +3217,13 @@ export default {
 
 
 
+
+    // Discord への通知（画面のエラー・お問い合わせ）
+    if (url.pathname === "/report/error" || url.pathname === "/notify/contact") {
+      if (request.method === "OPTIONS") return notifyPreflight(request, env)
+      if (request.method === "POST" && url.pathname === "/report/error") return handleErrorReport(request, env)
+      if (request.method === "POST") return handleContactNotify(request, env, createFirebaseCustomToken)
+    }
 
     if (request.method === "OPTIONS") {
       const origin = request.headers.get("Origin") || ""

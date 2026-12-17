@@ -9,6 +9,9 @@ ACTIS_ORIGIN = "https://actis-web.com"
 # ログイン後に戻ってよい ACTIS のツール（カンマ区切り、https のオリジンのみ）
 # 戻り先は <オリジン>/login#... になるので、ツール側に /login のページが必要
 EXTRA_RETURN_ORIGINS = "https://bve-tracker.actis-web.com,https://bve-tracker.actis.workers.dev"
+# Discord への通知先チャンネル（src/notify.js）。送るには secret DISCORD_BOT_TOKEN が必要
+DISCORD_ERROR_CHANNEL_ID = "1583041905271382078"
+DISCORD_CONTACT_CHANNEL_ID = "1583042588405927966"
 # DISCORD_REDIRECT_URI・GOOGLE_REDIRECT_URI はダッシュボード側の値（keep_vars）。
 # auth.actis-web.com に移すときは、先に Discord / Google の管理画面にコールバック URL を登録すること
 
