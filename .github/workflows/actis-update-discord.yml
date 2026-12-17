@@ -95,6 +95,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # お知らせファイルが追加されていない push では何もしない（設定がなくても失敗させない）
+          if [ "$MODE" = "push" ] && [ ! -s /tmp/notes.txt ]; then
+            echo "送るお知らせはありません。"
+            exit 0
+          fi
           if [ -z "${DISCORD_BOT_TOKEN:-}" ] || [ -z "${DISCORD_UPDATE_CHANNEL_ID:-}" ]; then
             echo "::error::secrets.DISCORD_BOT_TOKEN と vars.DISCORD_UPDATE_CHANNEL_ID を設定してください（bot 名義で送るため）"
             exit 1
