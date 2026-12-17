@@ -8,9 +8,15 @@ function AdminGuard({ children }) {
   const [state, setState] = useState("checking")
 
   useEffect(() => {
-    return onAuthStateChanged(auth, user => {
-      setState(user && isAdminUser(user) ? "allowed" : "denied")
+    let active = true
+    const unsubscribe = onAuthStateChanged(auth, async user => {
+      const allowed = user ? await isAdminUser(user) : false
+      if (active) setState(allowed ? "allowed" : "denied")
     })
+    return () => {
+      active = false
+      unsubscribe()
+    }
   }, [])
 
   if (state === "checking") {

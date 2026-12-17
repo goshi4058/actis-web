@@ -1,16 +1,12 @@
 // β版: "firebase/auth" の代わり。ログインはすべてブラウザの中の偽物。
 // 画面上部の β バーから「管理者／β ユーザー／一般ユーザー／ログアウト」を切り替えられる。
 // メールアドレスでのログインは、どんなパスワードでも通る（確認メールも送らない）。
-import { ADMIN_UID, BETA_UIDS } from "../utils/admin.js"
+import { BETA_ACCOUNTS } from "./accounts.js"
 import { delay } from "./mockStore.js"
 
 const STORAGE_KEY = "actis-beta-user"
 
-export const BETA_ACCOUNTS = [
-  { id: "admin", label: "管理者", uid: ADMIN_UID, displayName: "β管理者", email: "admin@beta.actis.test" },
-  { id: "beta", label: "βユーザー", uid: BETA_UIDS[0] || "ACTIS_beta_tester", displayName: "βテスター", email: "beta@beta.actis.test" },
-  { id: "user", label: "一般ユーザー", uid: "ACTIS_beta_general_user", displayName: "一般ユーザー", email: "user@beta.actis.test" },
-]
+export { BETA_ACCOUNTS }
 
 function makeUser(info) {
   if (!info) return null

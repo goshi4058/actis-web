@@ -3,7 +3,7 @@ import { get, ref, update } from "firebase/database"
 import { useNavigate } from "react-router-dom"
 import { onAuthStateChanged } from "firebase/auth"
 import { auth, database } from "../firebase/config"
-import { isAdminUser } from "../utils/admin"
+import { clearRoles, isAdminUser } from "../utils/admin"
 import { clearDatasetCache, ensureSlimDatasets, readDatasetNode } from "../data/datasetStore"
 import ContactInbox from "../components/admin/ContactInbox.jsx"
 import "./Admin.css"
@@ -58,13 +58,14 @@ function Admin() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
   const [busy, setBusy] = useState("")
+  const [roles, setRoles] = useState({ admins: {}, beta: {} })
 
   const load = async () => {
     try {
       setLoading(true)
       setError("")
       const currentUser = auth.currentUser
-      if (!currentUser || !isAdminUser(currentUser)) {
+      if (!currentUser || !(await isAdminUser(currentUser))) {
         setAdmin(false)
         return
       }
@@ -101,6 +102,11 @@ function Admin() {
         return bt - at
       })
       setUsers(list)
+      const [adminsSnap, betaSnap] = await Promise.all([
+        get(ref(database, "roles/admins")),
+        get(ref(database, "roles/beta")),
+      ])
+      setRoles({ admins: adminsSnap.val() || {}, beta: betaSnap.val() || {} })
     } catch (err) {
       console.error("Admin load error:", err)
       setError("管理データを取得できませんでした。Firebaseの管理者用ルールも確認してください。")
@@ -111,8 +117,8 @@ function Admin() {
   }
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, user => {
-      if (!user || !isAdminUser(user)) {
+    const unsubscribe = onAuthStateChanged(auth, async user => {
+      if (!user || !(await isAdminUser(user))) {
         setAdmin(false)
         setChecking(false)
         setLoading(false)
@@ -144,6 +150,28 @@ function Admin() {
     } catch (err) {
       console.error("Admin dataset delete error:", err)
       setError(`データセットの削除に失敗しました: ${err.message}`)
+    } finally {
+      setBusy("")
+    }
+  }
+
+  // βユーザー（β札の付いた機能を使える人）の付け外し
+  const setUserBeta = async (user, beta) => {
+    const name = user.profile.displayName || user.profile.email || user.uid
+    if (!window.confirm(`ユーザー「${name}」を${beta ? "βユーザーにします" : "βユーザーから外します"}。よろしいですか？`)) return
+    try {
+      setBusy(`beta:${user.uid}`)
+      await update(ref(database), { [`roles/beta/${user.uid}`]: beta ? true : null })
+      clearRoles(user.uid)
+      setRoles(current => {
+        const next = { ...current.beta }
+        if (beta) next[user.uid] = true
+        else delete next[user.uid]
+        return { ...current, beta: next }
+      })
+    } catch (err) {
+      console.error("Admin beta update error:", err)
+      setError(`βユーザーの変更に失敗しました: ${err.message}`)
     } finally {
       setBusy("")
     }
@@ -252,6 +280,18 @@ function Admin() {
                 </div>
                 <div className="admin-user-actions">
                   {isSelf && <span className="admin-self">現在の管理者</span>}
+                  {!isSelf && roles.admins[user.uid] === true && <span className="admin-self">管理者</span>}
+                  {!isSelf && roles.admins[user.uid] !== true && (
+                    <button
+                      type="button"
+                      className={roles.beta[user.uid] === true ? "admin-ban-release" : "admin-beta"}
+                      disabled={busy !== ""}
+                      onClick={() => setUserBeta(user, roles.beta[user.uid] !== true)}
+                      title="β札の付いた機能（行路組み立てなど）を使えるようにする"
+                    >
+                      {busy === `beta:${user.uid}` ? "処理中..." : roles.beta[user.uid] === true ? "β 解除" : "β にする"}
+                    </button>
+                  )}
                   {!isSelf && (
                     <>
                       <span className={user.profile.banned ? "admin-banned" : "admin-active"}>
