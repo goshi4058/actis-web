@@ -2,6 +2,8 @@
 // Firebase Realtime Database の代わりに、このブラウザの IndexedDB にデータを置く。
 // 本物の Firebase には一切つながらない（読み書きともにブラウザの中だけ）。
 
+import { BETA_ACCOUNTS } from "./accounts.js"
+
 const DB_NAME = "actis-beta"
 const STORE = "kv"
 const KEY = "root"
@@ -35,7 +37,17 @@ async function loadRoot() {
 
 export const ready = loadRoot().then(value => {
   root = value && typeof value === "object" ? value : {}
+  seedRoles()
 })
+
+// β版の管理者・βユーザーの役割（本番の roles/admins・roles/beta と同じ形）
+function seedRoles() {
+  const admin = BETA_ACCOUNTS.find(account => account.id === "admin")
+  const beta = BETA_ACCOUNTS.find(account => account.id === "beta")
+  root.roles = root.roles || {}
+  root.roles.admins = { ...(root.roles.admins || {}), [admin.uid]: true }
+  root.roles.beta = { ...(root.roles.beta || {}), [beta.uid]: true }
+}
 
 let saveTimer = null
 function scheduleSave() {
@@ -157,6 +169,7 @@ export function updateValues(path, values) {
 
 export function clearAll() {
   root = {}
+  seedRoles()
   changed()
 }
 
