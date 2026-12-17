@@ -19,6 +19,10 @@ import {
 import { useDataSource } from "../data/dataSource"
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
+import { datasetSiblings } from "../components/shell/navConfig"
+import { useFleet } from "../fleet/useFleet"
+import { assignmentIssues, autoAssign, displayCars, formationList, opKey } from "../fleet/fleetModel"
+import "./Fleet.css"
 
 
 function getDirectionLabel(
@@ -794,7 +798,55 @@ function OperationChain({ trains }) {
   )
 }
 
-function OperationRow({ operation, trains, open, onToggle }) {
+// 運用一覧の「編成」「両数」の列（ログイン中の自分のダイヤだけ）
+function FleetCells({ operation, fleet }) {
+  const key = opKey(operation)
+  const assignedId = fleet.assign?.[key] || ""
+  const formation = fleet.formations.find(item => item.id === assignedId) || null
+  const opCars = fleet.opCars?.[key] ?? ""
+  const shown = displayCars(formation, opCars)
+  const stop = event => event.stopPropagation()
+  if (operation === "運用未設定") return <><td /><td /></>
+  return (
+    <>
+      <td onClick={stop}>
+        <select
+          className="op-fleet-select"
+          value={formation ? assignedId : ""}
+          onChange={event => fleet.onAssign(key, event.target.value || null)}
+          aria-label={`運用 ${operation} の編成`}
+          style={formation ? { borderColor: formation.color } : undefined}
+        >
+          <option value="">編成なし</option>
+          {fleet.formations.map(item => {
+            const other = fleet.usedBy.get(item.id)
+            return (
+              <option key={item.id} value={item.id}>
+                {item.label}（{item.cars}両）{other && other !== operation ? ` ← ${other}` : other ? "" : " 予備"}
+              </option>
+            )
+          })}
+        </select>
+      </td>
+      <td onClick={stop} className="ax-num">
+        <input
+          className="op-cars-input"
+          type="number"
+          min="1"
+          max="20"
+          value={opCars}
+          placeholder="—"
+          onChange={event => fleet.onCars(key, event.target.value === "" ? null : Math.max(1, Number(event.target.value) || 1))}
+          aria-label={`運用 ${operation} の両数`}
+          title="運用の両数（任意）"
+        />
+        <span className={`op-cars-tag ${shown.from}`} title={`表示する両数: ${shown.from}から`}>{shown.cars ? `${shown.cars}両` : "未定"}</span>
+      </td>
+    </>
+  )
+}
+
+function OperationRow({ operation, trains, open, onToggle, fleet = null }) {
   const sortedTrains = useMemo(() => [...trains].sort(sortOperationTrains), [trains])
   const firstTrain = sortedTrains[0]
   const lastTrain = sortedTrains[sortedTrains.length - 1]
@@ -806,6 +858,7 @@ function OperationRow({ operation, trains, open, onToggle }) {
         <td><Icon name="chevRight" size={16} className="ax-chev" /></td>
         <td><b className="ax-num">{operation}</b></td>
         <td className="ax-num">{sortedTrains.length}本</td>
+        {fleet && <FleetCells operation={operation} fleet={fleet} />}
         <td>
           <span className="ax-num">{firstTrain ? getStartTime(firstTrain) : "—"}</span>{" "}
           <span className="sub">{firstTrain ? getOrigin(firstTrain) : ""}</span>
@@ -836,7 +889,7 @@ function OperationRow({ operation, trains, open, onToggle }) {
       </tr>
       {open && (
         <tr>
-          <td colSpan={6} style={{ padding: 0, whiteSpace: "normal" }}>
+          <td colSpan={fleet ? 8 : 6} style={{ padding: 0, whiteSpace: "normal" }}>
             <OperationChain trains={sortedTrains} />
           </td>
         </tr>
@@ -848,10 +901,18 @@ function OperationRow({ operation, trains, open, onToggle }) {
 function Trains() {
 
   const {
-    selectedDatasetId
+    selectedDatasetId,
+    selectedDataset,
+    datasets
   } = useDataset()
 
   const source = useDataSource()
+
+  // 編成の割り当て（共有ダイヤを見ているときは出さない）
+  const siblings = useMemo(() => datasetSiblings(datasets, selectedDataset), [datasets, selectedDataset])
+  const fleetState = useFleet(source.isShared ? null : selectedDataset, siblings)
+  const formations = useMemo(() => formationList(fleetState.fleet), [fleetState.fleet])
+  const [fleetMessage, setFleetMessage] = useState("")
 
   const [trains, setTrains] =
     useState([])
@@ -1104,6 +1165,55 @@ function Trains() {
     ]?.length || 0
 
 
+  const operationSpans = useMemo(
+    () => operationNames
+      .filter(name => name !== "運用未設定")
+      .map(name => {
+        const spans = operationGroups[name].map(getTrainSpan).filter(Boolean)
+        return spans.length
+          ? { name, start: Math.min(...spans.map(span => span.start)), end: Math.max(...spans.map(span => span.end)) }
+          : { name, start: 0, end: 0 }
+      }),
+    [operationNames, operationGroups]
+  )
+
+  const showFleet = !source.isShared && Boolean(selectedDataset) && Boolean(fleetState.uid)
+
+  const fleetChecks = useMemo(
+    () => assignmentIssues({ operations: operationSpans, formations, assign: fleetState.assign, opCars: fleetState.opCars }),
+    [operationSpans, formations, fleetState.assign, fleetState.opCars]
+  )
+
+  const fleet = useMemo(() => {
+    if (!showFleet) return null
+    const usedBy = new Map()
+    Object.entries(fleetState.assign || {}).forEach(([key, id]) => {
+      let name = key
+      try { name = decodeURIComponent(key) } catch { /* そのまま */ }
+      usedBy.set(id, usedBy.has(id) ? `${usedBy.get(id)}・${name}` : name)
+    })
+    const write = (paths, done) => fleetState.save(paths)
+      .then(() => setFleetMessage(done || ""))
+      .catch(saveError => setFleetMessage(`保存できませんでした：${saveError.message}`))
+    return {
+      formations,
+      assign: fleetState.assign,
+      opCars: fleetState.opCars,
+      usedBy,
+      onAssign: (key, id) => write({ [`assign/${key}`]: id }),
+      onCars: (key, cars) => write({ [`opCars/${key}`]: cars }),
+      autoAssign: () => {
+        const result = autoAssign({ operations: operationSpans, formations, assign: fleetState.assign, opCars: fleetState.opCars })
+        const count = Object.keys(result).length
+        if (!count) {
+          setFleetMessage("割り当てられる空いた編成がありません")
+          return
+        }
+        write(Object.fromEntries(Object.entries(result).map(([key, id]) => [`assign/${key}`, id])), `${count} 運用に編成を割り当てました`)
+      },
+    }
+  }, [showFleet, fleetState, formations, operationSpans])
+
   const [searchParams, setSearchParams] = useSearchParams()
   const query = searchParams.get("q") ?? searchParams.get("op") ?? ""
   const [openOperation, setOpenOperation] = useState(() => searchParams.get("op") || null)
@@ -1176,6 +1286,32 @@ function Trains() {
           </span>
         </div>
 
+        {fleet && (
+          <div className="op-checks">
+            <div className="op-checks-head">
+              <b>編成の割り当て</b>
+              <span className="ax-num">編成 {formations.length} · 編成なしの運用 {fleetChecks.unassigned}</span>
+              {formations.length === 0
+                ? <Link to="/fleet">編成表で編成を作る →</Link>
+                : <Link to="/fleet">編成表を開く</Link>}
+              {fleetChecks.unassigned > 0 && formations.length > 0 && (
+                <button type="button" className="ax-btn sm" onClick={fleet.autoAssign}>空いている編成を順に割り当て</button>
+              )}
+              {fleetMessage && <span className="fl-sub">{fleetMessage}</span>}
+            </div>
+            {fleetChecks.issues.length > 0 && (
+              <ul>
+                {fleetChecks.issues.map((issue, index) => (
+                  <li key={index} className={issue.level}>
+                    {issue.message}
+                    {" "}<button type="button" className="fl-link" onClick={() => setQuery(issue.op)}>この運用を見る</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+
         {filteredNames.length === 0 ? (
           <div className="ax-empty">
             {operationNames.length === 0 ? "列車データがありません。OUD2をアップロードしてください。" : "該当する運用がありません"}
@@ -1186,6 +1322,8 @@ function Trains() {
               <col style={{ width: 40 }} />
               <col style={{ width: 110 }} />
               <col style={{ width: 70 }} />
+              {fleet && <col style={{ width: 170 }} />}
+              {fleet && <col style={{ width: 110 }} />}
               <col style={{ width: 150 }} />
               <col style={{ width: 150 }} />
               <col className="hide-sm" />
@@ -1195,6 +1333,8 @@ function Trains() {
                 <th />
                 <th>運用</th>
                 <th>列車</th>
+                {fleet && <th>編成</th>}
+                {fleet && <th>両数</th>}
                 <th>開始</th>
                 <th className="hide-sm">終了</th>
                 <th className="hide-sm">稼働（4:00 – 26:00）</th>
@@ -1208,6 +1348,7 @@ function Trains() {
                   trains={operationGroups[operation]}
                   open={openOperation === operation}
                   onToggle={() => setOpenOperation(value => (value === operation ? null : operation))}
+                  fleet={fleet}
                 />
               ))}
             </tbody>

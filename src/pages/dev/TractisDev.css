@@ -646,3 +646,25 @@ button.tr-issue-title:hover { color: var(--tr-blue); }
 .tr-fold[open] summary::after { content: "－"; }
 .tr-fold summary h2 { margin: 0; }
 .tr-fold:not([open]) { gap: 0; }
+
+/* ---- 元に戻す・やり直す ---- */
+.tr-history { display: inline-flex; gap: 4px; }
+
+/* ---- 駅の配線のテンプレート ---- */
+.tr-template { display: flex; align-items: center; gap: 10px; margin: 4px 0 10px; font-size: 13px; }
+.tr-template span { flex: none; color: var(--tr-text); font-weight: 600; }
+.tr-template select { flex: 1; min-width: 0; }
+
+/* ---- 確認して書き出す ---- */
+.tr-export .tr-work-main { gap: 14px; overflow: visible; }
+.tr-export-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.tr-export-item { display: grid; gap: 2px; padding: 10px 12px; border: 1px solid var(--tr-line); border-radius: 10px; background: var(--tr-bg); }
+.tr-export-item b { font-size: 15px; }
+.tr-export-table td, .tr-export-table th { text-align: center; }
+.tr-export-table td:nth-child(2), .tr-export-table th:nth-child(2) { text-align: left; }
+.tr-link { padding: 0; border: 0; background: none; color: var(--tr-blue); font: inherit; font-size: 13px; text-align: left; text-decoration: underline; cursor: pointer; }
+.tr-warn-text { color: var(--tr-amber); font-weight: 700; }
+.tr-ok-text { color: var(--tr-green); font-weight: 700; }
+.tr-radio { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--tr-line); border-radius: 10px; cursor: pointer; }
+.tr-radio span { display: grid; gap: 2px; }
+.tr-radio:has(input:checked) { border-color: var(--tr-blue); background: rgba(31, 95, 174, .05); }

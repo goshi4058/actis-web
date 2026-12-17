@@ -1,7 +1,6 @@
 // TrACTIS 本体（テスト版・管理者のみ）
-// いま動くのは「1. 読み込み」〜「4. 運用・運番」（3 は秒の調整と番線の割り当てを1画面にまとめた「時刻・番線」）。
-// 「5. 確認して書き出す」（ACTIS へのアップロード）は未実装。
-// 作業はすべてブラウザの中だけで行い、サーバーには何も送らない。
+// 手順は「1. 読み込み」〜「5. 確認して書き出す」（3 は秒の調整と番線の割り当てを1画面にまとめた「時刻・番線」）。
+// 作業はブラウザの中だけで行い、「5. 確認して書き出す」で ACTIS にアップロードしたときだけサーバーへ送る。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
@@ -14,6 +13,8 @@ import { planDia, reassignTracks } from "../../tractis/plan.js"
 import { buildOccupancy, findConflicts, directionWarnings, rebuildShunts, syncShuntTracks, splitAfter, removeTrain, appendTo, renumber, padNo, newOpId } from "../../tractis/operations.js"
 import TimetableStep from "./tractis/TimetableStep.jsx"
 import OperationsStep from "./tractis/OperationsStep.jsx"
+import ExportStep from "./tractis/ExportStep.jsx"
+import { STATION_TEMPLATES, templateTracks } from "../../tractis/stationTemplates.js"
 import "./TractisDev.css"
 
 const STEPS = [
@@ -21,7 +22,7 @@ const STEPS = [
   { key: "stations", label: "駅の配線" },
   { key: "tracks", label: "時刻・番線" },
   { key: "operations", label: "運用・運番" },
-  { key: "export", label: "確認して書き出す", todo: true },
+  { key: "export", label: "確認して書き出す" },
 ]
 
 const DIR_LABELS = ["下り", "上り", "兼用"]
@@ -124,6 +125,14 @@ function EvidenceChart({ proposal, diaIndex }) {
   )
 }
 
+const HISTORY_LIMIT = 60
+
+// 入力欄の中では、ブラウザの「元に戻す」をそのまま使う
+function isTextTarget(target) {
+  const tag = target?.tagName
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable
+}
+
 const EMPTY_WORK = { seconds: {}, assign: {}, manual: {}, ops: {}, planned: {}, stationSig: null }
 
 // 駅の配線の「形」（番線の割り当てに効くところだけ）。割り当て後に変わったかを見る
@@ -162,6 +171,64 @@ export default function TractisDev() {
   const [dragOver, setDragOver] = useState(false)
   const [work, setWork] = useState(EMPTY_WORK)
   const inputRef = useRef(null)
+
+  // ---- 元に戻す・やり直す（駅の配線と作業内容のスナップショット） ----
+  const history = useRef({ undo: [], redo: [], lastTag: null, lastAt: 0 })
+  const [historySize, setHistorySize] = useState({ undo: 0, redo: 0 })
+  const snapshot = useRef({ stations: [], work: EMPTY_WORK })
+  useEffect(() => { snapshot.current = { stations, work } }, [stations, work])
+  const syncHistorySize = useCallback(() => {
+    setHistorySize({ undo: history.current.undo.length, redo: history.current.redo.length })
+  }, [])
+  // 手で変える直前に呼ぶ。tag が同じで続けて（1秒以内）変えたもの（文字の入力など）は1回にまとめる
+  const record = useCallback((tag = null) => {
+    const h = history.current
+    const now = Date.now()
+    if (tag && h.lastTag === tag && now - h.lastAt < 1000) {
+      h.lastAt = now
+      return
+    }
+    h.undo.push(snapshot.current)
+    if (h.undo.length > HISTORY_LIMIT) h.undo.shift()
+    h.redo = []
+    h.lastTag = tag
+    h.lastAt = now
+    syncHistorySize()
+  }, [syncHistorySize])
+  const resetHistory = useCallback(() => {
+    history.current = { undo: [], redo: [], lastTag: null, lastAt: 0 }
+    syncHistorySize()
+  }, [syncHistorySize])
+  const undo = useCallback(() => {
+    const h = history.current
+    const previous = h.undo.pop()
+    if (!previous) return
+    h.redo.push(snapshot.current)
+    h.lastTag = null
+    setStations(previous.stations)
+    setWork(previous.work)
+    syncHistorySize()
+  }, [syncHistorySize])
+  const redo = useCallback(() => {
+    const h = history.current
+    const next = h.redo.pop()
+    if (!next) return
+    h.undo.push(snapshot.current)
+    h.lastTag = null
+    setStations(next.stations)
+    setWork(next.work)
+    syncHistorySize()
+  }, [syncHistorySize])
+  useEffect(() => {
+    const onKey = event => {
+      if (!(event.ctrlKey || event.metaKey) || isTextTarget(event.target)) return
+      const key = event.key.toLowerCase()
+      if (key === "z" && !event.shiftKey) { event.preventDefault(); undo() }
+      else if ((key === "z" && event.shiftKey) || key === "y") { event.preventDefault(); redo() }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [undo, redo])
 
   // 列車のモデル（秒の調整前・後）
   const baseModel = useMemo(() => (file ? buildModel(file.parsed) : null), [file])
@@ -239,8 +306,9 @@ export default function TractisDev() {
     setSelected(0)
     setDiaIndex(loaded.summary.diagrams[0]?.index ?? 0)
     setWork(savedWork ? { ...EMPTY_WORK, ...savedWork } : EMPTY_WORK)
+    resetHistory()
     return { loaded, next }
-  }, [])
+  }, [resetHistory])
 
   const handleFiles = useCallback(async fileList => {
     const files = Array.from(fileList || [])
@@ -261,6 +329,7 @@ export default function TractisDev() {
       if (jsonFile) {
         if (!currentFile) throw new Error("先に .oud を読み込んでください（設定ファイルだけでは始められません）")
         const settings = parseSettingsText(await jsonFile.text())
+        if (!oudFile) record()
         const result = applySettings(settings, currentStations)
         setStations(result.stations)
         const { work: diaWork, report } = applyDiaSettings(settings, buildModel(currentFile.parsed), currentFile.summary.diagrams)
@@ -286,7 +355,7 @@ export default function TractisDev() {
     } finally {
       setBusy(false)
     }
-  }, [file, stations, startFromBuffer])
+  }, [file, stations, startFromBuffer, record])
 
   const resumeDraft = useCallback(async id => {
     setError("")
@@ -298,7 +367,7 @@ export default function TractisDev() {
       setSettingsInfo(null)
       // 以前の「秒の調整」は「時刻・番線」にまとめた
       const savedStep = draft.step === "seconds" ? "tracks" : draft.step
-      setStep(STEPS.some(item => item.key === savedStep && !item.todo) ? savedStep : "open")
+      setStep(STEPS.some(item => item.key === savedStep) ? savedStep : "open")
     } catch (err) {
       setError(err?.message || "作業内容を開けませんでした")
     } finally {
@@ -319,6 +388,7 @@ export default function TractisDev() {
 
   // ---- 秒の調整 ----
   const setSecond = useCallback((dia, key, station, side, value) => {
+    record(`sec|${dia}|${key}|${station}|${side}`)
     setWork(previous => {
       const diaSeconds = { ...(previous.seconds[dia] || {}) }
       const byStation = { ...(diaSeconds[key] || {}) }
@@ -330,8 +400,9 @@ export default function TractisDev() {
       else delete diaSeconds[key]
       return { ...previous, seconds: { ...previous.seconds, [dia]: diaSeconds } }
     })
-  }, [])
+  }, [record])
   const setSecondsForDia = useCallback((dia, value) => {
+    record()
     setWork(previous => {
       const cleaned = {}
       Object.entries(value || {}).forEach(([key, byStation]) => {
@@ -341,11 +412,11 @@ export default function TractisDev() {
       })
       return { ...previous, seconds: { ...previous.seconds, [dia]: cleaned } }
     })
-  }, [])
+  }, [record])
 
   // ---- 運用・番線の自動計画（番線の割り当て・運用の手順を開いたときに、まだのダイヤだけ） ----
   useEffect(() => {
-    if (!effModel || (step !== "tracks" && step !== "operations")) return
+    if (!effModel || (step !== "tracks" && step !== "operations" && step !== "export")) return
     const pending = file.summary.diagrams.filter(diagram => !work.planned[diagram.index])
     if (!pending.length) return
     setWork(previous => {
@@ -364,6 +435,7 @@ export default function TractisDev() {
 
   // 番線を決める（track が null なら自動に戻す）。moves = [[trainKey, station, track|null], ...]
   const setTracks = useCallback((dia, moves) => {
+    record()
     setWork(previous => {
       const assign = { ...(previous.assign[dia] || {}) }
       const manual = { ...(previous.manual[dia] || {}) }
@@ -383,19 +455,21 @@ export default function TractisDev() {
       const ops = syncShuntTracks({ model: effModel, dia, ops: previous.ops[dia] || [], assign: nextAssign })
       return { ...previous, assign: { ...previous.assign, [dia]: nextAssign }, manual: { ...previous.manual, [dia]: manual }, ops: { ...previous.ops, [dia]: ops } }
     })
-  }, [effModel, stations])
+  }, [effModel, stations, record])
 
   const reassign = useCallback((dia, { resetManual = false } = {}) => {
+    record()
     setWork(previous => {
       const manual = resetManual ? {} : validManual(previous.manual[dia], previous.assign[dia], stations)
       const assign = reassignTracks({ model: effModel, dia, stations, ops: previous.ops[dia] || [], current: previous.assign[dia] || {}, manual })
       const ops = syncShuntTracks({ model: effModel, dia, ops: previous.ops[dia] || [], assign })
       return { ...previous, assign: { ...previous.assign, [dia]: assign }, manual: { ...previous.manual, [dia]: manual }, ops: { ...previous.ops, [dia]: ops } }
     })
-  }, [effModel, stations])
+  }, [effModel, stations, record])
 
   // 運用はそのままで、番線と入換を作り直す（駅の配線を変えたあと）。reinfer なら運用も推測からやり直す
   const replan = useCallback((onlyDia = null, { reinfer = false } = {}) => {
+    record()
     setWork(previous => {
       const next = { ...previous, assign: { ...previous.assign }, ops: { ...previous.ops }, manual: { ...previous.manual }, planned: { ...previous.planned } }
       for (const diagram of file.summary.diagrams) {
@@ -411,10 +485,11 @@ export default function TractisDev() {
       if (onlyDia === null) next.stationSig = stationSig
       return next
     })
-  }, [effModel, file, stations, stationSig])
+  }, [effModel, file, stations, stationSig, record])
 
   // 運用の編集。mutate で直接書き換えるか、action で分ける・外す・つなぐ・作る・入換の作り直し
   const editOps = useCallback((dia, mutate, action = null) => {
+    record(action ? null : `ops|${dia}`)
     setWork(previous => {
       let ops = previous.ops[dia] || []
       let rebuildIds = []
@@ -435,15 +510,16 @@ export default function TractisDev() {
       ops = syncShuntTracks({ model: effModel, dia, ops, assign })
       return { ...previous, ops: { ...previous.ops, [dia]: ops } }
     })
-  }, [effModel, stations])
+  }, [effModel, stations, record])
 
   const renumberOps = useCallback(dia => {
+    record()
     setWork(previous => ({ ...previous, ops: { ...previous.ops, [dia]: renumber(effModel, dia, previous.ops[dia] || []) } }))
-  }, [effModel])
+  }, [effModel, record])
 
   // 重なり・容量・つながりの確認（ダイヤごと）
   const analysis = useMemo(() => {
-    if (!effModel || (step !== "tracks" && step !== "operations")) return {}
+    if (!effModel || (step !== "tracks" && step !== "operations" && step !== "export")) return {}
     const result = {}
     for (const diagram of file.summary.diagrams) {
       const dia = diagram.index
@@ -460,6 +536,7 @@ export default function TractisDev() {
   }, [])
 
   const updateTrack = (trackIndex, patch) => {
+    record(`track|${selected}|${trackIndex}|${Object.keys(patch).join(",")}`)
     updateStation(selected, station => ({
       ...station,
       status: "proposed",
@@ -467,9 +544,11 @@ export default function TractisDev() {
     }))
   }
   const removeTrack = trackIndex => {
+    record()
     updateStation(selected, station => ({ ...station, status: "proposed", tracks: station.tracks.filter((_, i) => i !== trackIndex) }))
   }
   const moveTrack = (trackIndex, delta) => {
+    record()
     updateStation(selected, station => {
       const tracks = [...station.tracks]
       const target = trackIndex + delta
@@ -479,6 +558,7 @@ export default function TractisDev() {
     })
   }
   const addTrack = kind => {
+    record()
     updateStation(selected, station => {
       const platforms = station.tracks.filter(track => track.kind !== TRACK_KIND.stabling).length
       const stablings = station.tracks.filter(track => track.kind === TRACK_KIND.stabling).length
@@ -489,15 +569,24 @@ export default function TractisDev() {
     })
   }
   const resetStation = () => {
+    record()
     const proposal = proposals[selected]
     updateStation(selected, station => ({ ...station, status: "proposed", tracks: cloneTracks(proposal?.tracks) }))
   }
   const confirmStation = () => {
+    record()
     updateStation(selected, station => ({ ...station, status: "confirmed" }))
     const nextIndex = stations.findIndex(station => station.index > selected && station.status !== "confirmed")
     if (nextIndex !== -1) setSelected(stations[nextIndex].index)
   }
+  const applyTemplate = id => {
+    const tracks = templateTracks(id)
+    if (!tracks) return
+    record()
+    updateStation(selected, station => ({ ...station, status: "proposed", tracks }))
+  }
   const confirmAllProposed = () => {
+    record()
     setStations(list => list.map(station => {
       const proposal = proposals[station.index]
       const state = stationStatus(station, proposal)
@@ -538,8 +627,12 @@ export default function TractisDev() {
         {file && <span className="tr-file"><b>{file.fileName}</b></span>}
         <span className="tr-local"><i />{file ? (savedAt ? `手元で作業中 · 自動保存 ${timeAgo(savedAt)}` : "手元で作業中") : "手元で作業（サーバーには送られません）"}</span>
         <span className="tr-spacer" />
+        <span className="tr-history" role="group" aria-label="元に戻す・やり直す">
+          <button type="button" className="tr-btn sm" onClick={undo} disabled={!historySize.undo} title="元に戻す（Ctrl+Z）">↶ 元に戻す</button>
+          <button type="button" className="tr-btn sm" onClick={redo} disabled={!historySize.redo} title="やり直す（Ctrl+Shift+Z / Ctrl+Y）">↷ やり直す</button>
+        </span>
         <button type="button" className="tr-btn" onClick={exportSettings} disabled={!file}>設定ファイルを書き出す</button>
-        <button type="button" className="tr-btn pri" disabled title="テスト版ではまだ使えません">ACTIS にアップロード</button>
+        <button type="button" className="tr-btn pri" disabled={!file} onClick={() => setStep("export")}>ACTIS にアップロード</button>
       </header>
 
       <nav className="tr-steps" aria-label="手順">
@@ -549,7 +642,7 @@ export default function TractisDev() {
             || (item.key === "stations" && counts.ok === stations.length && stations.length > 0)
             || (item.key === "tracks" && stepClean.tracks)
             || (item.key === "operations" && stepClean.operations)
-          const enabled = !item.todo && (item.key === "open" || file)
+          const enabled = item.key === "open" || Boolean(file)
           return (
             <button
               type="button"
@@ -571,7 +664,7 @@ export default function TractisDev() {
         <main className="tr-open">
           <section className="tr-card tr-drop-card">
             <h1>旧 OuDia のダイヤを、ACTIS へ。</h1>
-            <p className="tr-sub">.oud を読み込んで、旧 OuDia にない「秒・駅の配線・番線・運用」を補います。テスト版では「運用・運番」まで動きます（ACTIS へのアップロードはまだです）。</p>
+            <p className="tr-sub">.oud を読み込んで、旧 OuDia にない「秒・駅の配線・番線・運用」を補い、ACTIS にアップロードします。</p>
             <div
               className={`tr-zone ${dragOver ? "over" : ""}`}
               onDragOver={event => { event.preventDefault(); setDragOver(true) }}
@@ -667,6 +760,8 @@ export default function TractisDev() {
                 <li>番線を自動で割り当て、重なりを直す</li>
                 <li>運用を推測し、分ける・つなぐ・入換（出区・入区）を直す</li>
                 <li>設定を .actis.json に書き出し、次回一緒に読み込む</li>
+                <li>補った内容で ACTIS にアップロード（新規・上書き）</li>
+                <li>操作を元に戻す・やり直す（Ctrl+Z / Ctrl+Shift+Z）</li>
                 <li>作業内容をこのブラウザに自動で残す</li>
               </ul>
             </section>
@@ -729,6 +824,19 @@ export default function TractisDev() {
                 <span className="tr-spacer" />
                 <span className={`tr-pill ${stationStatus(current, currentProposal).key}`}>{stationStatus(current, currentProposal).label}</span>
               </div>
+
+              <label className="tr-template">
+                <span>テンプレートから</span>
+                <select
+                  className="tr-input"
+                  value=""
+                  onChange={event => { if (event.target.value) applyTemplate(event.target.value) }}
+                  aria-label="駅の配線のテンプレート"
+                >
+                  <option value="">よくある形を選ぶ…（今の線は置き換わります）</option>
+                  {STATION_TEMPLATES.map(template => <option key={template.id} value={template.id}>{template.label} — {template.hint}</option>)}
+                </select>
+              </label>
 
               <div className="tr-rows">
                 <div className="tr-row hd"><span>番線</span><span>種類</span><span>向き・容量</span><span>メモ</span><span /></div>
@@ -814,7 +922,7 @@ export default function TractisDev() {
       )}
 
 
-      {(step === "tracks" || step === "operations") && file && effModel && file.summary.diagrams.some(diagram => !analysis[diagram.index]) && (
+      {(step === "tracks" || step === "operations" || step === "export") && file && effModel && file.summary.diagrams.some(diagram => !analysis[diagram.index]) && (
         <main className="tr-work"><section className="tr-card tr-work-main"><p className="tr-sub">番線と運用を組み立てています…</p></section></main>
       )}
 
@@ -848,6 +956,18 @@ export default function TractisDev() {
           editOps={editOps}
           onRenumber={renumberOps}
           onRebuild={(dia, options) => replan(dia, options)}
+        />
+      )}
+
+      {step === "export" && file && baseModel && file.summary.diagrams.every(diagram => analysis[diagram.index]) && (
+        <ExportStep
+          file={file}
+          model={baseModel}
+          stations={stations}
+          work={work}
+          analysis={analysis}
+          onExportSettings={exportSettings}
+          onGoto={setStep}
         />
       )}
     </div>

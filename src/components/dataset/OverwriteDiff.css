@@ -1,0 +1,70 @@
+.ax-diff {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #d8dee5;
+  border-radius: 8px;
+  background: #fff;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: left;
+}
+
+.ax-diff-title {
+  display: block;
+  margin-bottom: 4px;
+}
+
+.ax-diff-label {
+  margin-top: 6px;
+  font-weight: 700;
+}
+
+.ax-diff-note {
+  margin: 4px 0;
+  color: #5b6672;
+}
+
+.ax-diff-counts {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.ax-diff-counts span {
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ax-diff-counts .add, .ax-diff-block.add small { background: #e6f6ec; color: #237a46; }
+.ax-diff-counts .del, .ax-diff-block.del small { background: #ffe9e9; color: #c92a2a; }
+.ax-diff-counts .chg, .ax-diff-block.chg small { background: #fff4d6; color: #8a5a00; }
+
+.ax-diff-block {
+  margin-top: 6px;
+}
+
+.ax-diff-block small {
+  padding: 0 6px;
+  border-radius: 4px;
+  font-weight: 700;
+}
+
+.ax-diff-block ul {
+  margin: 4px 0 0;
+  padding-left: 1.3em;
+}
+
+.ax-diff-block li b {
+  margin-right: 8px;
+}
+
+.ax-diff-more {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #1f5fae;
+  font-size: 12px;
+  cursor: pointer;
+}

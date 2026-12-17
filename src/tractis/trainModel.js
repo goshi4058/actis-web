@@ -75,7 +75,7 @@ export function buildModel(parsed) {
   const all = [...(parsed?.trains?.Kudari || []), ...(parsed?.trains?.Nobori || [])]
   const seen = new Map()
   const trains = []
-  for (const source of all) {
+  for (const [srcIndex, source] of all.entries()) {
     const path = buildTrainPath(source, count)
     if (path.length < 2) continue
     const dir = source.direction === "Nobori" ? 1 : 0
@@ -90,6 +90,7 @@ export function buildModel(parsed) {
     if (times > 1) key = `${key}#${times}`
     const train = {
       key,
+      srcIndex, // parsed の [...Kudari, ...Nobori] の何番目か（ACTIS へ書き出すときに元の列車を引く）
       dia,
       dir,
       trainNo,

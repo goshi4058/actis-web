@@ -1,0 +1,65 @@
+.fleet-page { display: grid; gap: 16px; }
+
+.fl-message { margin: 0; padding: 8px 12px; border-radius: var(--ax-radius-sm); background: var(--ax-accent-weak); color: var(--ax-accent-text); font-size: 13px; }
+.fl-sub { color: var(--ax-text-3); font-size: 12px; }
+.fl-spacer { flex: 1; }
+.fl-dot { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; }
+.fl-link { padding: 0; border: 0; background: none; color: var(--ax-blue); font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; }
+.fl-link.danger { margin-left: 10px; color: var(--ax-red); }
+.fl-warn { margin: 0; padding: 8px 12px; color: var(--ax-red); font-size: 12px; }
+
+.fl-series { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.fl-series-card { display: grid; gap: 6px; padding: 12px 14px; }
+.fl-series-head { display: flex; align-items: center; gap: 8px; }
+.fl-variant-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px dashed var(--ax-line); font-size: 13px; }
+.fl-series-add { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 90px; border: 1px dashed var(--ax-line-strong); background: var(--ax-surface-2); color: var(--ax-text-2); font: inherit; font-weight: 600; cursor: pointer; }
+.fl-series-add:hover { background: var(--ax-surface); color: var(--ax-accent-text); }
+
+.fl-editor-body { display: grid; gap: 12px; padding: 14px 16px; }
+.fl-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-items: end; }
+.fl-form label { min-width: 0; }
+.fl-form .fl-input { width: 100%; min-width: 0; }
+.fl-form label, .fl-inline { display: grid; gap: 4px; color: var(--ax-text-2); font-size: 12px; font-weight: 600; }
+.fl-inline { display: inline-flex; align-items: center; gap: 8px; }
+.fl-input { min-height: 32px; padding: 0 8px; border: 1px solid var(--ax-line-strong); border-radius: var(--ax-radius-sm); background: var(--ax-surface); color: var(--ax-text); font: inherit; font-size: 13px; font-weight: 400; }
+.fl-num { width: 90px; }
+.fl-colors { display: flex; gap: 6px; }
+.fl-colors button { width: 24px; height: 24px; border: 2px solid transparent; border-radius: 6px; cursor: pointer; }
+.fl-colors button.on { border-color: var(--ax-text); }
+.fl-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.fl-tabs button { min-height: 30px; padding: 0 12px; border: 1px solid var(--ax-line-strong); border-radius: 999px; background: var(--ax-surface); color: var(--ax-text-2); font: inherit; font-size: 13px; cursor: pointer; }
+.fl-tabs button.on { border-color: var(--ax-accent); background: var(--ax-accent-weak); color: var(--ax-accent-text); font-weight: 700; }
+.fl-variant { display: grid; gap: 8px; }
+.fl-positions { width: 100%; border-collapse: collapse; font-size: 13px; }
+.fl-positions th, .fl-positions td { padding: 4px 6px; border-bottom: 1px solid var(--ax-line); text-align: left; }
+.fl-positions th { color: var(--ax-text-3); font-size: 12px; font-weight: 600; }
+.fl-positions .fl-input { width: 100%; }
+.fl-actions { display: flex; align-items: center; gap: 8px; }
+
+.fl-main { display: grid; gap: 16px; align-items: start; }
+.fl-main.with-panel { grid-template-columns: minmax(0, 1fr) 360px; }
+.fl-table tr.sel td { background: var(--ax-accent-weak); }
+.fl-table tr.dup td { background: #fff1f1; }
+.fl-numbers { color: var(--ax-text-2); }
+.fl-panel { position: sticky; top: calc(var(--ax-header-h) + 16px); }
+.fl-cars { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.fl-cars label { display: grid; gap: 2px; min-width: 0; }
+.fl-cars .fl-input { width: 100%; min-width: 0; }
+.fl-cars small { color: var(--ax-text-3); font-size: 11px; }
+.fl-used { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+
+@media (max-width: 1100px) {
+  .fl-main.with-panel { grid-template-columns: 1fr; }
+  .fl-panel { position: static; }
+}
+
+/* 運用一覧の編成・両数の列 */
+.op-fleet-select { max-width: 100%; min-height: 28px; padding: 0 4px; border: 1px solid var(--ax-line-strong); border-radius: var(--ax-radius-sm); background: var(--ax-surface); font: inherit; font-size: 12px; }
+.op-cars-input { width: 46px; min-height: 28px; padding: 0 4px; border: 1px solid var(--ax-line-strong); border-radius: var(--ax-radius-sm); font: inherit; font-size: 12px; }
+.op-cars-tag { margin-left: 4px; padding: 0 5px; border-radius: 4px; background: var(--ax-surface-2); color: var(--ax-text-3); font-size: 10.5px; }
+.op-cars-tag.編成 { background: var(--ax-accent-weak); color: var(--ax-accent-text); }
+.op-cars-tag.運用 { background: #fff4d6; color: #8a5a00; }
+.op-checks { display: grid; gap: 4px; padding: 10px 14px; border-bottom: 1px solid var(--ax-line); background: #fffaf0; font-size: 13px; }
+.op-checks-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.op-checks ul { margin: 0; padding-left: 1.3em; }
+.op-checks li.error { color: var(--ax-red); }

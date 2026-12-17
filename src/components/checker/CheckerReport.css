@@ -1,0 +1,70 @@
+.ax-check {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid #d8dee5;
+  border-radius: 8px;
+  background: #fbfcfd;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: left;
+}
+
+.ax-check-ok {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  border-color: #b7e0c8;
+  background: #f1faf4;
+}
+
+.ax-check-head,
+.ax-check-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.ax-check-note {
+  margin: 4px 0 8px;
+  color: #5b6672;
+  font-size: 12px;
+}
+
+.ax-check-pill {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.ax-check-pill.error { background: #ffe3e3; color: #c92a2a; }
+.ax-check-pill.warn { background: #fff3bf; color: #8a5a00; }
+.ax-check-pill.info { background: #e7f0fb; color: #1f5fae; }
+
+.ax-check-group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #e1e6eb;
+}
+
+.ax-check-group-head small {
+  color: #5b6672;
+}
+
+.ax-check-group ul {
+  margin: 4px 0 0;
+  padding-left: 1.3em;
+}
+
+.ax-check-more {
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #1f5fae;
+  font-size: 12px;
+  cursor: pointer;
+}
