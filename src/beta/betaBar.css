@@ -1,0 +1,91 @@
+.beta-bar {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 2147483000;
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  font-size: 13px;
+  color: #1d2733;
+}
+
+.beta-bar-toggle {
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 14px;
+  background: #e8590c;
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+}
+
+.beta-bar-panel {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: min(340px, calc(100vw - 24px));
+  padding: 14px;
+  border-radius: 10px;
+  background: #fff;
+  border: 2px solid #e8590c;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.2);
+}
+
+.beta-bar-note,
+.beta-bar-hint,
+.beta-bar-error {
+  margin: 0 0 10px;
+  line-height: 1.6;
+}
+
+.beta-bar-hint {
+  margin: 10px 0 0;
+  color: #5b6672;
+  font-size: 12px;
+}
+
+.beta-bar-error {
+  margin: 10px 0 0;
+  color: #c92a2a;
+}
+
+.beta-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.beta-bar-row select {
+  flex: 1;
+  padding: 4px 6px;
+  font-size: 13px;
+}
+
+.beta-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.beta-bar-actions button,
+.beta-bar-file {
+  border: 1px solid #c3ccd5;
+  border-radius: 6px;
+  padding: 5px 10px;
+  background: #f5f7f9;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.beta-bar-actions .is-danger {
+  border-color: #f1a7a7;
+  background: #fff5f5;
+  color: #c92a2a;
+}
+
+.beta-bar-file input {
+  display: none;
+}
