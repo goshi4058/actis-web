@@ -8,6 +8,9 @@ import { TRACK_KIND } from "../../../tractis/trackProposal.js"
 import { isPlatform, dirFits, countAssigned } from "../../../tractis/trackAssign.js"
 import { GridFilters, TimetableGrid, OccupancyChart, filterTrains } from "./common.jsx"
 
+// 「まだ何もない」ときの共通の空オブジェクト（毎回 {} を作ると useMemo が毎回計算し直すため）
+const EMPTY = Object.freeze({})
+
 const MOVABLE = new Set(["stop", "pass", "turn", "prep", "night"])
 
 function trackName(stations, station, index) {
@@ -184,9 +187,9 @@ export default function TimetableStep({ file, model, effModel, stations, types, 
   const [selected, setSelected] = useState(null)
   const [center, setCenter] = useState(null)
 
-  const assign = work.assign?.[dia] || {}
-  const manual = work.manual?.[dia] || {}
-  const diaSeconds = work.seconds?.[dia] || {}
+  const assign = work.assign?.[dia] || EMPTY
+  const manual = work.manual?.[dia] || EMPTY
+  const diaSeconds = work.seconds?.[dia] || EMPTY
   const secondsSummary = countAdjusted(diaSeconds)
   const { occ, conflicts, dirWarnings } = analysis[dia] || { occ: [], conflicts: [], dirWarnings: [] }
   const trains = useMemo(() => filterTrains(trainsOf(effModel, dia), { dir, hour, type }), [effModel, dia, dir, hour, type])

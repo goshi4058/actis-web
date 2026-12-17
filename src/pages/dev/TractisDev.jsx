@@ -163,6 +163,38 @@ export default function TractisDev() {
   const [work, setWork] = useState(EMPTY_WORK)
   const inputRef = useRef(null)
 
+  // 同じファイルの作業を別のタブでも開いていないか（両方で直すと、あとで保存した方だけが残るため）
+  const [otherTab, setOtherTab] = useState(false)
+  const tabId = useRef(Math.random().toString(36).slice(2))
+  const currentDraftId = file ? draftId(file.fileName, file.hash) : null
+  useEffect(() => {
+    if (!currentDraftId || typeof BroadcastChannel === "undefined") return undefined
+    const channel = new BroadcastChannel("tractis-drafts")
+    const me = tabId.current
+    channel.onmessage = event => {
+      const message = event.data
+      if (message?.id !== currentDraftId || message.tab === me) return
+      if (message.type === "hello") {
+        setOtherTab(true)
+        channel.postMessage({ type: "here", id: currentDraftId, tab: me })
+      } else if (message.type === "here") {
+        setOtherTab(true)
+      } else if (message.type === "bye") {
+        setOtherTab(false)
+      }
+    }
+    channel.postMessage({ type: "hello", id: currentDraftId, tab: me })
+    // タブを閉じたときは React の後始末が走らないので、ここで知らせる
+    const bye = () => channel.postMessage({ type: "bye", id: currentDraftId, tab: me })
+    window.addEventListener("pagehide", bye)
+    return () => {
+      window.removeEventListener("pagehide", bye)
+      bye()
+      channel.close()
+      setOtherTab(false)
+    }
+  }, [currentDraftId])
+
   // 列車のモデル（秒の調整前・後）
   const baseModel = useMemo(() => (file ? buildModel(file.parsed) : null), [file])
   const effModel = useMemo(() => (baseModel ? applySeconds(baseModel, work.seconds) : null), [baseModel, work.seconds])
@@ -566,6 +598,11 @@ export default function TractisDev() {
       </nav>
 
       {error && <div className="tr-error" role="alert">{error}</div>}
+      {otherTab && (
+        <div className="tr-error" role="alert">
+          このファイルの作業を、別のタブでも開いています。両方で直すと、あとで保存した方の内容だけが残ります。どちらか一方のタブを閉じてください。
+        </div>
+      )}
 
       {step === "open" && (
         <main className="tr-open">
