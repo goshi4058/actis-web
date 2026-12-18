@@ -20,6 +20,24 @@ const typeColor=(t,three)=>{if(three){const n=String(t?.type||"普通");if(/特�
 
 // 待ち合わせ・乗り換えのご案内。発車する駅（fromIndex の行）から先の駅だけにする
 // （もう通り過ぎた駅での待ち合わせは案内しない）
+// ご案内（黒地にオレンジの文字）の中の種別の色。
+// 黒・暗い色・灰色っぽい色はそのままだと背景に溶けて読めないので、周りと同じオレンジにする（白っぽい色はそのまま）
+const guideColor=value=>{
+  const hex=color(value)
+  const m=/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
+  if(!value||!m)return undefined
+  const [r,g,b]=[m[1],m[2],m[3]].map(x=>parseInt(x,16)/255)
+  // 黒地に対する見やすさ（相対輝度）。暗い色（濃い青・黒など）はオレンジに
+  const lin=c=>c<=0.03928?c/12.92:((c+0.055)/1.055)**2.4
+  const luminance=0.2126*lin(r)+0.7152*lin(g)+0.0722*lin(b)
+  if(luminance<0.12)return undefined
+  // 灰色っぽい色（彩度が低い）も、白に近いもの以外はオレンジに
+  const max=Math.max(r,g,b),min=Math.min(r,g,b)
+  const sat=max===0?0:(max-min)/max
+  if(sat<0.2&&luminance<0.6)return undefined
+  return hex
+}
+
 const relationMessage=(train,trains,fromIndex=0)=>{
   const relations=getWaitAndConnectionRelations(train,trains)
   const ahead=new Set((Array.isArray(train?.stations)?train.stations:[]).slice(Math.max(0,fromIndex)).map(s=>String(s?.name||"").trim()))
@@ -379,7 +397,7 @@ export default function DepartureBoard(){
                     {x.relations.waitParts.map((item, i) => (
                       <span key={`wait-${i}`}>
                         {i > 0 ? "、" : ""}{item.station === station ? "当駅" : item.station}で
-                        <span style={item.color ? { color: item.color } : undefined}>{item.type}</span>{" "}
+                        <span style={guideColor(item.color) ? { color: guideColor(item.color) } : undefined}>{item.type}</span>{" "}
                         {item.dest}行き{item.suffix}
                       </span>
                     ))}
@@ -391,7 +409,7 @@ export default function DepartureBoard(){
                     {x.relations.connectionParts.map((item, i) => (
                       <span key={`connection-${i}`}>
                         {i > 0 ? "、" : ""}{item.station === station ? "当駅" : item.station}で
-                        <span style={item.color ? { color: item.color } : undefined}>{item.type}</span>{" "}
+                        <span style={guideColor(item.color) ? { color: guideColor(item.color) } : undefined}>{item.type}</span>{" "}
                         {item.dest}行き
                       </span>
                     ))}
