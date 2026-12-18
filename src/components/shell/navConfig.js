@@ -32,6 +32,7 @@ export const NAV_GROUPS = [
     label: "データ",
     items: [
       { path: "/datasets", label: "ダイヤ管理", icon: "db", key: "d" },
+      { path: "/display-settings", label: "表示の設定", icon: "edit" },
       { path: "/upload", label: "OUD2アップロード", icon: "upload", key: "u" },
     ],
   },

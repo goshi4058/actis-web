@@ -1,3 +1,4 @@
+import { STAFF_DEFAULTS, fillStaffText, noteKey } from "../../utils/staffText"
 function getTrackDisplay(station) {
   // パーサーが OUD2 の当該駅の TrackRyakusyou から解決した値を最優先で使用。
   const resolved = String(station?.track ?? "").trim()
@@ -152,23 +153,33 @@ function crewChangeText(station, stationRemarks = {}) {
     .join("　") || " "
 }
 
-function relationTag(relation) {
+function relationTag(relation, settings = STAFF_DEFAULTS) {
+  const labels = settings.labels || STAFF_DEFAULTS.labels
   const label = relation.kind === "connection"
-    ? "接続"
+    ? labels.connection
     : relation.kind === "wait-pass"
-      ? "通過待"
-      : "待避"
+      ? labels.waitPass
+      : labels.wait
+  const template = typeof settings.body === "string" ? settings.body : STAFF_DEFAULTS.body
+  // {札} を本文に入れたときは、札を別に出さない
+  const usesLabel = template.includes("{札}")
+  const body = fillStaffText(template, {
+    列車番号: relation.trainNo || "—",
+    種別: relation.trainType || "",
+    行先: relation.destination || "",
+    札: label,
+  })
 
   return {
-    label,
-    body: relation.trainNo || "—",
-    type: relation.trainType || "",
+    label: usesLabel ? "" : label,
+    body: body || relation.trainNo || "—",
+    type: settings.showType === false ? "" : relation.trainType || "",
     color: relation.trainTypeColor || "",
     warn: relation.kind !== "connection"
   }
 }
 
-function getTags(station, relationRemarks = {}, handoverRemarks = {}) {
+function getTags(station, relationRemarks = {}, handoverRemarks = {}, settings = STAFF_DEFAULTS, customRemarks = {}) {
   const tags = []
   const seen = new Set()
   const add = (tag) => {
@@ -184,7 +195,7 @@ function getTags(station, relationRemarks = {}, handoverRemarks = {}) {
 
   const stationName = String(station?.name || "").trim()
   const relations = Array.isArray(relationRemarks?.[stationName]) ? relationRemarks[stationName] : []
-  for (const relation of relations) add(relationTag(relation))
+  for (const relation of relations) add(relationTag(relation, settings))
 
   // 行路ごとのスタフの交代（「交代　3行路へ」「交代　1行路」）
   const stationShortName = String(station?.shortName || "").trim()
@@ -194,12 +205,16 @@ function getTags(station, relationRemarks = {}, handoverRemarks = {}) {
   const manualRemark = String(station?.remarks || "").trim()
   if (manualRemark) add({ label: "", body: manualRemark })
 
+  // 自分で入れた記事（スタフの「編集」から）
+  const custom = String(customRemarks?.[noteKey(stationName)] || "").trim()
+  if (custom) add({ label: "", body: custom, custom: true })
+
   return tags
 }
 
 function Tag({ tag }) {
   return (
-    <span className={`sf-tag ${tag.warn ? "is-warn" : ""}`.trim()}>
+    <span className={`sf-tag ${tag.warn ? "is-warn" : ""} ${tag.custom ? "is-custom" : ""}`.trim()}>
       {tag.label && <b>{tag.label}</b>}
       {tag.type && (
         <span className="sf-tag-type" style={tag.color ? { color: tag.color } : undefined}>
@@ -211,7 +226,7 @@ function Tag({ tag }) {
   )
 }
 
-function StaffTable({ stations = [], stationRemarks = {}, relationRemarks = {}, handoverRemarks = {} }) {
+function StaffTable({ stations = [], stationRemarks = {}, relationRemarks = {}, handoverRemarks = {}, settings = STAFF_DEFAULTS, customRemarks = {}, editing = false, onRemarkChange = null }) {
   const context = { lastHour: null }
   let previousLeave = null
 
@@ -235,7 +250,8 @@ function StaffTable({ stations = [], stationRemarks = {}, relationRemarks = {}, 
             const departure = parseTime(station?.departure || station?.dep || "")
             const isPass = station?.isPass === true
             const track = getTrackDisplay(station)
-            const tags = getTags(station, relationRemarks, handoverRemarks)
+            const tags = getTags(station, relationRemarks, handoverRemarks, settings, editing ? {} : customRemarks)
+            const remarkKey = noteKey(station?.name || "")
             const change = crewChangeText(station, stationRemarks)
             const isFirst = index === 0
 
@@ -268,6 +284,15 @@ function StaffTable({ stations = [], stationRemarks = {}, relationRemarks = {}, 
                 <td className="sf-col-run">{runTime}</td>
                 <td className="sf-col-note">
                   {tags.map((tag, tagIndex) => <Tag key={tagIndex} tag={tag} />)}
+                  {editing && !isPass && (
+                    <input
+                      className="sf-remark-input"
+                      value={customRemarks?.[remarkKey] || ""}
+                      placeholder="記事を追加"
+                      onChange={event => onRemarkChange?.(remarkKey, event.target.value)}
+                      aria-label={`${station?.name || ""}の記事`}
+                    />
+                  )}
                 </td>
               </tr>,
               tags.length > 0 && (

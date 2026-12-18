@@ -1,0 +1,91 @@
+// 発車標の文面（ご案内のテンプレートと、最下段に流す案内）
+//
+// 保存先: users/{uid}/datasets/{datasetId}/boardSettings（共有中のダイヤは sharedDatasets/{shareId}/dataset/boardSettings にも写す）
+//   templates: { [キー]: 文 }  変えたものだけ。無いキーは既定の文
+//   ticker: { enabled, speed, messages: [{ text, on }] }
+
+// ご案内のテンプレート。{...} の部分に駅名などが入る
+export const TEMPLATE_FIELDS = [
+  { key: "allStops", label: "各駅に止まる", vars: [], sample: {} },
+  { key: "stopsList", label: "停車駅を並べる", vars: ["停車駅"], sample: { 停車駅: "織本、久野山" } },
+  { key: "stopsUntil", label: "〇〇まで各駅", vars: ["駅"], sample: { 駅: "織本" } },
+  { key: "stopsUntilAnd", label: "〇〇まで各駅と、その先の停車駅", vars: ["駅", "停車駅"], sample: { 駅: "織本", 停車駅: "鷗府、久野山" } },
+  { key: "stopsFrom", label: "〇〇から先は各駅", vars: ["駅"], sample: { 駅: "織本" } },
+  { key: "stopsFromAnd", label: "停車駅と、〇〇から先は各駅", vars: ["停車駅", "駅"], sample: { 停車駅: "磯名", 駅: "織本" } },
+  { key: "separator", label: "駅名の区切り", vars: [], sample: {} },
+  { key: "waitPass", label: "通過待ち（1件分）", vars: ["駅", "種別", "行先"], sample: { 駅: "中町", 種別: "快速", 行先: "久野山" } },
+  { key: "waitStop", label: "待ち合わせ（1件分）", vars: ["駅", "種別", "行先"], sample: { 駅: "磯名", 種別: "区快", 行先: "久野山" } },
+  { key: "waitEnd", label: "待ち合わせの結び", vars: [], sample: {} },
+  { key: "connection", label: "乗り換え（1件分）", vars: ["駅", "種別", "行先"], sample: { 駅: "織本", 種別: "普通", 行先: "宮之橋" } },
+  { key: "connectionEnd", label: "乗り換えの結び", vars: [], sample: {} },
+  { key: "here", label: "この駅のことを指す言葉", vars: [], sample: {} },
+]
+
+export const DEFAULT_TEMPLATES = {
+  allStops: "各駅に止まります",
+  stopsList: "停車駅は、{停車駅}です",
+  stopsUntil: "停車駅は、{駅}までの各駅です",
+  stopsUntilAnd: "停車駅は、{駅}までの各駅と、{停車駅}です",
+  stopsFrom: "停車駅は、{駅}から先の各駅です",
+  stopsFromAnd: "停車駅は、{停車駅}と、{駅}から先の各駅です",
+  separator: "、",
+  waitPass: "{駅}で{種別} {行先}行きの通過待ち",
+  waitStop: "{駅}で{種別} {行先}行きの待ち合わせ",
+  waitEnd: "をいたします。",
+  connection: "{駅}で{種別} {行先}行き",
+  connectionEnd: "にお乗り換えができます。",
+  here: "当駅",
+}
+
+export const PRESET_MESSAGES = [
+  "駆け込み乗車は大変危険です。次の列車をご利用ください。",
+  "黄色い点字ブロックの内側でお待ちください。",
+  "歩きながらのスマートフォンの操作は、ホームからの転落など思わぬ事故につながり危険です。",
+  "優先席付近では、混雑時には携帯電話の電源をお切りください。",
+  "不審な物を見つけたときは、お近くの係員までお知らせください。",
+  "列車とホームの間が広く空いているところがあります。足元にご注意ください。",
+]
+
+export const DEFAULT_TICKER = {
+  enabled: false,
+  speed: 80,
+  messages: PRESET_MESSAGES.slice(0, 3).map(text => ({ text, on: true })),
+}
+
+export function templatesOf(settings) {
+  const custom = settings?.templates && typeof settings.templates === "object" ? settings.templates : {}
+  const result = { ...DEFAULT_TEMPLATES }
+  Object.entries(custom).forEach(([key, value]) => {
+    if (key in DEFAULT_TEMPLATES && typeof value === "string") result[key] = value
+  })
+  return result
+}
+
+export function tickerOf(settings) {
+  const ticker = settings?.ticker && typeof settings.ticker === "object" ? settings.ticker : null
+  if (!ticker) return { ...DEFAULT_TICKER, messages: DEFAULT_TICKER.messages.map(item => ({ ...item })) }
+  const messages = Array.isArray(ticker.messages)
+    ? ticker.messages
+    : Object.values(ticker.messages || {})
+  return {
+    enabled: ticker.enabled === true,
+    speed: Math.min(200, Math.max(30, Number(ticker.speed) || DEFAULT_TICKER.speed)),
+    messages: messages.filter(item => item && String(item.text || "").trim()).map(item => ({ text: String(item.text), on: item.on !== false })),
+  }
+}
+
+/** テンプレートを文字列で埋める（{種別} の色付けが要らないところ用） */
+export function fillText(template, vars = {}) {
+  return String(template || "").replace(/\{([^{}]+)\}/g, (all, name) => (name in vars ? String(vars[name] ?? "") : all))
+}
+
+/** テンプレートを部品に分ける: [{ text } | { name }]（画面で {種別} だけ色を付けるため） */
+export function templateParts(template) {
+  const parts = []
+  String(template || "").split(/(\{[^{}]+\})/).forEach(piece => {
+    if (!piece) return
+    const match = /^\{([^{}]+)\}$/.exec(piece)
+    parts.push(match ? { name: match[1] } : { text: piece })
+  })
+  return parts
+}

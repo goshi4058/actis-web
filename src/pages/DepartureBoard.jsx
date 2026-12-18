@@ -6,6 +6,7 @@ import PageHead from "../components/shell/PageHead.jsx"
 import "./DepartureBoard.css"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
 import { buildSegments, departureRowIndex, headingOf, lineOfTrain } from "../utils/branchLines"
+import { DEFAULT_TEMPLATES, fillText, templateParts, templatesOf, tickerOf } from "../utils/boardText"
 
 const sec=v=>{
   const s=String(v??"").replace(/[^0-9]/g,"");if(!s)return -1
@@ -62,7 +63,7 @@ const relationMessage=(train,trains,fromIndex=0)=>{
     type:x.trainType||"普通",
     color:x.trainTypeColor||"",
     dest:x.destination||"—",
-    suffix:x.kind==="wait-pass"?"の通過待ち":"の待ち合わせ"
+    pass:x.kind==="wait-pass"
   }))
   const waitParts=makeWait(waits)
   const connectionParts=connections.map(x=>({
@@ -85,7 +86,7 @@ const isRouteStation=s=>{
   const type=String(s.stopType??"1");
   return type!=="0"&&type!=="3";
 }
-const nextMessage=(t,n,rowIndex=-1)=>{
+const nextMessage=(t,n,rowIndex=-1,tpl=DEFAULT_TEMPLATES)=>{
   const guide=Array.isArray(t?.stopGuide)?t.stopGuide:[]
   const route=Array.isArray(t?.stations)?t.stations:[]
   if(!guide.length)return""
@@ -138,7 +139,7 @@ const nextMessage=(t,n,rowIndex=-1)=>{
   const stopFlags=future.map(isStop)
   const stopCount=stopFlags.filter(Boolean).length
   if(!stopCount)return""
-  if(stopCount===future.length)return"各駅に止まります"
+  if(stopCount===future.length)return tpl.allStops
 
   const runs=[]
   let runStart=0
@@ -161,8 +162,8 @@ const nextMessage=(t,n,rowIndex=-1)=>{
     const afterNames=future.slice(firstRun.end+1).filter(isStop).map(s=>s.name||s.timeName||"").filter(Boolean)
     const prefixEnd=prefixNames.at(-1)
     return afterNames.length
-      ?"停車駅は、"+prefixEnd+"までの各駅と、"+afterNames.join("、")+"です"
-      :"停車駅は、"+prefixEnd+"までの各駅です"
+      ?fillText(tpl.stopsUntilAnd,{駅:prefixEnd,停車駅:afterNames.join(tpl.separator)})
+      :fillText(tpl.stopsUntil,{駅:prefixEnd})
   }
 
   if(suffix3&&!prefix3){
@@ -170,16 +171,39 @@ const nextMessage=(t,n,rowIndex=-1)=>{
     const suffixNames=future.slice(lastRun.start).filter(isStop).map(s=>s.name||s.timeName||"").filter(Boolean)
     const suffixStart=suffixNames[0]
     return beforeNames.length
-      ?"停車駅は、"+beforeNames.join("、")+"と、"+suffixStart+"から先の各駅です"
-      :"停車駅は、"+suffixStart+"から先の各駅です"
+      ?fillText(tpl.stopsFromAnd,{停車駅:beforeNames.join(tpl.separator),駅:suffixStart})
+      :fillText(tpl.stopsFrom,{駅:suffixStart})
   }
 
-  return"停車駅は、"+stopNames.join("、")+"です"
+  return fillText(tpl.stopsList,{停車駅:stopNames.join(tpl.separator)})
 }
 
 
+// テンプレートの1件分を描く（{種別} だけ種別の色にする）
+function TemplateLine({template,vars,typeColor}){
+  return templateParts(template).map((part,i)=>part.name
+    ?(part.name==="種別"
+      ?<span key={i} style={typeColor?{color:typeColor}:undefined}>{vars[part.name]??""}</span>
+      :<span key={i}>{vars[part.name]??`{${part.name}}`}</span>)
+    :<span key={i}>{part.text}</span>)
+}
+
+// 最下段に流す案内
+function Ticker({ticker}){
+  const messages=ticker.messages.filter(m=>m.on&&String(m.text).trim())
+  if(!ticker.enabled||!messages.length)return null
+  const text=messages.map(m=>m.text.trim()).join("　　　　")
+  // 長さに合わせて速さ（1秒あたりの文字数の目安）を保つ
+  const duration=Math.max(8,(text.length*18+800)/ticker.speed)
+  return<div className="departure-ticker" aria-label="ご案内">
+    <span className="departure-ticker-track" style={{animationDuration:duration+"s"}}>{text}</span>
+  </div>
+}
+
 export default function DepartureBoard(){
-  const {selectedDatasetId}=useDataset()
+  const {selectedDatasetId,selectedDataset}=useDataset()
+  const tpl=useMemo(()=>templatesOf(selectedDataset?.boardSettings),[selectedDataset])
+  const ticker=useMemo(()=>tickerOf(selectedDataset?.boardSettings),[selectedDataset])
   const source=useDataSource()
   const [lines,setLines]=useState([])
   const [trains,setTrains]=useState([])
@@ -314,12 +338,12 @@ export default function DepartureBoard(){
   )
 
   // ご案内（停車駅・待ち合わせ・乗り換え）は重いので、表示する列車の分だけ求めて使い回す
-  const guideCache=useMemo(()=>({trains,station,map:new Map()}),[trains,station])
+  const guideCache=useMemo(()=>({trains,station,tpl,map:new Map()}),[trains,station,tpl])
   const guideOf=x=>{
     if(x.nonRevenue)return{msg:"",relations:{waitParts:[],connectionParts:[]}}
     const key=(x.t.id||x.t.trainNo)+"@"+x.rowIndex
     const {map}=guideCache
-    if(!map.has(key))map.set(key,{msg:nextMessage(x.t,guideCache.station,x.rowIndex),relations:relationMessage(x.t,guideCache.trains,x.rowIndex)})
+    if(!map.has(key))map.set(key,{msg:nextMessage(x.t,guideCache.station,x.rowIndex,guideCache.tpl),relations:relationMessage(x.t,guideCache.trains,x.rowIndex)})
     return map.get(key)
   }
 
@@ -411,24 +435,30 @@ export default function DepartureBoard(){
                   <span className="departure-relation-text">
                     {x.relations.waitParts.map((item, i) => (
                       <span key={`wait-${i}`}>
-                        {i > 0 ? "、" : ""}{item.station === station ? "当駅" : item.station}で
-                        <span style={guideColor(item.color) ? { color: guideColor(item.color) } : undefined}>{item.type}</span>{" "}
-                        {item.dest}行き{item.suffix}
+                        {i > 0 ? tpl.separator : ""}
+                        <TemplateLine
+                          template={item.pass ? tpl.waitPass : tpl.waitStop}
+                          vars={{ 駅: item.station === station ? tpl.here : item.station, 種別: item.type, 行先: item.dest }}
+                          typeColor={guideColor(item.color)}
+                        />
                       </span>
                     ))}
-                    <span>をいたします。</span>
+                    <span>{tpl.waitEnd}</span>
                   </span>
                 )}
                 {x.relations.connectionParts.length > 0 && (
                   <span className="departure-relation-text">
                     {x.relations.connectionParts.map((item, i) => (
                       <span key={`connection-${i}`}>
-                        {i > 0 ? "、" : ""}{item.station === station ? "当駅" : item.station}で
-                        <span style={guideColor(item.color) ? { color: guideColor(item.color) } : undefined}>{item.type}</span>{" "}
-                        {item.dest}行き
+                        {i > 0 ? tpl.separator : ""}
+                        <TemplateLine
+                          template={tpl.connection}
+                          vars={{ 駅: item.station === station ? tpl.here : item.station, 種別: item.type, 行先: item.dest }}
+                          typeColor={guideColor(item.color)}
+                        />
                       </span>
                     ))}
-                    <span>にお乗り換えができます。</span>
+                    <span>{tpl.connectionEnd}</span>
                   </span>
                 )}
               </span>
@@ -437,6 +467,7 @@ export default function DepartureBoard(){
           {Array.from({length:3-rows.length},(_,i)=><div className={"departure-row blank "+(cars?"cars":"")} key={i}/>)}
         </section>
       })}
+      <Ticker ticker={ticker}/>
     </div>
   </div>
 }

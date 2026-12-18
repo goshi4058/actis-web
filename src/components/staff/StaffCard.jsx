@@ -1,7 +1,11 @@
 import StaffTable from "./StaffTable"
 import { useNavigate } from "react-router-dom"
 import { useStaffNightMode } from "./useStaffNightMode"
+import { useState } from "react"
 import { useDataSource } from "../../data/dataSource"
+import { useDataset } from "../../context/DatasetContext"
+import { noteKey, staffSettingsOf, trainNotesOf } from "../../utils/staffText"
+import { saveDatasetField } from "../../utils/displaySettings"
 import "./StaffSheet.css"
 
 function getOperationNumber(train) {
@@ -128,6 +132,40 @@ function StaffCard({
 }) {
   const navigate = useNavigate()
   const source = useDataSource()
+
+  // スタフの文面の設定と、この列車に自分で入れた記事・特記事項（ダイヤごと）
+  const { datasets, selectedDataset, reloadDatasets } = useDataset()
+  const dataset = (datasets || []).find(item => String(item.id) === String(train?.datasetId)) || selectedDataset || null
+  const staffSettings = staffSettingsOf(dataset)
+  const savedNotes = trainNotesOf(dataset, train)
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(null)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState("")
+  const notes = editing && draft ? draft : savedNotes
+  const canEdit = !source.isShared && Boolean(dataset?.id) && Boolean(train)
+
+  const startEdit = () => {
+    setDraft({ note: savedNotes.note, stations: { ...savedNotes.stations } })
+    setSaveError("")
+    setEditing(true)
+  }
+  const saveNotes = async () => {
+    setSaving(true)
+    setSaveError("")
+    try {
+      const stationsNote = Object.fromEntries(Object.entries(draft.stations).map(([key, value]) => [key, String(value || "").trim()]).filter(([, value]) => value))
+      const note = String(draft.note || "").trim()
+      const value = note || Object.keys(stationsNote).length ? { note, stations: stationsNote } : null
+      await saveDatasetField([dataset], `staffNotes/${noteKey(train?.id || train?.trainNo || "")}`, value)
+      await reloadDatasets?.(dataset.id)
+      setEditing(false)
+    } catch (error) {
+      setSaveError(`保存できませんでした：${error.message}`)
+    } finally {
+      setSaving(false)
+    }
+  }
   const [night, toggleNight] = useStaffNightMode()
   const stations = Array.isArray(train?.stations) ? train.stations : []
 
@@ -264,18 +302,56 @@ function StaffCard({
         </button>
       </div>
 
-      <StaffTable stations={stations} stationRemarks={stationRemarks} relationRemarks={relationRemarks} handoverRemarks={handoverRemarks} />
+      <StaffTable
+        stations={stations}
+        stationRemarks={stationRemarks}
+        relationRemarks={relationRemarks}
+        handoverRemarks={handoverRemarks}
+        settings={staffSettings}
+        customRemarks={notes.stations}
+        editing={editing}
+        onRemarkChange={(key, value) => setDraft(current => ({ ...current, stations: { ...current.stations, [key]: value } }))}
+      />
 
       <section className="sf-notes">
-        <h3>特記事項</h3>
-        {operationRemarks.length > 0 ? (
-          <ul>
-            {operationRemarks.map((remark, index) => (
-              <li key={index}>{remark}</li>
-            ))}
-          </ul>
-        ) : (
-          <p>なし</p>
+        <div className="sf-notes-head">
+          <h3>特記事項</h3>
+          {canEdit && !editing && (
+            <button type="button" className="sf-edit" onClick={startEdit} title="この列車の記事・特記事項を書き足す">編集</button>
+          )}
+        </div>
+        {(() => {
+          const items = [
+            ...operationRemarks,
+            ...String(staffSettings.commonNote || "").split("\n").map(line => line.trim()).filter(Boolean),
+            ...(editing ? [] : String(notes.note || "").split("\n").map(line => line.trim()).filter(Boolean)),
+          ]
+          return items.length > 0 ? (
+            <ul>
+              {items.map((remark, index) => (
+                <li key={index}>{remark}</li>
+              ))}
+            </ul>
+          ) : !editing ? (
+            <p>なし</p>
+          ) : null
+        })()}
+        {editing && (
+          <div className="sf-edit-box">
+            <textarea
+              value={draft?.note || ""}
+              onChange={event => setDraft(current => ({ ...current, note: event.target.value }))}
+              rows={3}
+              placeholder="この列車の特記事項（1行ごとに1項目）"
+              aria-label="この列車の特記事項"
+            />
+            <p className="sf-edit-hint">駅の行の「記事を追加」には、その駅の記事を書けます。この列車だけに出ます。</p>
+            {saveError && <p className="sf-edit-error">{saveError}</p>}
+            <div className="sf-edit-actions">
+              <button type="button" onClick={() => setEditing(false)} disabled={saving}>やめる</button>
+              <button type="button" className="is-primary" onClick={saveNotes} disabled={saving}>{saving ? "保存中…" : "保存"}</button>
+            </div>
+          </div>
         )}
       </section>
 
