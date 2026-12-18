@@ -63,3 +63,12 @@
 .op-checks-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .op-checks ul { margin: 0; padding-left: 1.3em; }
 .op-checks li.error { color: var(--ax-red); }
+
+/* 車両番号の1両ごとの手入力 */
+.fl-cars-head { display: grid; gap: 2px; font-size: 13px; }
+.fl-cars small { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.fl-cars .fl-link { font-size: 11px; }
+.fl-auto-tag { color: var(--ax-text-3); font-size: 10.5px; }
+.fl-cars label.is-manual .fl-input { border-color: var(--ax-accent); background: var(--ax-accent-weak); font-weight: 600; }
+.fl-car-manual { color: var(--ax-accent-text); font-weight: 700; text-decoration: underline dotted; }
+.fl-table th { position: static; }

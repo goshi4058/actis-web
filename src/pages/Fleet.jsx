@@ -7,7 +7,7 @@ import { useDataset } from "../context/DatasetContext"
 import { datasetSiblings } from "../components/shell/navConfig"
 import { useFleet } from "../fleet/useFleet"
 import {
-  SERIES_COLORS, carNumbers, duplicateFormations, formationList, formationNumber,
+  SERIES_COLORS, carNumbers, manualCars, duplicateFormations, formationList, formationNumber,
   newId, nextOrdinal, sortedSeries, variantsOf,
 } from "../fleet/fleetModel"
 import "./Fleet.css"
@@ -152,20 +152,30 @@ function SeriesEditor({ seriesId, initial, hasFormations, onSave, onDelete, onCl
 
 // ---- 編成の編集 ----
 function FormationPanel({ formation, usedBy, onSave, onDelete, onClose }) {
-  const auto = carNumbers(formation.series, formation.variant, { ...formation, carNumbers: null })
   const [number, setNumber] = useState(formation.number || "")
   const [ordinal, setOrdinal] = useState(formation.ordinal || 1)
   const [depot, setDepot] = useState(formation.depot || "")
   const [note, setNote] = useState(formation.note || "")
-  const [numbers, setNumbers] = useState(() => formation.numbers)
+  // 1両ごとの手入力（"" の号車は番台から自動）
+  const [manual, setManual] = useState(() => manualCars(formation, formation.cars))
   const [busy, setBusy] = useState(false)
-  const autoNow = carNumbers(formation.series, formation.variant, { ordinal })
+  const autoNow = carNumbers(formation.series, formation.variant, { ordinal: Number(ordinal) || 1 })
+  const manualCount = manual.filter(Boolean).length
+
+  const setCar = (index, value) => setManual(list => list.map((item, i) => (i === index ? value : item)))
 
   const save = async () => {
     setBusy(true)
     try {
-      const manual = numbers.some((value, index) => value !== auto[index] && value !== autoNow[index]) ? numbers : null
-      await onSave({ number: number.trim() || null, ordinal: Math.max(1, Number(ordinal) || 1), depot: depot.trim() || null, note: note.trim() || null, carNumbers: manual })
+      // 手で入れた号車だけを { 号車の添字: 車番 } で保存（自動の号車は持たない → 番台や何編成目を変えると付け直される）
+      const entries = manual.map((value, index) => [String(index), value.trim()]).filter(([, value]) => value)
+      await onSave({
+        number: number.trim() || null,
+        ordinal: Math.max(1, Number(ordinal) || 1),
+        depot: depot.trim() || null,
+        note: note.trim() || null,
+        carNumbers: entries.length ? Object.fromEntries(entries) : null,
+      })
       onClose()
     } finally {
       setBusy(false)
@@ -178,20 +188,37 @@ function FormationPanel({ formation, usedBy, onSave, onDelete, onClose }) {
       <div className="fl-editor-body">
         <p className="fl-sub">{formation.series?.name || "形式なし"} · {formation.cars}両</p>
         <div className="fl-form">
-          <label>何編成目<input className="fl-input fl-num" type="number" min="1" value={ordinal} onChange={event => { setOrdinal(event.target.value); setNumbers(carNumbers(formation.series, formation.variant, { ordinal: Number(event.target.value) || 1 })) }} /></label>
-          <label>編成番号<input className="fl-input" value={number} placeholder={`自動（${formationNumber(formation.series, formation.variant, { ordinal })}）`} onChange={event => setNumber(event.target.value)} /></label>
+          <label>何編成目<input className="fl-input fl-num" type="number" min="1" value={ordinal} onChange={event => setOrdinal(event.target.value)} /></label>
+          <label>編成番号<input className="fl-input" value={number} placeholder={`自動（${formationNumber(formation.series, formation.variant, { ordinal: Number(ordinal) || 1, carNumbers: Object.fromEntries(manual.map((value, index) => [index, value]).filter(([, value]) => value)) })}）`} onChange={event => setNumber(event.target.value)} /></label>
           <label>所属<input className="fl-input" value={depot} placeholder="例 織本" onChange={event => setDepot(event.target.value)} /></label>
           <label>メモ<input className="fl-input" value={note} onChange={event => setNote(event.target.value)} /></label>
         </div>
+        <div className="fl-cars-head">
+          <b>車両番号</b>
+          <span className="fl-sub">空欄の号車は番台から自動で付きます。1両ずつ好きな車番を入れられます</span>
+        </div>
         <div className="fl-cars">
-          {numbers.map((value, index) => (
-            <label key={index}>
-              <small>{index + 1}号車</small>
-              <input className="fl-input" value={value} onChange={event => setNumbers(list => list.map((item, i) => (i === index ? event.target.value : item)))} />
+          {manual.map((value, index) => (
+            <label key={index} className={value ? "is-manual" : ""}>
+              <small>
+                {index + 1}号車
+                {value ? <button type="button" className="fl-link" onClick={() => setCar(index, "")} title={`自動（${autoNow[index]}）に戻す`}>自動に戻す</button> : <span className="fl-auto-tag">自動</span>}
+              </small>
+              <input
+                className="fl-input"
+                value={value}
+                placeholder={autoNow[index]}
+                onChange={event => setCar(index, event.target.value)}
+                aria-label={`${index + 1}号車の車番（空欄で自動: ${autoNow[index]}）`}
+              />
             </label>
           ))}
         </div>
-        <button type="button" className="fl-link" onClick={() => setNumbers(autoNow)}>車両番号を番台から付け直す</button>
+        {manualCount > 0 && (
+          <button type="button" className="fl-link" onClick={() => setManual(list => list.map(() => ""))}>
+            手入力の {manualCount} 両をすべて自動に戻す
+          </button>
+        )}
         <div className="fl-used">
           <b>入っている運用</b>
           {usedBy.length ? usedBy.map(item => <span key={item} className="ax-pill">{item}</span>) : <span className="fl-sub">なし（予備）。割り当ては運用一覧で変えられます</span>}
@@ -349,7 +376,11 @@ export default function Fleet() {
                     <td><b className="ax-num"><i className="fl-dot" style={{ background: formation.color }} />{formation.label}</b></td>
                     <td>{formation.series?.name || "—"}</td>
                     <td className="ax-num">{formation.cars}</td>
-                    <td className="fl-numbers ax-num" title={formation.numbers.join(" ")}>{formation.numbers.join(" ")}</td>
+                    <td className="fl-numbers ax-num" title={formation.numbers.map((value, index) => (formation.manual[index] ? `${value}（手入力）` : value)).join(" ")}>
+                      {formation.numbers.map((value, index) => (
+                        <span key={index} className={formation.manual[index] ? "fl-car-manual" : undefined}>{value}{index < formation.numbers.length - 1 ? " " : ""}</span>
+                      ))}
+                    </td>
                     <td>{formation.depot || ""}</td>
                     <td>{(usedBy.get(formation.id) || []).join("・") || <span className="fl-sub">予備</span>}</td>
                   </tr>

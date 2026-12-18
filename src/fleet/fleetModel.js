@@ -35,10 +35,21 @@ export function variantsOf(series) {
     .sort((a, b) => (Number(b.cars) || 0) - (Number(a.cars) || 0))
 }
 
-// 号車ごとの車両番号（例 クハ1001）。手で直した番号があればそちら
+// 1両ごとの手入力の車番（号車の順。"" は自動）。
+// 保存は carNumbers に「手で入れた号車だけ」の形（{ "2": "モハ1105" } や配列）で持つ
+export function manualCars(formation, cars) {
+  const stored = formation?.carNumbers
+  return Array.from({ length: cars }, (_, index) => {
+    const value = stored && typeof stored === "object" ? stored[index] : null
+    return value ? String(value) : ""
+  })
+}
+
+// 号車ごとの車両番号（例 クハ1001）。1両ごとに、手で入れた車番があればそちら、なければ番台から自動
 export function carNumbers(series, variant, formation) {
   const cars = Number(variant?.cars) || 0
-  const manual = Array.isArray(formation?.carNumbers) ? formation.carNumbers : null
+  const stored = formation?.carNumbers
+  const manual = stored && typeof stored === "object" ? stored : null
   const step = Number(series?.step) || 1
   const ordinal = Number(formation?.ordinal) || 1
   return Array.from({ length: cars }, (_, index) => {
@@ -79,6 +90,7 @@ export function formationList(fleet) {
         cars: Number(variant?.cars) || 0,
         label: formationNumber(owner, variant, formation),
         numbers: carNumbers(owner, variant, formation),
+        manual: manualCars(formation, Number(variant?.cars) || 0).map(Boolean),
         color: owner?.color || "#4d5c68",
       }
     })
