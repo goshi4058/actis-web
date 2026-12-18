@@ -338,23 +338,51 @@ export function checkDuty(c, district, pieces, { startStations = district.depots
   }
 
   const breaks = []
-  // 便乗も連続して働いている時間に数える
-  let continuous = (deadheadIn ? first.start - deadheadIn.start : 0) + (first.end - first.start)
+  const links = [null] // links[i]: pieces[i-1] から pieces[i] の駅へ移る便乗（同じ駅なら null）
+  let continuous = 0
   let drive = first.drive
+  // 待ち時間: 休憩できる駅で十分長ければ休憩（連続乗務をリセット）、そうでなければ連続に数える
+  const wait = (station, start, end) => {
+    if (end - start >= c.breakMinutes && breakSet.has(station)) {
+      breaks.push({ station, start, end })
+      continuous = 0
+    } else {
+      continuous += end - start
+    }
+  }
+  // 便乗も連続して働いている時間に数える
+  const ride = item => {
+    item.legs.forEach((leg, index) => {
+      if (index > 0) wait(leg.from, item.legs[index - 1].end, leg.start)
+      continuous += leg.end - leg.start
+    })
+  }
+  if (deadheadIn) {
+    ride(deadheadIn)
+    wait(first.startStation, deadheadIn.end, first.start)
+  }
+  continuous += first.end - first.start
   if (continuous > maxContinuous) return null
   for (let i = 1; i < pieces.length; i++) {
     const previous = pieces[i - 1]
     const piece = pieces[i]
-    if (piece.startStation !== previous.endStation) return null
-    const gap = piece.start - previous.end
-    const need = piece.prevId === previous.id ? 0 : c.minConnection
-    if (gap < need) return null
-    if (gap >= c.breakMinutes && breakSet.has(piece.startStation)) {
-      breaks.push({ station: piece.startStation, start: previous.end, end: piece.start })
-      continuous = 0
+    if (piece.startStation === previous.endStation) {
+      const gap = piece.start - previous.end
+      const need = piece.prevId === previous.id ? 0 : c.minConnection
+      if (gap < need) return null
+      wait(piece.startStation, previous.end, piece.start)
+      links.push(null)
     } else {
-      continuous += gap
+      // 別の駅から始まるピース: 便乗で送り込む
+      if (!c.allowDeadhead) return null
+      const move = rideOut(c, previous.endStation, [piece.startStation], previous.end + c.minConnection)
+      if (!move || move.end > piece.start - c.minConnection) return null
+      wait(previous.endStation, previous.end, move.start)
+      ride(move)
+      wait(piece.startStation, move.end, piece.start)
+      links.push(move)
     }
+    if (continuous > maxContinuous) return null
     continuous += piece.end - piece.start
     drive += piece.drive
     if (continuous > maxContinuous || drive > maxDrive) return null
@@ -380,6 +408,7 @@ export function checkDuty(c, district, pieces, { startStations = district.depots
     duty: signOff - signOn,
     deadheadIn,
     deadheadOut,
+    links,
     signOnStation: deadheadIn ? deadheadIn.from : first.startStation,
     signOffStation: deadheadOut ? deadheadOut.to : last.endStation,
   }
@@ -405,15 +434,18 @@ function fillDuty({ c, district, pool, used, options, forcedFirst = null, target
     let best = null
     for (const piece of pool) {
       if (used.has(piece.id) || chosen.includes(piece)) continue
-      if (last && (piece.start < last.end || piece.startStation !== last.endStation)) continue
-      if (last && best && piece.start > best.piece.start && piece.prevId !== last.id) continue
+      if (last && piece.start < last.end) continue
+      if (last && piece.startStation !== last.endStation && !c.allowDeadhead) continue
+      const continuing = last && piece.prevId === last.id
+      // 早く出るものほどよいので、いまの候補より遅いものは調べない（乗ったままの続きは別）
+      if (best && piece.start > best.score[1] && !continuing) continue
       const check = checkDuty(c, district, [...chosen, piece], open)
       if (!check) continue
-      // 同じ運用の続き（乗ったまま）を最優先、最初は便乗なしで始められるもの、次に早く出る順
-      const score = [last && piece.prevId === last.id ? 0 : 1, check.deadheadIn ? 1 : 0, piece.start]
-      if (!best || score[0] - best.score[0] < 0 || (score[0] === best.score[0] && (score[1] - best.score[1] < 0 || (score[1] === best.score[1] && score[2] < best.score[2])))) {
-        best = { piece, score }
-      }
+      // 便乗が要るものは、その分だけ遅く出るものとして比べる（同じ駅で待てる列車を優先）
+      const move = last ? check.links[check.links.length - 1] : check.deadheadIn
+      const effective = piece.start + (move ? move.end - move.start + 20 : 0)
+      const score = [continuing ? 0 : 1, effective]
+      if (!best || score[0] < best.score[0] || (score[0] === best.score[0] && score[1] < best.score[1])) best = { piece, score }
     }
     if (!best) break
     chosen.push(best.piece)
@@ -540,6 +572,23 @@ export function generateRosters(trains, conditions) {
     }
     c.changeStations = [...ends]
   }
+  // 担当範囲の端の駅（範囲の外の駅と隣り合う駅）でも交代できるようにする（本線と支線をまたぐ列車など）
+  const autoChange = []
+  for (const district of c.districts) {
+    if (!district.stations.length) continue
+    const inside = new Set(district.stations)
+    for (const train of trains) {
+      const stops = stopStations(train)
+      for (let i = 1; i < stops.length; i++) {
+        const a = stops[i - 1].name
+        const b = stops[i].name
+        if (inside.has(a) === inside.has(b)) continue
+        const edge = inside.has(a) ? a : b
+        if (!c.changeStations.includes(edge) && !autoChange.includes(edge)) autoChange.push(edge)
+      }
+    }
+  }
+  c.changeStations = [...c.changeStations, ...autoChange]
   const pieces = buildPieces(trains, c.changeStations)
   c.rides = c.allowDeadhead ? buildRides(trains) : null
   c.rideGraph = c.rides ? rideGraph(c.rides) : null
@@ -636,7 +685,7 @@ export function generateRosters(trains, conditions) {
     built.forEach(duty => duties.push({ ...duty, name: nextName() }))
   }
   const uncovered = pieces.filter(piece => !used.has(piece.id)).map(piece => ({ piece, reason: uncoveredReason(piece, c) }))
-  return { duties, uncovered, pieces, stats: stats(trains, pieces, used), warnings }
+  return { duties, uncovered, pieces, stats: stats(trains, pieces, used), warnings, autoChange }
 }
 
 function uncoveredReason(piece, c) {
@@ -669,7 +718,6 @@ function stats(trains, pieces, used) {
 
 /** 1つの行路を crewRosters の形に（下書き） */
 export function dutyToRoster(duty, trainsById, now = Date.now()) {
-  const items = [{ type: "report", station: duty.signOnStation, time: formatTime(duty.signOn) }]
   const rideItem = ride => {
     const stops = stopStations(trainsById.get(ride.trainId))
     return {
@@ -681,28 +729,31 @@ export function dutyToRoster(duty, trainsById, now = Date.now()) {
       deadhead: true,
     }
   }
-  duty.deadheadIn?.legs.forEach(ride => items.push(rideItem(ride)))
-  let breakIndex = 0
-  duty.pieces.forEach(piece => {
-    while (breakIndex < duty.breaks.length && duty.breaks[breakIndex].end <= piece.start) {
-      const item = duty.breaks[breakIndex++]
-      items.push({ type: "break", station: item.station, time: formatTime(item.start), endTime: formatTime(item.end) })
-    }
+  // 時刻順に並べる（同じ時刻なら入れた順）
+  const events = []
+  const add = (time, item) => events.push({ time, order: events.length, item })
+  duty.deadheadIn?.legs.forEach(ride => add(ride.start, rideItem(ride)))
+  duty.pieces.forEach((piece, index) => {
+    duty.links?.[index]?.legs.forEach(ride => add(ride.start, rideItem(ride)))
     piece.segments.forEach(segment => {
       const stops = stopStations(trainsById.get(segment.trainId))
-      const origin = stops[0]?.name
-      const destination = stops[stops.length - 1]?.name
-      items.push({
+      add(segment.start, {
         type: "train",
         trainId: segment.trainId,
         trainNo: segment.trainNo,
-        startDutyStation: segment.from !== origin ? segment.from : "",
-        endDutyStation: segment.to !== destination ? segment.to : "",
+        startDutyStation: segment.from !== stops[0]?.name ? segment.from : "",
+        endDutyStation: segment.to !== stops[stops.length - 1]?.name ? segment.to : "",
       })
     })
   })
-  duty.deadheadOut?.legs.forEach(ride => items.push(rideItem(ride)))
-  items.push({ type: "finish", station: duty.signOffStation, time: formatTime(duty.signOff) })
+  duty.breaks.forEach(item => add(item.start, { type: "break", station: item.station, time: formatTime(item.start), endTime: formatTime(item.end) }))
+  duty.deadheadOut?.legs.forEach(ride => add(ride.start, rideItem(ride)))
+  events.sort((x, y) => x.time - y.time || x.order - y.order)
+  const items = [
+    { type: "report", station: duty.signOnStation, time: formatTime(duty.signOn) },
+    ...events.map(event => event.item),
+    { type: "finish", station: duty.signOffStation, time: formatTime(duty.signOff) },
+  ]
   return {
     name: duty.name,
     group: duty.districtName,

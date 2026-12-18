@@ -91,13 +91,49 @@ test("連続乗務の上限を超えるときは、休憩を挟むか行路を�
   }
 })
 
-test("担当範囲に入らない列車は残り、理由が出る", () => {
+test("担当範囲の端の駅で自動で交代し、範囲の外の部分だけが残る", () => {
   const result = generateRosters(trains, {
     districts: [{ ...district, stations: ["A", "B", "C"] }],
     changeStations: ["A", "D"],
   })
-  assert.equal(result.duties.length, 0)
-  assert.ok(result.uncovered.every(item => item.reason.includes("担当範囲")))
+  assert.deepEqual(result.autoChange, ["C"])
+  assert.ok(result.duties.length > 0)
+  assert.ok(result.duties.every(duty => duty.pieces.every(piece => piece.stations.every(name => name !== "D"))))
+  assert.ok(result.uncovered.length > 0)
+  assert.ok(result.uncovered.every(item => item.reason.includes("担当範囲") && item.piece.stations.includes("D")))
+})
+
+test("便乗で送り込む: 乗務を終えた駅に次の列車がなければ、ほかの駅へ便乗して続ける", () => {
+  // 担当は B→C の区間列車だけ。C から B へ戻る列車はなく、範囲外の H を通る（C→H・H→B）。出勤駅は H
+  const make = (id, no, unyo, stops) => ({ id, trainNo: no, unyo, stations: stops.map(([name, arr, dep]) => ({ name, arrival: arr === null ? "" : hm(arr), departure: dep === null ? "" : hm(dep) })) })
+  const list = []
+  for (let i = 0; i < 40; i++) {
+    const t = 5 * 60 + i * 15
+    list.push(make(`p${i}`, `P${i}`, "", [["C", null, t], ["H", t + 10, null]]))
+    list.push(make(`q${i}`, `Q${i}`, "", [["H", null, t], ["B", t + 10, null]]))
+  }
+  for (let i = 0; i < 6; i++) {
+    const t = 6 * 60 + i * 60
+    list.push(make(`s${i}`, `S${i}`, "", [["B", null, t], ["C", t + 12, null]]))
+  }
+  const map = new Map(list.map(train => [train.id, train]))
+  const result = generateRosters(list, {
+    districts: [{ id: "x", name: "区間", depots: ["H"], stations: ["B", "C"] }],
+    changeStations: ["B", "C"],
+    maxContinuousHours: 6,
+  })
+  // S は全部 B 発 → C 着なので、次の S のために C から H 経由で B へ便乗で戻る
+  const covered = new Set(result.duties.flatMap(duty => duty.pieces.flatMap(piece => piece.segments.map(s => s.trainId))))
+  for (let i = 0; i < 6; i++) assert.ok(covered.has(`s${i}`), `S${i} が入っていない`)
+  assert.equal(result.duties.length, 1)
+  const duty = result.duties[0]
+  assert.ok(duty.links.filter(Boolean).length >= 5)
+  const roster = dutyToRoster(duty, map)
+  const analysis = analyzeRoster(roster, map)
+  assert.equal(analysis.stats.driving, duty.drive)
+  // 時刻順に並んでいる
+  const times = analysis.rows.filter(row => row.item.type === "train").map(row => row.start)
+  assert.deepEqual(times, [...times].sort((a, b) => a - b))
 })
 
 test("出勤時間の幅を外れるピースからは行路を始めない", () => {

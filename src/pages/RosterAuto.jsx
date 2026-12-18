@@ -77,7 +77,7 @@ function DutyRow({ duty }) {
         <td className="ax-num">{duty.signOffStation} {formatTime(duty.signOff)}</td>
         <td className="ax-num">{formatDuration(duty.duty)}</td>
         <td className="ax-num">{formatDuration(duty.drive)}</td>
-        <td className="ax-num">{trains.length}本{duty.breaks.length ? ` · 休憩${duty.breaks.length}` : ""}{duty.deadheadIn || duty.deadheadOut ? " · 便乗あり" : ""}</td>
+        <td className="ax-num">{trains.length}本{duty.breaks.length ? ` · 休憩${duty.breaks.length}` : ""}{duty.deadheadIn || duty.deadheadOut || duty.links?.some(Boolean) ? " · 便乗あり" : ""}</td>
       </tr>
       {open && (
         <tr className="ra-duty-detail">
@@ -86,8 +86,15 @@ function DutyRow({ duty }) {
               {duty.deadheadIn && <li className="ra-ride"><span className="ra-ride-tag">便乗</span>{duty.deadheadIn.legs.map(ride => <span key={ride.trainId} className="ra-seg"><b>{ride.trainNo}</b> {ride.from} {formatTime(ride.start)} → {ride.to} {formatTime(ride.end)}</span>)}</li>}
               {duty.pieces.map((piece, index) => {
                 const breakBefore = duty.breaks.find(item => item.end === piece.start)
+                const move = duty.links?.[index]
                 return (
                   <li key={piece.id}>
+                    {move && (
+                      <span className="ra-ride">
+                        <span className="ra-ride-tag">便乗</span>
+                        {move.legs.map(ride => <span key={ride.trainId} className="ra-seg"><b>{ride.trainNo}</b> {ride.from} {formatTime(ride.start)} → {ride.to} {formatTime(ride.end)}</span>)}
+                      </span>
+                    )}
                     {breakBefore && <span className="ra-break">休憩 {breakBefore.station} {formatTime(breakBefore.start)}–{formatTime(breakBefore.end)}</span>}
                     {piece.segments.map(segment => (
                       <span key={segment.trainId + segment.from} className="ra-seg">
@@ -329,7 +336,7 @@ export default function RosterAuto() {
             )}
             <label className="ra-check">
               <input type="checkbox" checked={conditions.allowDeadhead !== false} onChange={event => set({ allowDeadhead: event.target.checked })} />
-              <span>便乗してよい（担当範囲に出勤駅から出る列車がないときなどに、ほかの列車に客として乗って行き来する。乗務時間には数えない）</span>
+              <span>便乗してよい（出勤駅から乗務する駅まで・乗務を終えた駅から次の列車が出る駅まで・退勤駅まで、ほかの列車に客として乗って移る。乗務時間には数えない）</span>
             </label>
             {conditions.allowDeadhead !== false && (
               <div className="ra-row">
@@ -402,6 +409,7 @@ export default function RosterAuto() {
                   <div><span>入らなかった乗務</span><b className={result.uncovered.length ? "warn" : ""}>{result.uncovered.length}</b></div>
                 </div>
                 {result.warnings.map(text => <p key={text} className="ra-warn">{text}</p>)}
+                {result.autoChange?.length > 0 && <p className="ra-sub">担当範囲の端の駅（{result.autoChange.join("・")}）でも交代するようにしました。本線と支線をまたぐ列車などは、ここで乗務区が替わります。</p>}
                 <label className="ra-check">
                   <input type="checkbox" checked={replace} onChange={event => setReplace(event.target.checked)} />
                   <span>前に自動で作った下書き（まだ確定していないもの）を消して入れ直す</span>
