@@ -5,6 +5,7 @@ import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
 import "./DepartureBoard.css"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
+import { buildSegments, departureRowIndex, headingOf, lineOfTrain } from "../utils/branchLines"
 
 const sec=v=>{
   const s=String(v??"").replace(/[^0-9]/g,"");if(!s)return -1
@@ -14,13 +15,15 @@ const sec=v=>{
 const fmt=v=>{const n=sec(v);if(n<0)return"--:--";return String(Math.floor(n/3600)).padStart(2,"0")+":"+String(Math.floor(n%3600/60)).padStart(2,"0")}
 const color=v=>{const s=String(v??"").trim().replace(/^0x/i,"");if(/^#[0-9a-f]{6}$/i.test(s))return s;if(/^[0-9a-f]{8}$/i.test(s))return"#"+s.slice(6,8)+s.slice(4,6)+s.slice(2,4);if(/^[0-9a-f]{6}$/i.test(s))return"#"+s;return"#fff"}
 const match=(s,n)=>[s?.name,s?.shortName,s?.timeName,s?.EkimeiJikokuRyaku].filter(Boolean).map(x=>String(x).replace(/\s/g,"")).includes(String(n).replace(/\s/g,""))
-const stationOf=(t,n)=>(Array.isArray(t?.stations)?t.stations:[]).find(s=>match(s,n))
 const destination=t=>t?.destination||t?.finalDest||t?.stations?.at(-1)?.name||"—"
 const typeColor=(t,three)=>{if(three){const n=String(t?.type||"普通");if(/特急|快急|急行/.test(n))return"#f00";if(/快速|準急|通急/.test(n))return"#0f0";return"#f90"}return color(t?.trainTypeColor||t?.JikokuhyouMojiColor||t?.typeColor)}
 
-const relationMessage=(train,trains)=>{
+// 待ち合わせ・乗り換えのご案内。発車する駅（fromIndex の行）から先の駅だけにする
+// （もう通り過ぎた駅での待ち合わせは案内しない）
+const relationMessage=(train,trains,fromIndex=0)=>{
   const relations=getWaitAndConnectionRelations(train,trains)
-  const all=Object.values(relations).flat()
+  const ahead=new Set((Array.isArray(train?.stations)?train.stations:[]).slice(Math.max(0,fromIndex)).map(s=>String(s?.name||"").trim()))
+  const all=Object.entries(relations).filter(([name])=>ahead.has(String(name).trim())).flatMap(([,items])=>items)
   const waits=all.filter(x=>x.kind==="wait"||x.kind==="wait-pass")
   const connections=all.filter(x=>x.kind==="connection")
   const makeWait=(items)=>items.map(x=>({
@@ -51,7 +54,7 @@ const isRouteStation=s=>{
   const type=String(s.stopType??"1");
   return type!=="0"&&type!=="3";
 }
-const nextMessage=(t,n)=>{
+const nextMessage=(t,n,rowIndex=-1)=>{
   const guide=Array.isArray(t?.stopGuide)?t.stopGuide:[]
   const route=Array.isArray(t?.stations)?t.stations:[]
   if(!guide.length)return""
@@ -59,10 +62,15 @@ const nextMessage=(t,n)=>{
   // 発車標で選択している駅を「列車の実際の駅順」から特定する。
   // stopGuide側の同名駅を単純にfindIndexすると、途中駅で案内の起点が
   // ずれる可能性があるため、まず列車のstationsを基準にする。
-  let stationIndex=route.findIndex(s=>match(s,n))
+  // 分岐駅（同じ駅が2行ある）では、発車する行（rowIndex）を使う。
+  let stationIndex=rowIndex>=0?rowIndex:route.findIndex(s=>match(s,n))
   let guideIndex=-1
 
-  if(stationIndex>=0){
+  // stopGuide は OUD2 の行の順（rawIndex）なので、発車する行の rawIndex がそのまま位置になる
+  const rawIndex=Number(route[stationIndex]?.rawIndex)
+  if(stationIndex>=0&&Number.isInteger(rawIndex)&&match(guide[rawIndex],n)){
+    guideIndex=rawIndex
+  }else if(stationIndex>=0){
     // stopGuideとstationsが同じ駅順で対応している場合は、その位置を優先。
     if(stationIndex<guide.length && match(guide[stationIndex],n)){
       guideIndex=stationIndex
@@ -84,7 +92,18 @@ const nextMessage=(t,n)=>{
   }
   if(endIndex<=guideIndex)return""
 
-  const future=guide.slice(guideIndex+1,endIndex+1)
+  // 走らない行（支線の別の区間など）を除き、分岐駅の2行（同じ駅名が続く）は1駅にまとめる
+  const future=[]
+  for(const item of guide.slice(guideIndex+1,endIndex+1)){
+    if(!isRouteStation(item))continue
+    const previous=future.length?future[future.length-1]:{name:n}
+    if(match(previous,item.name)||match(item,previous.name)){
+      if(future.length&&isStop(item)&&!isStop(previous))future[future.length-1]=item
+      continue
+    }
+    future.push(item)
+  }
+  if(!future.length)return""
   const stopFlags=future.map(isStop)
   const stopCount=stopFlags.filter(Boolean).length
   if(!stopCount)return""
@@ -192,16 +211,51 @@ export default function DepartureBoard(){
     return result
   },[lines])
 
+  // 支線（分岐駅）: 路線ごとに区間（本線・各支線）を求めておく
+  const lineInfo=useMemo(()=>{
+    const byTrain=new Map(),segments=new Map()
+    trains.forEach(t=>{const l=lineOfTrain(t,lines);if(l)byTrain.set(t,l)})
+    lines.forEach(l=>segments.set(l,buildSegments(l,trains.filter(t=>byTrain.get(t)===l))))
+    return{byTrain,segments}
+  },[trains,lines])
+
   useEffect(()=>{
     if(!station&&stations[0])setStation(stations[0])
     else if(station&&!stations.includes(station))setStation(stations[0]||"")
   },[stations,station])
 
-  const upcoming=useMemo(()=>trains
-    .filter(t=>dir==="ALL"||t.direction===dir)
-    .map(t=>{
-      const s=stationOf(t,station)
-      if(!s||s.isPass||String(s.stopType??"1")==="2")return null
+  // その駅から出る列車（方面つき）。時刻に関係なく1日分
+  const departures=useMemo(()=>trains.map(t=>{
+    const rowIndex=departureRowIndex(t,s=>match(s,station))
+    const s=t.stations?.[rowIndex]
+    if(!s||s.isPass||String(s.stopType??"1")==="2")return null
+    const line=lineInfo.byTrain.get(t)
+    const heading=line?headingOf(t,rowIndex,line,lineInfo.segments.get(line)):null
+    return{t,s,rowIndex,heading}
+  }).filter(Boolean),[trains,station,lineInfo])
+
+  // 方面が3つ以上ある駅（分岐駅）は、上り・下りではなく方面ごとに分けて出す
+  const headings=useMemo(()=>{
+    const map=new Map()
+    departures.forEach(({t,heading})=>{
+      if(!heading)return
+      const item=map.get(heading.key)||{key:heading.key,label:heading.label,count:0,down:0}
+      item.count++
+      if(t.direction==="Kudari")item.down++
+      map.set(heading.key,item)
+    })
+    // 下りの多い方面を先に（同じなら区間の順）
+    return[...map.values()].sort((a,b)=>(b.down/b.count)-(a.down/a.count)||a.key.localeCompare(b.key))
+  },[departures])
+  const byHeading=headings.length>2
+
+  useEffect(()=>{
+    if(dir!=="ALL"&&dir!=="Kudari"&&dir!=="Nobori"&&!headings.some(h=>h.key===dir))setDir("ALL")
+  },[headings,dir])
+
+  const upcoming=useMemo(()=>departures
+    .filter(({t,heading})=>dir==="ALL"||(byHeading?heading?.key===dir:t.direction===dir))
+    .map(({t,s,rowIndex,heading})=>{
       const raw=s.departure||s.single
       const n=sec(raw)
       if(n<0)return null
@@ -217,15 +271,24 @@ export default function DepartureBoard(){
         dest:destination(t),
         track:s.track||s.trackName||"",
         cars:t.cars||t.carCount||t.carsCount||"",
-        msg:nextMessage(t,station),
-        color:typeColor(t,led==="3color"),
-        relations:relationMessage(t,trains)
+        rowIndex,
+        heading:heading?.key||"",
+        color:typeColor(t,led==="3color")
       }
     })
     .filter(Boolean)
     .sort((a,b)=>a.actual-b.actual),
-    [trains,dir,station,nowSec,led]
+    [departures,dir,byHeading,nowSec,led]
   )
+
+  // ご案内（停車駅・待ち合わせ・乗り換え）は重いので、表示する列車の分だけ求めて使い回す
+  const guideCache=useMemo(()=>({trains,station,map:new Map()}),[trains,station])
+  const guideOf=x=>{
+    const key=(x.t.id||x.t.trainNo)+"@"+x.rowIndex
+    const {map}=guideCache
+    if(!map.has(key))map.set(key,{msg:nextMessage(x.t,guideCache.station,x.rowIndex),relations:relationMessage(x.t,guideCache.trains,x.rowIndex)})
+    return map.get(key)
+  }
 
   useEffect(()=>{
     const update=()=>{
@@ -257,9 +320,11 @@ export default function DepartureBoard(){
     }
   },[trains,cars,station,dir,virtual])
 
-  const groups=dir==="ALL"
-    ?[["Nobori","上り"],["Kudari","下り"]]
-    :[[dir,dir==="Nobori"?"上り":"下り"]]
+  const allGroups=byHeading
+    ?headings.map(h=>[h.key,h.label])
+    :[["Nobori","上り"],["Kudari","下り"]]
+  const groups=dir==="ALL"?allGroups:allGroups.filter(([key])=>key===dir)
+  const rowsOf=key=>upcoming.filter(x=>byHeading?x.heading===key:x.t.direction===key)
 
   const head=<PageHead
     crumbs={["閲覧"]}
@@ -276,7 +341,7 @@ export default function DepartureBoard(){
       <div className="ax-toolbar">
         <select className="ax-select" aria-label="駅" value={station} onChange={e=>setStation(e.target.value)}>{stations.map(x=><option key={x}>{x}</option>)}</select>
         <div className="ax-seg" role="group" aria-label="方面">
-          {[["ALL","すべて"],["Kudari","下り"],["Nobori","上り"]].map(([v,l])=><button type="button" key={v} className={dir===v?"on":""} onClick={()=>setDir(v)}>{l}</button>)}
+          {[["ALL","すべて"],...(byHeading?headings.map(h=>[h.key,h.label]):[["Kudari","下り"],["Nobori","上り"]])].map(([v,l])=><button type="button" key={v} className={dir===v?"on":""} onClick={()=>setDir(v)}>{l}</button>)}
         </div>
         <div className="ax-seg" role="group" aria-label="表示">
           {[["full","フルカラー"],["3color","3色LED"]].map(([v,l])=><button type="button" key={v} className={led===v?"on":""} onClick={()=>setLed(v)}>{l}</button>)}
@@ -292,9 +357,9 @@ export default function DepartureBoard(){
         {String(time.getHours()).padStart(2,"0")}:{String(time.getMinutes()).padStart(2,"0")}:{String(time.getSeconds()).padStart(2,"0")}
       </div>
       {groups.map(([key,title])=>{
-        const rows=upcoming.filter(x=>x.t.direction===key).slice(0,3)
+        const rows=rowsOf(key).slice(0,3).map(x=>({...x,...guideOf(x)}))
         return<section key={key}>
-          <h2>{dir==="ALL"?title:""}</h2>
+          <h2>{dir==="ALL"||byHeading?title:""}</h2>
           <div className={"departure-head "+(cars?"cars":"")}>
             <span>種別</span><span>発時刻</span><span>行先</span>
             {cars&&<span>両数</span>}
@@ -313,7 +378,7 @@ export default function DepartureBoard(){
                   <span className="departure-relation-text">
                     {x.relations.waitParts.map((item, i) => (
                       <span key={`wait-${i}`}>
-                        {i > 0 ? "、" : ""}{item.station}で
+                        {i > 0 ? "、" : ""}{item.station === station ? "当駅" : item.station}で
                         <span style={item.color ? { color: item.color } : undefined}>{item.type}</span>{" "}
                         {item.dest}行き{item.suffix}
                       </span>
@@ -325,7 +390,7 @@ export default function DepartureBoard(){
                   <span className="departure-relation-text">
                     {x.relations.connectionParts.map((item, i) => (
                       <span key={`connection-${i}`}>
-                        {i > 0 ? "、" : ""}{item.station}で
+                        {i > 0 ? "、" : ""}{item.station === station ? "当駅" : item.station}で
                         <span style={item.color ? { color: item.color } : undefined}>{item.type}</span>{" "}
                         {item.dest}行き
                       </span>
