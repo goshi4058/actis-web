@@ -1,0 +1,41 @@
+.ds-page { display: grid; gap: 16px; }
+.ds-sub { color: var(--ax-text-3); font-size: 12px; }
+.ds-error { color: var(--ax-red); font-size: 12px; }
+.ds-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ds-tabs > button { min-height: 34px; padding: 0 16px; border: 1px solid var(--ax-line-strong); border-radius: 999px; background: var(--ax-surface); color: var(--ax-text-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ds-tabs > button.on { border-color: var(--ax-accent); background: var(--ax-accent-weak); color: var(--ax-accent-text); }
+.ds-all { margin-left: auto; }
+.ds-section { display: grid; gap: 10px; padding: 16px 18px; }
+.ds-section h2 { margin: 0; font-size: 15px; }
+.ds-section p { margin: 0; }
+.ds-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.ds-input { width: 100%; min-height: 32px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--ax-line-strong); border-radius: var(--ax-radius-sm); background: var(--ax-surface); color: var(--ax-text); font: inherit; font-size: 13px; }
+.ds-textarea { padding: 6px 8px; resize: vertical; }
+.ds-switch, .ds-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.ds-messages { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.ds-messages li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 6px; }
+.ds-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.ds-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ds-chip { padding: 3px 10px; border: 1px dashed var(--ax-line-strong); border-radius: 999px; background: var(--ax-surface-2); color: var(--ax-text-2); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.ds-chip:hover { border-color: var(--ax-accent); color: var(--ax-accent-text); }
+.ds-row { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.ds-board-preview { overflow: hidden; padding: 8px 10px; border-radius: 6px; background: #000; color: #ffa500; font-family: "MS Gothic", monospace; font-size: 16px; font-weight: bold; white-space: nowrap; }
+.ds-ticker-track { display: inline-block; padding-left: 100%; animation: dsTicker linear infinite; }
+@keyframes dsTicker { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+.ds-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+.ds-template { display: grid; gap: 4px; padding: 10px; border: 1px solid var(--ax-line); border-radius: var(--ax-radius-sm); }
+.ds-template.is-changed { border-color: var(--ax-accent); }
+.ds-template-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.ds-link { margin-left: auto; padding: 0; border: 0; background: none; color: var(--ax-blue); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.ds-board-sample { padding: 4px 8px; border-radius: 4px; background: #000; color: #ffa500; font-family: "MS Gothic", monospace; font-size: 13px; }
+.ds-staff-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ds-staff-grid label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ax-text-2); }
+.ds-staff-grid .ds-wide { grid-column: 1 / -1; }
+.ds-staff-grid .ds-check { display: inline-flex; grid-column: 1 / -1; font-weight: 400; }
+.ds-staff-preview { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px; border: 1px solid var(--ax-line); border-radius: var(--ax-radius-sm); background: #fffdf7; }
+.ds-tag { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border: 1px solid #9aa7b3; border-radius: 3px; font-size: 12px; }
+.ds-tag.is-warn { border-color: #d9930d; }
+.ds-tag b { font-weight: 700; }
+.ds-tag-type { color: #c2410c; font-weight: 700; }
+.ds-save { position: sticky; bottom: 12px; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+@media (max-width: 800px) { .ds-staff-grid { grid-template-columns: 1fr; } .ds-all { margin-left: 0; } }

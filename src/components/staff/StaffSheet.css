@@ -564,3 +564,17 @@
   font-size: 12px;
   white-space: nowrap;
 }
+
+/* ---------- 自分で入れた記事・特記事項 ---------- */
+.sf-notes-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.sf-edit { padding: 1px 10px; border: 1px solid var(--sf-rule); border-radius: 4px; background: transparent; color: var(--sf-ink2); font: inherit; font-size: 12px; cursor: pointer; }
+.sf-edit-box { display: grid; gap: 6px; margin-top: 6px; }
+.sf-edit-box textarea, .sf-remark-input { width: 100%; box-sizing: border-box; padding: 4px 6px; border: 1px solid var(--sf-rule); border-radius: 4px; background: transparent; color: inherit; font: inherit; font-size: 13px; }
+.sf-remark-input { min-width: 6em; margin-top: 2px; font-size: 12px; }
+.sf-edit-hint { margin: 0; color: var(--sf-ink3); font-size: 11.5px; }
+.sf-edit-error { margin: 0; color: #c92a2a; font-size: 12px; }
+.sf-edit-actions { display: flex; justify-content: flex-end; gap: 6px; }
+.sf-edit-actions button { padding: 3px 12px; border: 1px solid var(--sf-rule); border-radius: 4px; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.sf-edit-actions .is-primary { border-color: #1f5fae; background: #1f5fae; color: #fff; }
+.sf-tag.is-custom { border-style: dashed; }
+@media print { .sf-edit, .sf-edit-box { display: none; } }

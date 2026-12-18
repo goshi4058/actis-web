@@ -16,6 +16,7 @@ const Account = lazy(() => import('./pages/Account.jsx'))
 const Admin = lazy(() => import('./pages/Admin.jsx'))
 const Datasets = lazy(() => import('./pages/Datasets.jsx'))
 const Fleet = lazy(() => import('./pages/Fleet.jsx'))
+const DisplaySettings = lazy(() => import('./pages/DisplaySettings.jsx'))
 const Diagram = lazy(() => import('./pages/Diagram.jsx'))
 const Home = lazy(() => import('./pages/Home.jsx'))
 const Lines = lazy(() => import('./pages/Lines.jsx'))
@@ -71,6 +72,14 @@ function App() {
                   element={
                     <AuthGuard>
                       <Account />
+                    </AuthGuard>
+                  }
+                />
+                <Route
+                  path="/display-settings"
+                  element={
+                    <AuthGuard>
+                      <DisplaySettings />
                     </AuthGuard>
                   }
                 />

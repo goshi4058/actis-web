@@ -1,0 +1,271 @@
+// 表示の設定: 発車標の文面（最下段の案内・ご案内のテンプレート）とスタフの文面（待避などの書き方・特記事項）
+import { useEffect, useMemo, useState } from "react"
+import { Link } from "react-router-dom"
+import PageHead from "../components/shell/PageHead.jsx"
+import { useDataset } from "../context/DatasetContext"
+import { datasetSiblings } from "../components/shell/navConfig"
+import { saveDatasetField } from "../utils/displaySettings"
+import { DEFAULT_TEMPLATES, PRESET_MESSAGES, TEMPLATE_FIELDS, fillText, templatesOf, tickerOf } from "../utils/boardText"
+import { STAFF_DEFAULTS, STAFF_PRESETS, fillStaffText, staffSettingsOf } from "../utils/staffText"
+import "./DisplaySettings.css"
+
+function BoardTab({ dataset, onSave }) {
+  const [templates, setTemplates] = useState(() => templatesOf(dataset?.boardSettings))
+  const [ticker, setTicker] = useState(() => tickerOf(dataset?.boardSettings))
+  const [newText, setNewText] = useState("")
+
+  const setTemplate = (key, value) => setTemplates(current => ({ ...current, [key]: value }))
+  const setMessage = (index, patch) => setTicker(current => ({ ...current, messages: current.messages.map((item, i) => (i === index ? { ...item, ...patch } : item)) }))
+  const moveMessage = (index, delta) => setTicker(current => {
+    const list = [...current.messages]
+    const target = index + delta
+    if (target < 0 || target >= list.length) return current
+    ;[list[index], list[target]] = [list[target], list[index]]
+    return { ...current, messages: list }
+  })
+  const removeMessage = index => setTicker(current => ({ ...current, messages: current.messages.filter((_, i) => i !== index) }))
+  const addMessage = text => {
+    const value = String(text || "").trim()
+    if (!value) return
+    setTicker(current => ({ ...current, messages: [...current.messages, { text: value, on: true }] }))
+  }
+  const unusedPresets = PRESET_MESSAGES.filter(text => !ticker.messages.some(item => item.text === text))
+
+  const save = () => {
+    // 既定と同じテンプレートは保存しない（あとで既定の文を直したときに付いてくるように）
+    const changed = Object.fromEntries(Object.entries(templates).filter(([key, value]) => value !== DEFAULT_TEMPLATES[key]))
+    return onSave("boardSettings", {
+      templates: Object.keys(changed).length ? changed : null,
+      ticker: { enabled: ticker.enabled, speed: ticker.speed, messages: ticker.messages.filter(item => item.text.trim()) },
+    })
+  }
+
+  const preview = ticker.messages.filter(item => item.on && item.text.trim()).map(item => item.text.trim()).join("　　　　")
+
+  return (
+    <>
+      <section className="ax-card ds-section">
+        <div className="ds-section-head">
+          <h2>最下段に流す案内</h2>
+          <label className="ds-switch">
+            <input type="checkbox" checked={ticker.enabled} onChange={event => setTicker({ ...ticker, enabled: event.target.checked })} />
+            <span>発車標の最下段に流す</span>
+          </label>
+        </div>
+        <p className="ds-sub">啓発の放送のような文を、発車標のいちばん下に右から左へ流します。チェックを外した文は流しません。</p>
+        <ul className="ds-messages">
+          {ticker.messages.map((item, index) => (
+            <li key={index}>
+              <input type="checkbox" checked={item.on} onChange={event => setMessage(index, { on: event.target.checked })} aria-label="この文を流す" />
+              <input className="ds-input" value={item.text} onChange={event => setMessage(index, { text: event.target.value })} aria-label={`${index + 1}番目の文`} />
+              <button type="button" className="ax-btn sm ghost" onClick={() => moveMessage(index, -1)} disabled={index === 0} aria-label="上へ">↑</button>
+              <button type="button" className="ax-btn sm ghost" onClick={() => moveMessage(index, 1)} disabled={index === ticker.messages.length - 1} aria-label="下へ">↓</button>
+              <button type="button" className="ax-btn sm ghost" onClick={() => removeMessage(index)}>消す</button>
+            </li>
+          ))}
+        </ul>
+        <div className="ds-add">
+          <input className="ds-input" value={newText} placeholder="自分で文を書いて追加" onChange={event => setNewText(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { addMessage(newText); setNewText("") } }} />
+          <button type="button" className="ax-btn sm" onClick={() => { addMessage(newText); setNewText("") }} disabled={!newText.trim()}>追加</button>
+        </div>
+        {unusedPresets.length > 0 && (
+          <div className="ds-presets">
+            <span className="ds-sub">よくある文から追加:</span>
+            {unusedPresets.map(text => (
+              <button type="button" key={text} className="ds-chip" onClick={() => addMessage(text)}>＋ {text}</button>
+            ))}
+          </div>
+        )}
+        <label className="ds-row">
+          <span>流れる速さ</span>
+          <input type="range" min="30" max="200" step="10" value={ticker.speed} onChange={event => setTicker({ ...ticker, speed: Number(event.target.value) })} />
+          <span className="ds-sub">{ticker.speed < 60 ? "ゆっくり" : ticker.speed > 120 ? "速い" : "ふつう"}</span>
+        </label>
+        {ticker.enabled && preview && (
+          <div className="ds-board-preview" aria-label="見本">
+            <span className="ds-ticker-track" style={{ animationDuration: `${Math.max(8, (preview.length * 18 + 800) / ticker.speed)}s` }}>{preview}</span>
+          </div>
+        )}
+      </section>
+
+      <section className="ax-card ds-section">
+        <div className="ds-section-head">
+          <h2>ご案内の文</h2>
+          <button type="button" className="ax-btn sm ghost" onClick={() => setTemplates({ ...DEFAULT_TEMPLATES })}>すべて既定に戻す</button>
+        </div>
+        <p className="ds-sub">発車標の「ご案内」欄の文です。<code>{"{駅}"}</code> のような部分に駅名などが入ります。<code>{"{種別}"}</code> は種別の色で表示されます。</p>
+        <div className="ds-templates">
+          {TEMPLATE_FIELDS.map(field => {
+            const value = templates[field.key] ?? ""
+            const changed = value !== DEFAULT_TEMPLATES[field.key]
+            return (
+              <div className={`ds-template ${changed ? "is-changed" : ""}`} key={field.key}>
+                <div className="ds-template-head">
+                  <b>{field.label}</b>
+                  {field.vars.length > 0 && <span className="ds-sub">使える: {field.vars.map(name => `{${name}}`).join(" ")}</span>}
+                  {changed && <button type="button" className="ds-link" onClick={() => setTemplate(field.key, DEFAULT_TEMPLATES[field.key])}>既定に戻す</button>}
+                </div>
+                <input className="ds-input" value={value} onChange={event => setTemplate(field.key, event.target.value)} placeholder={DEFAULT_TEMPLATES[field.key]} aria-label={field.label} />
+                {field.vars.length > 0 && (
+                  <div className="ds-board-sample">
+                    {fillText(value, field.sample)}
+                    {/* 待ち合わせ・乗り換えは結びの文まで続けて見せる */}
+                    {field.key === "waitPass" || field.key === "waitStop" ? templates.waitEnd : field.key === "connection" ? templates.connectionEnd : ""}
+                  </div>
+                )}
+                {(field.key === "waitEnd" || field.key === "connectionEnd") && (
+                  <div className="ds-board-sample">
+                    {fillText(field.key === "waitEnd" ? templates.waitStop : templates.connection, TEMPLATE_FIELDS.find(item => item.key === (field.key === "waitEnd" ? "waitStop" : "connection")).sample)}{value}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      </section>
+
+      <div className="ds-save"><SaveButton onSave={save} /></div>
+    </>
+  )
+}
+
+function StaffTab({ dataset, onSave }) {
+  const [settings, setSettings] = useState(() => staffSettingsOf(dataset))
+  const sample = { 列車番号: "1001", 種別: "快速", 行先: "久野山" }
+  const tagPreview = kind => {
+    const label = settings.labels[kind]
+    const usesLabel = settings.body.includes("{札}")
+    return {
+      label: usesLabel ? "" : label,
+      type: settings.showType ? sample.種別 : "",
+      body: fillStaffText(settings.body, { ...sample, 札: label }),
+    }
+  }
+
+  const save = () => onSave("staffSettings", {
+    labels: settings.labels,
+    body: settings.body,
+    showType: settings.showType,
+    commonNote: settings.commonNote.trim() || null,
+  })
+
+  return (
+    <>
+      <section className="ax-card ds-section">
+        <h2>待避・通過待ち・接続の書き方</h2>
+        <p className="ds-sub">スタフの記事欄に出る札です。</p>
+        <div className="ds-presets">
+          <span className="ds-sub">よくある形:</span>
+          {STAFF_PRESETS.map(preset => (
+            <button type="button" key={preset.id} className="ds-chip" onClick={() => setSettings(current => ({ ...current, ...preset.value, labels: { ...preset.value.labels } }))}>{preset.label}</button>
+          ))}
+        </div>
+        <div className="ds-staff-grid">
+          {[["wait", "待避（この列車が待つ）"], ["waitPass", "通過待ち"], ["connection", "接続"]].map(([key, label]) => (
+            <label key={key}>
+              <span>{label}の札</span>
+              <input className="ds-input" value={settings.labels[key]} placeholder={STAFF_DEFAULTS.labels[key]} onChange={event => setSettings({ ...settings, labels: { ...settings.labels, [key]: event.target.value } })} />
+            </label>
+          ))}
+          <label className="ds-wide">
+            <span>札のうしろの文（使える: {"{列車番号} {種別} {行先} {札}"}）</span>
+            <input className="ds-input" value={settings.body} placeholder={STAFF_DEFAULTS.body} onChange={event => setSettings({ ...settings, body: event.target.value })} />
+          </label>
+          <label className="ds-check">
+            <input type="checkbox" checked={settings.showType} onChange={event => setSettings({ ...settings, showType: event.target.checked })} />
+            <span>相手の種別を色付きで出す</span>
+          </label>
+        </div>
+        <div className="ds-staff-preview" aria-label="見本">
+          {["wait", "waitPass", "connection"].map(kind => {
+            const tag = tagPreview(kind)
+            return (
+              <span key={kind} className={`ds-tag ${kind !== "connection" ? "is-warn" : ""}`}>
+                {tag.label && <b>{tag.label}</b>}
+                {tag.type && <span className="ds-tag-type">{tag.type}</span>}
+                {tag.body && <span>{tag.body}</span>}
+              </span>
+            )
+          })}
+        </div>
+      </section>
+
+      <section className="ax-card ds-section">
+        <h2>すべての列車に出す特記事項</h2>
+        <p className="ds-sub">このダイヤのすべてのスタフの「特記事項」に出します。1行ごとに1項目です。列車ごとの記事・特記事項は、スタフの「編集」から書けます。</p>
+        <textarea className="ds-input ds-textarea" rows={4} value={settings.commonNote} placeholder="例: 鷗府〜新鷗府間 工事のため 45km/h 徐行" onChange={event => setSettings({ ...settings, commonNote: event.target.value })} />
+      </section>
+
+      <div className="ds-save"><SaveButton onSave={save} /></div>
+    </>
+  )
+}
+
+function SaveButton({ onSave }) {
+  const [state, setState] = useState("")
+  const run = async () => {
+    setState("saving")
+    try {
+      const result = await onSave()
+      setState(result?.shareFailed ? "shareFailed" : "saved")
+    } catch (error) {
+      setState(`error:${error.message}`)
+    }
+  }
+  return (
+    <>
+      {state === "saved" && <span className="ds-sub" role="status">保存しました</span>}
+      {state === "shareFailed" && <span className="ds-sub" role="status">保存しました（共有ページへの反映はできませんでした）</span>}
+      {state.startsWith("error:") && <span className="ds-error" role="alert">保存できませんでした：{state.slice(6)}</span>}
+      <button type="button" className="ax-btn primary" onClick={run} disabled={state === "saving"}>{state === "saving" ? "保存中…" : "保存"}</button>
+    </>
+  )
+}
+
+export default function DisplaySettings() {
+  const { datasets, selectedDataset, reloadDatasets } = useDataset()
+  const siblings = useMemo(() => datasetSiblings(datasets, selectedDataset), [datasets, selectedDataset])
+  const [tab, setTab] = useState("board")
+  const [all, setAll] = useState(true)
+  const [version, setVersion] = useState(0)
+  useEffect(() => { setVersion(value => value + 1) }, [selectedDataset?.id])
+
+  if (!selectedDataset) {
+    return (
+      <div className="ds-page">
+        <PageHead crumbs={["データ"]} title="表示の設定" />
+        <div className="ax-card ax-empty">ダイヤを選ぶと、そのダイヤの発車標とスタフの文面を変えられます。<Link to="/datasets">ダイヤ管理へ</Link></div>
+      </div>
+    )
+  }
+
+  const targets = all && siblings.length > 1 ? siblings : [selectedDataset]
+  const onSave = async (field, value) => {
+    const result = await saveDatasetField(targets, field, value)
+    await reloadDatasets?.(selectedDataset.id)
+    return result
+  }
+
+  return (
+    <div className="ds-page">
+      <PageHead
+        crumbs={["データ"]}
+        title="表示の設定"
+        description="発車標とスタフに出す文を、ダイヤごとに変えられます。共有URLから見る人にも同じ文で表示されます。"
+      />
+      <div className="ds-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === "board"} className={tab === "board" ? "on" : ""} onClick={() => setTab("board")}>発車標</button>
+        <button type="button" role="tab" aria-selected={tab === "staff"} className={tab === "staff" ? "on" : ""} onClick={() => setTab("staff")}>スタフ</button>
+        {siblings.length > 1 && (
+          <label className="ds-check ds-all">
+            <input type="checkbox" checked={all} onChange={event => setAll(event.target.checked)} />
+            <span>同じファイルのダイヤ（{siblings.map(item => item.diaName || item.name).join("・")}）にまとめて保存</span>
+          </label>
+        )}
+      </div>
+      {tab === "board"
+        ? <BoardTab key={`board-${version}`} dataset={selectedDataset} onSave={onSave} />
+        : <StaffTab key={`staff-${version}`} dataset={selectedDataset} onSave={onSave} />}
+    </div>
+  )
+}
