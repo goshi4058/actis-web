@@ -7,8 +7,29 @@ import PageHead from "../components/shell/PageHead.jsx"
 import { useDataset } from "../context/DatasetContext"
 import { useDataSource } from "../data/dataSource"
 import { formatDuration, formatTime } from "../utils/rosterCalc"
+import { buildSegments, lineOfTrain } from "../utils/branchLines"
 import { AUTO_DEFAULTS, dutyToRoster, generateRosters, normalizeConditions } from "../roster/autoRoster"
 import "./RosterAuto.css"
+
+// 路線を区間（本線・各支線）に分け、区間ごとの駅名にする
+function lineSections(lines, trains) {
+  const sections = []
+  lines.forEach(line => {
+    const stations = Array.isArray(line.stations) ? line.stations : []
+    const own = trains.filter(train => lineOfTrain(train, lines) === line)
+    const { ranges } = buildSegments(line, own)
+    if (ranges.length < 2) return
+    ranges.forEach(({ lo, hi }) => {
+      const names = []
+      for (let i = lo; i <= hi; i++) {
+        const name = String(stations[i]?.name || "").trim()
+        if (name && !names.includes(name)) names.push(name)
+      }
+      if (names.length >= 2) sections.push({ key: `${sections.length}`, label: `${names[0]}〜${names[names.length - 1]}`, names })
+    })
+  })
+  return sections
+}
 
 const newId = () => `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
 
@@ -56,12 +77,13 @@ function DutyRow({ duty }) {
         <td className="ax-num">{duty.signOffStation} {formatTime(duty.signOff)}</td>
         <td className="ax-num">{formatDuration(duty.duty)}</td>
         <td className="ax-num">{formatDuration(duty.drive)}</td>
-        <td className="ax-num">{trains.length}本{duty.breaks.length ? ` · 休憩${duty.breaks.length}` : ""}</td>
+        <td className="ax-num">{trains.length}本{duty.breaks.length ? ` · 休憩${duty.breaks.length}` : ""}{duty.deadheadIn || duty.deadheadOut ? " · 便乗あり" : ""}</td>
       </tr>
       {open && (
         <tr className="ra-duty-detail">
           <td colSpan={7}>
             <ol>
+              {duty.deadheadIn && <li className="ra-ride"><span className="ra-ride-tag">便乗</span>{duty.deadheadIn.legs.map(ride => <span key={ride.trainId} className="ra-seg"><b>{ride.trainNo}</b> {ride.from} {formatTime(ride.start)} → {ride.to} {formatTime(ride.end)}</span>)}</li>}
               {duty.pieces.map((piece, index) => {
                 const breakBefore = duty.breaks.find(item => item.end === piece.start)
                 return (
@@ -76,6 +98,7 @@ function DutyRow({ duty }) {
                   </li>
                 )
               })}
+              {duty.deadheadOut && <li className="ra-ride"><span className="ra-ride-tag">便乗</span>{duty.deadheadOut.legs.map(ride => <span key={ride.trainId} className="ra-seg"><b>{ride.trainNo}</b> {ride.from} {formatTime(ride.start)} → {ride.to} {formatTime(ride.end)}</span>)}</li>}
             </ol>
           </td>
         </tr>
@@ -90,6 +113,7 @@ export default function RosterAuto() {
   const source = useDataSource()
   const [trains, setTrains] = useState([])
   const [stations, setStations] = useState([])
+  const [sections, setSections] = useState([])
   const [loading, setLoading] = useState(true)
   const [conditions, setConditions] = useState(null)
   const [result, setResult] = useState(null)
@@ -111,7 +135,8 @@ export default function RosterAuto() {
       if (cancelled) return
       const trainList = Object.entries(trainSnap?.exists() ? trainSnap.val() : {}).map(([id, value]) => ({ ...value, id }))
       const names = []
-      Object.values(lineSnap?.exists() ? lineSnap.val() : {}).forEach(line => {
+      const lineList = Object.values(lineSnap?.exists() ? lineSnap.val() : {})
+      lineList.forEach(line => {
         (Array.isArray(line.stations) ? line.stations : []).forEach(station => {
           const name = String(station?.name || "").trim()
           if (name && !names.includes(name)) names.push(name)
@@ -119,6 +144,7 @@ export default function RosterAuto() {
       })
       setTrains(trainList)
       setStations(names)
+      setSections(lineSections(lineList, trainList))
       const base = saved?.exists() ? saved.val() : null
       setConditions(normalizeConditions(base || {
         ...AUTO_DEFAULTS,
@@ -243,6 +269,23 @@ export default function RosterAuto() {
                   <input type="checkbox" checked={district.stations.length === 0} onChange={event => setDistrict(district.id, { stations: event.target.checked ? [] : [...stations] })} />
                   <span>全線</span>
                 </label>
+                {district.stations.length > 0 && sections.length > 0 && (
+                  <div className="ra-sections">
+                    <span className="ra-sub">区間でまとめて選ぶ:</span>
+                    {sections.map(section => {
+                      const on = section.names.every(name => district.stations.includes(name))
+                      const toggle = () => {
+                        // 外すときは、ほかの選んである区間と共有する駅（分岐駅）は残す
+                        const keep = new Set(sections.filter(other => other !== section && other.names.every(name => district.stations.includes(name))).flatMap(other => other.names))
+                        const next = on
+                          ? district.stations.filter(name => !section.names.includes(name) || keep.has(name))
+                          : stations.filter(name => district.stations.includes(name) || section.names.includes(name))
+                        setDistrict(district.id, { stations: next })
+                      }
+                      return <button key={section.key} type="button" className={`ax-btn sm ${on ? "" : "ghost"}`} aria-pressed={on} onClick={toggle}>{section.label}</button>
+                    })}
+                  </div>
+                )}
                 {district.stations.length > 0 && <StationChips stations={stations} value={district.stations} onChange={value => setDistrict(district.id, { stations: value })} />}
                 {conditions.mode === "cover" && (
                   <div className="ra-row">
@@ -282,6 +325,15 @@ export default function RosterAuto() {
               <div className="ra-row">
                 <NumberField label="1行路の乗務時間の目安" value={conditions.targetDriveHours} onChange={value => set({ targetDriveHours: value })} unit="時間" step={0.5} hint="0 なら列車の量から自動" />
                 <NumberField label="これより短い行路はなるべく作らない" value={conditions.minDutyHours} onChange={value => set({ minDutyHours: value })} unit="時間" step={0.5} hint="拘束時間。0 なら自動" />
+              </div>
+            )}
+            <label className="ra-check">
+              <input type="checkbox" checked={conditions.allowDeadhead !== false} onChange={event => set({ allowDeadhead: event.target.checked })} />
+              <span>便乗してよい（担当範囲に出勤駅から出る列車がないときなどに、ほかの列車に客として乗って行き来する。乗務時間には数えない）</span>
+            </label>
+            {conditions.allowDeadhead !== false && (
+              <div className="ra-row">
+                <NumberField label="1回の便乗" value={conditions.maxDeadheadMinutes} onChange={value => set({ maxDeadheadMinutes: value })} unit="分まで" hint="乗り換え1回まで。0 で上限なし" />
               </div>
             )}
             <div className="ra-label">休憩できる駅</div>

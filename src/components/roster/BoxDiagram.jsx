@@ -91,6 +91,7 @@ function buildLayout(rows, stationOrder, alwaysStations = []) {
         t2: row.end,
         index: row.index,
         trainNo: row.train?.trainNo || row.item.trainNo || "",
+        ride: Boolean(row.item.deadhead),
         trainType: row.train?.typeShort || row.train?.type || "",
         color: trainTypeColor(row.train),
       })
@@ -213,7 +214,7 @@ function BoxDiagram({ analysis, stationOrder, alwaysStations = [], compact = fal
                 />
               )}
               {onSelect && <rect x={Math.min(s.x1, s.x2) - 6} y={s.y - 10} width={Math.abs(s.x2 - s.x1) + 12} height="52" className="rs-box-hitarea" />}
-              <line x1={s.x1} x2={s.x2} y1={s.y} y2={s.y} className="rs-box-move train" style={{ stroke: color }} />
+              <line x1={s.x1} x2={s.x2} y1={s.y} y2={s.y} className={`rs-box-move train ${s.ride ? "ride" : ""}`} style={{ stroke: color }} />
               <circle cx={s.x1} cy={s.y} r="3.2" className="rs-box-node" />
               <circle cx={s.x2} cy={s.y} r="3.2" className="rs-box-node" />
               {/* 発時刻は発駅側、着時刻は着駅側（どちらも線の上） */}
@@ -223,7 +224,7 @@ function BoxDiagram({ analysis, stationOrder, alwaysStations = [], compact = fal
               <g transform={`translate(${mid}, ${s.y + 7})`}>
                 <rect x="-27" y="0" width="54" height="32" rx="5" className="rs-box-label-bg" style={{ stroke: color }} />
                 <text y="14" textAnchor="middle" className="rs-box-no">{s.trainNo}</text>
-                <text y="26" textAnchor="middle" className="rs-box-type" style={{ fill: color }}>{s.trainType}</text>
+                <text y="26" textAnchor="middle" className="rs-box-type" style={{ fill: color }}>{s.ride ? "便乗" : s.trainType}</text>
               </g>
             </g>
           )

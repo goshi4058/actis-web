@@ -1139,6 +1139,7 @@ function Roster() {
                                 <div className="rs-row-title">
                                   <b className="ax-num">{row.train?.trainNo || row.item.trainNo || "—"}</b>
                                   <TypeBadge train={row.train} />
+                                  {row.item.deadhead && <span className="rs-ride-tag" title="乗務せずに客として移動">便乗</span>}
                                   <span className="rs-route">{row.from} → {row.to}</span>
                                   {row.train && (
                                     <span className="sub">
@@ -1149,6 +1150,10 @@ function Roster() {
                                 </div>
                                 {row.train && (
                                   <div className="rs-duty">
+                                    <label className="rs-ride">
+                                      <input type="checkbox" checked={Boolean(row.item.deadhead)} onChange={e => updateItem(row.index, { deadhead: e.target.checked || null })} />
+                                      便乗
+                                    </label>
                                     <label>
                                       乗務開始
                                       <select

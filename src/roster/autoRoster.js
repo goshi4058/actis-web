@@ -5,6 +5,7 @@
 // 2. ピースを、乗務区ごとの条件（担当範囲・出勤／退勤できる駅と時間・拘束／乗務／連続乗務の上限・休憩）を
 //    守りながらつないで行路にする
 //    - 全列車を埋める: 出勤駅から始まるピースを早い順に起点にして、できるだけ多くのピースを詰める
+//      （出勤駅で始まらない・終わらないピースは、ほかの列車に便乗して行き来する）
 //    - 枠を埋める: 「〇〇駅 7:00 出勤〜16:00 退勤」のような枠ごとに、入るピースを詰める
 // 3. 行路組み立てと同じ形（crewRosters の items）にする
 //
@@ -29,6 +30,8 @@ export const AUTO_DEFAULTS = {
   balance: true, // 行路の長さをそろえる（作ったあとに、行路のあいだで乗務を入れ替える）
   targetDriveHours: 0, // 1行路の乗務時間の目安。0 なら列車の量から自動
   minDutyHours: 0, // これより短い行路はなるべく作らない（ほかの行路にまとめる）。0 なら自動
+  allowDeadhead: true, // 出勤駅から乗務を始める駅まで・乗務を終えた駅から退勤駅まで、ほかの列車に便乗してよい
+  maxDeadheadMinutes: 60, // 1回の便乗の長さの上限（分）。0 なら上限なし
 }
 
 // 乗務区: { id, name, depots: [駅], stations: [駅]（空なら全駅）, signOnFrom: "4:30", signOnTo: "" }
@@ -57,7 +60,8 @@ export function normalizeConditions(input = {}) {
     signOff: frame.signOff || "",
   }))
   c.balance = c.balance !== false
-  for (const key of ["minConnection", "prepMinutes", "finishMinutes", "maxDutyHours", "maxDriveHours", "maxContinuousHours", "breakMinutes", "targetDriveHours", "minDutyHours"]) {
+  c.allowDeadhead = c.allowDeadhead !== false
+  for (const key of ["minConnection", "prepMinutes", "finishMinutes", "maxDutyHours", "maxDriveHours", "maxContinuousHours", "breakMinutes", "targetDriveHours", "minDutyHours", "maxDeadheadMinutes"]) {
     const value = Number(c[key])
     c[key] = Number.isFinite(value) && value >= 0 ? value : AUTO_DEFAULTS[key]
   }
@@ -176,92 +180,136 @@ function inRange(piece, district) {
   return piece.stations.every(name => allowed.has(name))
 }
 
-/**
- * 出発点から、条件を守ってピースを詰める。
- * state: { station, time（この時刻以降に発車できる）, signOn }
- * 戻り値: { pieces, breaks } か null（退勤できる駅で終われない）
- */
-function fillDuty({ c, district, state, pool, used, endStations, signOffBy = null, forcedFirst = null, target = 0 }) {
-  const endSet = new Set(endStations)
-  const breakSet = new Set(c.breakStations.length ? c.breakStations : c.changeStations)
-  const chosen = []
-  const breaks = []
-  let station = state.station
-  let time = state.time
-  let continuous = 0
-  let drive = 0
-  const maxDuty = c.maxDutyHours > 0 ? c.maxDutyHours * 60 : Infinity
-  const maxDrive = c.maxDriveHours > 0 ? c.maxDriveHours * 60 : Infinity
-  const maxContinuous = c.maxContinuousHours > 0 ? c.maxContinuousHours * 60 : Infinity
+// ---------------------------------------------------------
+// 便乗（乗務せずに客として移動する）
+// ---------------------------------------------------------
 
-  const tryPiece = (piece, isFirst) => {
-    if (used.has(piece.id) || piece.startStation !== station || !inRange(piece, district)) return null
-    const last = chosen[chosen.length - 1]
-    const continuing = last && piece.prevId === last.id
-    const gap = piece.start - time
-    const need = isFirst || continuing ? 0 : c.minConnection
-    if (gap < need) return null
-    const isBreak = !isFirst && gap >= c.breakMinutes && breakSet.has(station)
-    const nextContinuous = (isBreak || isFirst ? 0 : continuous + gap) + (piece.end - piece.start)
-    if (nextContinuous > maxContinuous) return null
-    if (drive + piece.drive > maxDrive) return null
-    const off = piece.end + c.finishMinutes
-    if (off - state.signOn > maxDuty) return null
-    if (signOffBy !== null && off > signOffBy) return null
-    return { isBreak, nextContinuous, continuing }
-  }
-
-  const take = (piece, check) => {
-    if (check.isBreak) breaks.push({ station, start: time, end: piece.start })
-    chosen.push(piece)
-    used.add(piece.id)
-    continuous = check.nextContinuous
-    drive += piece.drive
-    station = piece.endStation
-    time = piece.end
-  }
-
-  if (forcedFirst) {
-    const check = tryPiece(forcedFirst, true)
-    if (!check) return null
-    take(forcedFirst, check)
-  }
-
-  for (;;) {
-    // 目安の乗務時間に届いていて、退勤できる駅にいるなら、ここで終える（長さをそろえるため）
-    if (target > 0 && drive >= target && endSet.has(station)) break
-    let best = null
-    for (const piece of pool) {
-      if (piece.start < time) continue
-      const check = tryPiece(piece, chosen.length === 0)
-      if (!check) continue
-      // 同じ運用の続き（乗ったまま）を最優先、次に早く出る順
-      const score = [check.continuing ? 0 : 1, piece.start]
-      if (!best || score[0] < best.score[0] || (score[0] === best.score[0] && score[1] < best.score[1])) best = { piece, check, score }
+/** 駅から駅へ直通で乗れる列車: "発駅>着駅" → [{ trainId, trainNo, from, to, start, end }]（発時刻順） */
+export function buildRides(trains) {
+  const rides = new Map()
+  for (const train of trains) {
+    if (!train?.id) continue
+    const stops = stopStations(train)
+    for (let i = 0; i < stops.length - 1; i++) {
+      const start = stops[i].departure
+      if (start === null) continue
+      for (let j = i + 1; j < stops.length; j++) {
+        let end = stops[j].arrival ?? stops[j].departure
+        if (end === null) continue
+        if (end < start) end += 24 * 60
+        const key = `${stops[i].name}>${stops[j].name}`
+        if (!rides.has(key)) rides.set(key, [])
+        rides.get(key).push({ trainId: String(train.id), trainNo: String(train.trainNo || ""), from: stops[i].name, to: stops[j].name, start, end })
+      }
     }
-    if (!best) break
-    take(best.piece, best.check)
   }
+  rides.forEach(items => items.sort((x, y) => x.start - y.start))
+  return rides
+}
 
-  // 退勤できる駅で終わるところまで戻す（あとのピースは使わなかったことにする）
-  let keep = chosen.length
-  while (keep > 0 && !endSet.has(chosen[keep - 1].endStation)) keep--
-  for (const piece of chosen.slice(keep)) used.delete(piece.id)
-  if (keep === 0) return null
-  const pieces = chosen.slice(0, keep)
-  const lastEnd = pieces[pieces.length - 1].end
-  return { pieces, breaks: breaks.filter(item => item.end <= lastEnd) }
+// 駅ごとに、直通で行ける駅・直通で来られる駅
+function rideGraph(rides) {
+  const to = new Map()
+  const from = new Map()
+  for (const key of rides.keys()) {
+    const [a, b] = key.split(">")
+    if (!to.has(a)) to.set(a, new Set())
+    if (!from.has(b)) from.set(b, new Set())
+    to.get(a).add(b)
+    from.get(b).add(a)
+  }
+  return { to, from }
+}
+
+const journey = legs => ({ legs, from: legs[0].from, to: legs[legs.length - 1].to, start: legs[0].start, end: legs[legs.length - 1].end })
+const journeyOk = (c, item) => c.maxDeadheadMinutes <= 0 || item.end - item.start <= c.maxDeadheadMinutes
+
+// a から b へ、arriveBy までに着いて departAfter 以降に出る列車のうち、いちばん遅く出るもの
+function latestRide(c, a, b, departAfter, arriveBy) {
+  let best = null
+  for (const ride of c.rides?.get(`${a}>${b}`) || []) {
+    if (ride.start < departAfter) continue
+    if (ride.start > arriveBy) break
+    if (ride.end <= arriveBy && (!best || ride.start > best.start)) best = ride
+  }
+  return best
+}
+
+// a から b へ、departAfter 以降に出る列車のうち、いちばん早く着くもの
+function earliestRide(c, a, b, departAfter) {
+  let best = null
+  for (const ride of c.rides?.get(`${a}>${b}`) || []) {
+    if (ride.start < departAfter) continue
+    if (best && ride.start >= best.end) break
+    if (!best || ride.end < best.end) best = ride
+  }
+  return best
+}
+
+/**
+ * 出勤できる駅のどれかから to まで便乗する（直通か、途中で1回乗り換え）。
+ * arriveBy までに着き、なるべく遅く出るもの（拘束が短い）
+ */
+function rideIn(c, fromStations, to, arriveBy, departAfter) {
+  if (!c.rides) return null
+  let best = null
+  const consider = legs => {
+    const item = journey(legs)
+    if (journeyOk(c, item) && (!best || item.start > best.start || (item.start === best.start && legs.length < best.legs.length))) best = item
+  }
+  for (const from of fromStations) {
+    if (from === to) continue
+    const direct = latestRide(c, from, to, departAfter, arriveBy)
+    if (direct) consider([direct])
+    for (const mid of c.rideGraph.from.get(to) || []) {
+      if (mid === from || !c.rideGraph.to.get(from)?.has(mid)) continue
+      const second = latestRide(c, mid, to, departAfter, arriveBy)
+      if (!second) continue
+      const first = latestRide(c, from, mid, departAfter, second.start - c.minConnection)
+      if (first) consider([first, second])
+    }
+  }
+  return best
+}
+
+/** from から退勤できる駅のどれかへ便乗する（直通か、途中で1回乗り換え）。いちばん早く着くもの */
+function rideOut(c, from, toStations, departAfter) {
+  if (!c.rides) return null
+  let best = null
+  const consider = legs => {
+    const item = journey(legs)
+    if (journeyOk(c, item) && (!best || item.end < best.end || (item.end === best.end && legs.length < best.legs.length))) best = item
+  }
+  for (const to of toStations) {
+    if (from === to) continue
+    const direct = earliestRide(c, from, to, departAfter)
+    if (direct) consider([direct])
+    for (const mid of c.rideGraph.to.get(from) || []) {
+      if (mid === to || !c.rideGraph.from.get(to)?.has(mid)) continue
+      const first = earliestRide(c, from, mid, departAfter)
+      if (!first) continue
+      const second = earliestRide(c, mid, to, first.end + c.minConnection)
+      if (second) consider([first, second])
+    }
+  }
+  return best
 }
 
 // ---------------------------------------------------------
-// 行路を確かめる・ならす
+// 行路を確かめる・詰める・ならす
 // ---------------------------------------------------------
 
 /**
- * ピースの並びが1つの行路として成り立つか確かめ、休憩・時間を計算し直す。
- * 成り立たなければ null
+ * ピースの並びが1つの行路として成り立つか確かめ、便乗・休憩・時間を計算する。成り立たなければ null。
+ * 乗務を始める・終える駅が出勤・退勤できる駅でなければ、便乗でつなぐ（allowDeadhead のとき）。
+ * options:
+ *   startStations / endStations  出勤・退勤できる駅
+ *   openEnd     まだ詰めている途中（退勤できる駅で終わっていなくてよい）
+ *   signOnMin   これより前に出勤しない（枠）
+ *   signOffBy   これより後に退勤しない（枠）
+ *   signOnWindow 乗務区の出勤時間帯を守る
  */
-export function checkDuty(c, district, pieces, { endStations = district.depots, startStations = district.depots, signOnWindow = true } = {}) {
+export function checkDuty(c, district, pieces, { startStations = district.depots, endStations = district.depots, openEnd = false, signOnMin = null, signOffBy = null, signOnWindow = true } = {}) {
   if (!pieces.length) return null
   const breakSet = new Set(c.breakStations.length ? c.breakStations : c.changeStations)
   const maxDuty = c.maxDutyHours > 0 ? c.maxDutyHours * 60 : Infinity
@@ -269,16 +317,29 @@ export function checkDuty(c, district, pieces, { endStations = district.depots, 
   const maxContinuous = c.maxContinuousHours > 0 ? c.maxContinuousHours * 60 : Infinity
   const first = pieces[0]
   const last = pieces[pieces.length - 1]
-  if (!startStations.includes(first.startStation) || !endStations.includes(last.endStation)) return null
   if (!pieces.every(piece => inRange(piece, district))) return null
-  const signOn = first.start - c.prepMinutes
+
+  // 出勤と、乗務を始める駅までの便乗
+  let deadheadIn = null
+  let signOn = first.start - c.prepMinutes
+  const earliest = signOnMin ?? -Infinity
+  if (!startStations.includes(first.startStation)) {
+    if (!c.allowDeadhead) return null
+    deadheadIn = rideIn(c, startStations, first.startStation, first.start - c.minConnection, earliest + c.prepMinutes)
+    if (!deadheadIn) return null
+    signOn = deadheadIn.start - c.prepMinutes
+  } else if (signOn < earliest) {
+    return null
+  }
   if (signOnWindow) {
     const from = parseTime(district.signOnFrom)
     const to = parseTime(district.signOnTo)
     if ((from !== null && signOn < from) || (to !== null && signOn > to)) return null
   }
+
   const breaks = []
-  let continuous = first.end - first.start
+  // 便乗も連続して働いている時間に数える
+  let continuous = (deadheadIn ? first.start - deadheadIn.start : 0) + (first.end - first.start)
   let drive = first.drive
   if (continuous > maxContinuous) return null
   for (let i = 1; i < pieces.length; i++) {
@@ -298,9 +359,76 @@ export function checkDuty(c, district, pieces, { endStations = district.depots, 
     drive += piece.drive
     if (continuous > maxContinuous || drive > maxDrive) return null
   }
-  const signOff = last.end + c.finishMinutes
+
+  // 退勤と、乗務を終えた駅から退勤駅までの便乗
+  let deadheadOut = null
+  let signOff = last.end + c.finishMinutes
+  if (!openEnd && !endStations.includes(last.endStation)) {
+    if (!c.allowDeadhead) return null
+    deadheadOut = rideOut(c, last.endStation, endStations, last.end + c.minConnection)
+    if (!deadheadOut) return null
+    signOff = deadheadOut.end + c.finishMinutes
+  }
   if (signOff - signOn > maxDuty) return null
-  return { pieces, breaks, signOn, signOff, drive, duty: signOff - signOn }
+  if (signOffBy !== null && signOff > signOffBy) return null
+  return {
+    pieces,
+    breaks,
+    signOn,
+    signOff,
+    drive,
+    duty: signOff - signOn,
+    deadheadIn,
+    deadheadOut,
+    signOnStation: deadheadIn ? deadheadIn.from : first.startStation,
+    signOffStation: deadheadOut ? deadheadOut.to : last.endStation,
+  }
+}
+
+/**
+ * 条件を守ってピースを詰めて1つの行路にする。options は checkDuty と同じ。
+ * 戻り値: checkDuty の結果か null（どう詰めても退勤までつながらない）
+ */
+function fillDuty({ c, district, pool, used, options, forcedFirst = null, target = 0 }) {
+  const chosen = []
+  const open = { ...options, openEnd: true }
+  if (forcedFirst) {
+    if (used.has(forcedFirst.id) || !checkDuty(c, district, [forcedFirst], open)) return null
+    chosen.push(forcedFirst)
+  }
+  let drive = chosen.reduce((sum, piece) => sum + piece.drive, 0)
+
+  for (;;) {
+    // 目安の乗務時間に届いていて、ここで退勤できるなら終える（長さをそろえるため）
+    if (target > 0 && chosen.length && drive >= target && checkDuty(c, district, chosen, options)) break
+    const last = chosen[chosen.length - 1]
+    let best = null
+    for (const piece of pool) {
+      if (used.has(piece.id) || chosen.includes(piece)) continue
+      if (last && (piece.start < last.end || piece.startStation !== last.endStation)) continue
+      if (last && best && piece.start > best.piece.start && piece.prevId !== last.id) continue
+      const check = checkDuty(c, district, [...chosen, piece], open)
+      if (!check) continue
+      // 同じ運用の続き（乗ったまま）を最優先、最初は便乗なしで始められるもの、次に早く出る順
+      const score = [last && piece.prevId === last.id ? 0 : 1, check.deadheadIn ? 1 : 0, piece.start]
+      if (!best || score[0] - best.score[0] < 0 || (score[0] === best.score[0] && (score[1] - best.score[1] < 0 || (score[1] === best.score[1] && score[2] < best.score[2])))) {
+        best = { piece, score }
+      }
+    }
+    if (!best) break
+    chosen.push(best.piece)
+    drive += best.piece.drive
+  }
+
+  // 退勤できる（そのまま、または便乗で戻れる）ところまで戻す
+  for (let keep = chosen.length; keep > 0; keep--) {
+    const result = checkDuty(c, district, chosen.slice(0, keep), options)
+    if (result) {
+      result.pieces.forEach(piece => used.add(piece.id))
+      return result
+    }
+  }
+  return null
 }
 
 // ならし具合の点（小さいほどよい）: 行路の数を最優先に減らし、次に長さのばらつき・短すぎる行路を減らす
@@ -385,23 +513,13 @@ export function improveDuties(c, duties, leftover) {
   return { duties: current, leftover: rest }
 }
 
-function dutySummary(c, district, signOn, result, name) {
-  const first = result.pieces[0]
-  const last = result.pieces[result.pieces.length - 1]
-  const signOff = last.end + c.finishMinutes
+function dutySummary(district, result, name) {
   return {
+    ...result,
     name,
     district: district.id,
     districtName: district.name,
     districtObj: district,
-    signOnStation: first.startStation,
-    signOffStation: last.endStation,
-    signOn,
-    signOff,
-    duty: signOff - signOn,
-    drive: result.pieces.reduce((sum, piece) => sum + piece.drive, 0),
-    pieces: result.pieces,
-    breaks: result.breaks,
   }
 }
 
@@ -423,6 +541,8 @@ export function generateRosters(trains, conditions) {
     c.changeStations = [...ends]
   }
   const pieces = buildPieces(trains, c.changeStations)
+  c.rides = c.allowDeadhead ? buildRides(trains) : null
+  c.rideGraph = c.rides ? rideGraph(c.rides) : null
   const used = new Set()
   const duties = []
   const warnings = []
@@ -447,17 +567,23 @@ export function generateRosters(trains, conditions) {
       const result = fillDuty({
         c,
         district,
-        state: { station, time: signOn + c.prepMinutes, signOn },
         pool: pieces,
         used,
-        endStations: [station],
-        signOffBy: signOff !== null ? (signOff < signOn ? signOff + 24 * 60 : signOff) : null,
+        options: {
+          startStations: [station],
+          endStations: [station],
+          signOnMin: signOn,
+          signOffBy: signOff !== null ? (signOff < signOn ? signOff + 24 * 60 : signOff) : null,
+          signOnWindow: false,
+        },
       })
       if (!result) {
         warnings.push(`枠「${frame.name}」: 条件に合う列車がありませんでした`)
         continue
       }
-      duties.push({ ...dutySummary(c, district, signOn, result, frame.name), signOff: signOff ?? result.pieces.at(-1).end + c.finishMinutes, frame: true })
+      // 枠の出勤・退勤時刻をそのまま使う
+      const frameOff = signOff !== null ? (signOff < signOn ? signOff + 24 * 60 : signOff) : result.signOff
+      duties.push({ ...dutySummary(district, result, frame.name), signOn, signOff: frameOff, duty: frameOff - signOn, frame: true })
     }
   } else {
     // 1回目: 目安なしで詰めて行路の数を見る → 2回目: 乗務時間の目安を決めてそろえながら詰める
@@ -466,20 +592,19 @@ export function generateRosters(trains, conditions) {
       const list = []
       for (const district of c.districts) {
         if (!district.depots.length) continue
-        const from = parseTime(district.signOnFrom)
-        const to = parseTime(district.signOnTo)
-        const tried = new Set()
-        for (;;) {
-          const start = pieces.find(piece =>
-            !used.has(piece.id) && !tried.has(piece.id) &&
-            district.depots.includes(piece.startStation) && inRange(piece, district) &&
-            (from === null || piece.start - c.prepMinutes >= from) &&
-            (to === null || piece.start - c.prepMinutes <= to))
-          if (!start) break
-          tried.add(start.id)
-          const signOn = start.start - c.prepMinutes
-          const result = fillDuty({ c, district, state: { station: start.startStation, time: start.start, signOn }, pool: pieces, used, endStations: district.depots, forcedFirst: start, target })
-          if (result) list.push(dutySummary(c, district, signOn, result, ""))
+        // 1巡目: 出勤駅から始まるピースを起点に / 2巡目: 残ったピースを、便乗して行って始める
+        for (const viaRide of c.allowDeadhead ? [false, true] : [false]) {
+          const tried = new Set()
+          for (;;) {
+            const start = pieces.find(piece =>
+              !used.has(piece.id) && !tried.has(piece.id) &&
+              (viaRide || district.depots.includes(piece.startStation)) &&
+              checkDuty(c, district, [piece], { openEnd: true }))
+            if (!start) break
+            tried.add(start.id)
+            const result = fillDuty({ c, district, pool: pieces, used, options: {}, forcedFirst: start, target })
+            if (result) list.push(dutySummary(district, result, ""))
+          }
         }
       }
       return list
@@ -517,8 +642,9 @@ export function generateRosters(trains, conditions) {
 function uncoveredReason(piece, c) {
   const districts = c.districts.filter(district => inRange(piece, district))
   if (!districts.length) return "どの乗務区の担当範囲にも入っていません"
+  if (!c.allowDeadhead && !districts.some(district => district.depots.includes(piece.startStation))) return "出勤駅から始まらず、便乗もしない設定です"
   if (piece.drive > c.maxContinuousHours * 60 && c.maxContinuousHours > 0) return "1回の乗務が連続乗務の上限より長いです（交代できる駅を足してください）"
-  return "出勤駅から始まる行路につながりませんでした"
+  return c.allowDeadhead ? "出勤駅からも便乗でもつながりませんでした（便乗の上限を延ばすか、出勤駅を足してください）" : "出勤駅から始まる行路につながりませんでした"
 }
 
 function stats(trains, pieces, used) {
@@ -544,6 +670,18 @@ function stats(trains, pieces, used) {
 /** 1つの行路を crewRosters の形に（下書き） */
 export function dutyToRoster(duty, trainsById, now = Date.now()) {
   const items = [{ type: "report", station: duty.signOnStation, time: formatTime(duty.signOn) }]
+  const rideItem = ride => {
+    const stops = stopStations(trainsById.get(ride.trainId))
+    return {
+      type: "train",
+      trainId: ride.trainId,
+      trainNo: ride.trainNo,
+      startDutyStation: ride.from !== stops[0]?.name ? ride.from : "",
+      endDutyStation: ride.to !== stops[stops.length - 1]?.name ? ride.to : "",
+      deadhead: true,
+    }
+  }
+  duty.deadheadIn?.legs.forEach(ride => items.push(rideItem(ride)))
   let breakIndex = 0
   duty.pieces.forEach(piece => {
     while (breakIndex < duty.breaks.length && duty.breaks[breakIndex].end <= piece.start) {
@@ -563,6 +701,7 @@ export function dutyToRoster(duty, trainsById, now = Date.now()) {
       })
     })
   })
+  duty.deadheadOut?.legs.forEach(ride => items.push(rideItem(ride)))
   items.push({ type: "finish", station: duty.signOffStation, time: formatTime(duty.signOff) })
   return {
     name: duty.name,

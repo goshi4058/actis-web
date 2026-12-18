@@ -157,3 +157,74 @@ test("行路の長さをそろえる: 行路の数は増やさずに、短い行
     assert.equal(analysis.counts.error, 0, duty.name)
   }
 })
+
+// 本線 A〜B〜C と、B から分かれる支線 B〜E。支線区は A に出勤し、支線（B〜E）だけを担当する
+function branchTrains() {
+  const list = []
+  const make = (id, no, unyo, stops) => list.push({
+    id, trainNo: no, unyo,
+    stations: stops.map(([name, arr, dep]) => ({ name, arrival: arr === null ? "" : hm(arr), departure: dep === null ? "" : hm(dep) })),
+  })
+  // 本線（A→C / C→A）を 30 分ごと
+  for (let i = 0; i < 30; i++) {
+    const t = 5 * 60 + i * 30
+    make(`m_d${i}`, `M${i}`, "", [["A", null, t], ["B", t + 10, t + 11], ["C", t + 25, null]])
+    make(`m_u${i}`, `M1${i}`, "", [["C", null, t], ["B", t + 14, t + 15], ["A", t + 25, null]])
+  }
+  // 支線 B⇔E を1運用で往復（片道 20 分、折返し 10 分）
+  let t = 6 * 60
+  for (let i = 0; i < 16; i++) {
+    const down = i % 2 === 0
+    make(`b${i}`, `B${i}`, "支線01", down ? [["B", null, t], ["E", t + 20, null]] : [["E", null, t], ["B", t + 20, null]])
+    t += 30
+  }
+  return list
+}
+
+test("便乗: 担当範囲（支線）に出勤駅がなくても、本線の列車に便乗して行き来する", () => {
+  const all = branchTrains()
+  const map = new Map(all.map(train => [train.id, train]))
+  const branchOnly = all.filter(train => train.id.startsWith("b"))
+  const base = {
+    mode: "cover",
+    districts: [{ id: "s", name: "支線区", depots: ["A"], stations: ["B", "E"] }],
+    changeStations: ["B", "E"],
+    maxDutyHours: 9, maxDriveHours: 7, maxContinuousHours: 4, breakMinutes: 40,
+  }
+  // 便乗なし → 出勤駅 A から始まる支線の列車がないので何も作れない
+  const none = generateRosters(all, { ...base, allowDeadhead: false })
+  assert.equal(none.duties.length, 0)
+  // 便乗あり → 支線の列車がすべて入る
+  const result = generateRosters(all, base)
+  assert.ok(result.duties.length > 0)
+  const covered = new Set(result.duties.flatMap(duty => duty.pieces.flatMap(piece => piece.segments.map(s => s.trainId))))
+  for (const train of branchOnly) assert.ok(covered.has(train.id), `${train.trainNo} が入っていない`)
+  // 本線の列車は乗務しない（担当範囲外）
+  assert.ok([...covered].every(id => id.startsWith("b")))
+  for (const duty of result.duties) {
+    assert.equal(duty.signOnStation, "A")
+    assert.equal(duty.signOffStation, "A")
+    assert.ok(duty.deadheadIn && duty.deadheadOut)
+    assert.ok(duty.duty <= 9 * 60)
+    // 行路組み立ての形: 便乗は deadhead 付きの列車で、乗務時間には数えない
+    const roster = dutyToRoster(duty, map)
+    const rides = roster.items.filter(item => item.deadhead)
+    assert.ok(rides.length >= 2)
+    assert.equal(rides[0].endDutyStation, "B")
+    const analysis = analyzeRoster(roster, map)
+    assert.equal(analysis.stats.driving, duty.drive)
+    assert.ok(analysis.stats.deadhead > 0)
+  }
+})
+
+test("便乗: 1回の便乗の長さの上限を超えるなら使わない", () => {
+  const all = branchTrains()
+  const result = generateRosters(all, {
+    mode: "cover",
+    districts: [{ id: "s", name: "支線区", depots: ["A"], stations: ["B", "E"] }],
+    changeStations: ["B", "E"],
+    maxDeadheadMinutes: 5, // A→B は 10 分かかる
+  })
+  assert.equal(result.duties.length, 0)
+  assert.match(result.uncovered.find(item => item.piece.startStation === "E" || item.piece.endStation === "E").reason, /便乗/)
+})

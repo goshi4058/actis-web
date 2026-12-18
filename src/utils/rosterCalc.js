@@ -3,7 +3,8 @@
 //
 // 行路データ（users/{uid}/datasets/{id}/crewRosters/{rosterId}）の形はこれまでどおり:
 //   { name, crewType, items: [...], createdAt, updatedAt }
-//   列車:   { type: "train", trainId, trainNo, startDutyStation, endDutyStation }
+//   列車:   { type: "train", trainId, trainNo, startDutyStation, endDutyStation, deadhead? }
+//           deadhead: true は便乗（乗務せず客として移動）。乗務時間と列車の担当には数えない
 //   その他: { type: "report" | "finish" | "break" | "wait" | "change", station, time, endTime?, note? }
 // endTime / note は v0.3.0 で追加した任意項目。
 // =========================================================
@@ -355,7 +356,10 @@ export function analyzeRoster(roster, trainsById, settings = DEFAULT_ROSTER_SETT
   const dutyEnd = finishTime ?? lastTrainEnd
 
   const driving = trainRows.reduce((sum, row) => (
-    row.start !== null && row.end !== null && !row.segment?.invalid ? sum + Math.max(0, row.end - row.start) : sum
+    !row.item.deadhead && row.start !== null && row.end !== null && !row.segment?.invalid ? sum + Math.max(0, row.end - row.start) : sum
+  ), 0)
+  const deadhead = trainRows.reduce((sum, row) => (
+    row.item.deadhead && row.start !== null && row.end !== null && !row.segment?.invalid ? sum + Math.max(0, row.end - row.start) : sum
   ), 0)
 
   const breakMinutes = rows.reduce((sum, row) => (
@@ -376,8 +380,9 @@ export function analyzeRoster(roster, trainsById, settings = DEFAULT_ROSTER_SETT
     dutyEstimated: reportTime === null || finishTime === null,
     duty,
     driving,
+    deadhead,
     breakMinutes,
-    trainCount: trainRows.length,
+    trainCount: trainRows.filter(row => !row.item.deadhead).length,
     startStation: (reports[0]?.from) || trainRows[0]?.from || "",
     endStation: (finishes[0]?.from) || trainRows[trainRows.length - 1]?.to || "",
   }
@@ -404,7 +409,8 @@ export function analyzeCoverage(rosters, trains) {
 
   rosters.forEach(roster => {
     rosterItems(roster).forEach(item => {
-      if (item.type !== "train") {
+      // 便乗は担当に数えない
+      if (item.type !== "train" || item.deadhead) {
         return
       }
       const key = String(item.trainId)
