@@ -137,3 +137,23 @@ test("行路組み立ての形にすると、自動チェックで重なり・�
     assert.equal(analysis.counts.warn, 0, `${duty.name}: ${all.filter(issue => issue.level === "warn").map(issue => issue.message || issue.text).join(" / ")}`)
   }
 })
+
+test("行路の長さをそろえる: 行路の数は増やさずに、短い行路を減らす", () => {
+  const many = makeTrains({ operations: 4, trips: 24 })
+  const options = { districts: [district], changeStations: ["A", "D"], breakMinutes: 40 }
+  const plain = generateRosters(many, { ...options, balance: false })
+  const even = generateRosters(many, { ...options, balance: true })
+  assert.equal(even.uncovered.length, plain.uncovered.length)
+  assert.ok(even.duties.length <= plain.duties.length)
+  const spread = result => {
+    const lengths = result.duties.map(duty => duty.duty)
+    return Math.max(...lengths) - Math.min(...lengths)
+  }
+  assert.ok(spread(even) < spread(plain), `${spread(even)} < ${spread(plain)}`)
+  // そろえたあとも、行路組み立ての自動チェックで誤りが出ない
+  const allById = new Map(many.map(train => [train.id, train]))
+  for (const duty of even.duties) {
+    const analysis = analyzeRoster(dutyToRoster(duty, allById, 0), allById, { minConnection: 5, maxDutyHours: 9 })
+    assert.equal(analysis.counts.error, 0, duty.name)
+  }
+})

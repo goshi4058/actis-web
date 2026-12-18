@@ -274,6 +274,16 @@ export default function RosterAuto() {
               <NumberField label="連続乗務" value={conditions.maxContinuousHours} onChange={value => set({ maxContinuousHours: value })} unit="時間まで" step={0.5} hint="これを超える前に休憩を入れる" />
               <NumberField label="休憩" value={conditions.breakMinutes} onChange={value => set({ breakMinutes: value })} unit="分以上" />
             </div>
+            <label className="ra-check">
+              <input type="checkbox" checked={conditions.balance !== false} onChange={event => set({ balance: event.target.checked })} />
+              <span>行路の長さをそろえる（短い行路や、上限いっぱいの行路が偏らないようにする）</span>
+            </label>
+            {conditions.balance !== false && (
+              <div className="ra-row">
+                <NumberField label="1行路の乗務時間の目安" value={conditions.targetDriveHours} onChange={value => set({ targetDriveHours: value })} unit="時間" step={0.5} hint="0 なら列車の量から自動" />
+                <NumberField label="これより短い行路はなるべく作らない" value={conditions.minDutyHours} onChange={value => set({ minDutyHours: value })} unit="時間" step={0.5} hint="拘束時間。0 なら自動" />
+              </div>
+            )}
             <div className="ra-label">休憩できる駅</div>
             <StationChips stations={stations} value={conditions.breakStations} onChange={value => set({ breakStations: value })} emptyLabel="選ばないときは、交代できる駅" />
           </section>
