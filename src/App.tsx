@@ -17,6 +17,7 @@ const Admin = lazy(() => import('./pages/Admin.jsx'))
 const Datasets = lazy(() => import('./pages/Datasets.jsx'))
 const Fleet = lazy(() => import('./pages/Fleet.jsx'))
 const DisplaySettings = lazy(() => import('./pages/DisplaySettings.jsx'))
+const RosterAuto = lazy(() => import('./pages/RosterAuto.jsx'))
 const Diagram = lazy(() => import('./pages/Diagram.jsx'))
 const Home = lazy(() => import('./pages/Home.jsx'))
 const Lines = lazy(() => import('./pages/Lines.jsx'))
@@ -137,6 +138,14 @@ function App() {
                     <AdminGuard>
                       <CouplingExperiment />
                     </AdminGuard>
+                  }
+                />
+                <Route
+                  path="/roster/auto"
+                  element={
+                    <BetaGuard>
+                      <RosterAuto />
+                    </BetaGuard>
                   }
                 />
                 <Route

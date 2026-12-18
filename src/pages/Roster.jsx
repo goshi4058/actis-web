@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom"
 import { readDatasetSnapshot } from "../data/datasetStore"
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { get, push, ref, remove, set, update } from "firebase/database"
@@ -744,6 +745,9 @@ function Roster() {
           <button type="button" className="ax-btn" onClick={() => setPrintTarget("all")} disabled={rosters.length === 0}>
             <Icon name="staff" size={16} />全行路を印刷
           </button>
+          <Link className="ax-btn" to="/roster/auto">
+            <Icon name="flask" size={16} />条件から自動で作る
+          </Link>
           <button type="button" className="ax-btn primary" onClick={createRoster} disabled={saving || !selectedDatasetId}>
             <Icon name="plus" size={16} />行路を作成
           </button>
@@ -984,6 +988,7 @@ function Roster() {
                       >
                         <span className="rs-list-top">
                           <b>{roster.name || "名称未設定"}</b>
+                          {roster.draft && <span className="rs-draft-tag" title="自動で作った下書き">下書き</span>}
                           <IssueBadge counts={analysis.counts} />
                         </span>
                         <span className="rs-list-sub ax-num">
@@ -1078,6 +1083,11 @@ function Roster() {
                     <div className="ax-actions">
                       <button type="button" className="ax-btn ghost sm" onClick={() => { setNameDraft(selectedRoster.name || ""); setRenaming(true) }}>名前を変更</button>
                       <button type="button" className="ax-btn ghost sm" onClick={duplicateRoster}>複製</button>
+                      {selectedRoster.draft && (
+                        <button type="button" className="ax-btn sm primary" onClick={() => writeRoster(selectedRoster.id, { draft: null })} title="自動で作った下書きを、ふつうの行路にする">
+                          下書きを確定
+                        </button>
+                      )}
                       <button type="button" className="ax-btn sm" onClick={() => setPrintTarget(selectedRoster.id)}>
                         <Icon name="staff" size={14} />行路表を印刷
                       </button>

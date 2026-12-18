@@ -420,3 +420,4 @@
 .rs-settings .rs-box-stations-list input { width: auto; height: auto; padding: 0; }
 .rs-box-stations-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 10px; }
 @media (max-width: 640px) { .rs-box-stations-panel { right: auto; left: 0; } }
+.rs-draft-tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;background:#fff4d6;color:#8a5a00;font-size:10.5px;font-weight:700;line-height:18px;vertical-align:1px}

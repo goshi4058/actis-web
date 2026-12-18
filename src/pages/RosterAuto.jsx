@@ -1,0 +1,385 @@
+// 行路の自動生成: 条件を決めて行路を作り、行路組み立てに下書きとして入れる
+import { useEffect, useMemo, useState } from "react"
+import { Link, useNavigate } from "react-router-dom"
+import { get, push, ref, update } from "firebase/database"
+import { auth, database } from "../firebase/config"
+import PageHead from "../components/shell/PageHead.jsx"
+import { useDataset } from "../context/DatasetContext"
+import { useDataSource } from "../data/dataSource"
+import { formatDuration, formatTime } from "../utils/rosterCalc"
+import { AUTO_DEFAULTS, dutyToRoster, generateRosters, normalizeConditions } from "../roster/autoRoster"
+import "./RosterAuto.css"
+
+const newId = () => `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
+
+function StationChips({ stations, value, onChange, emptyLabel }) {
+  const selected = new Set(value)
+  return (
+    <div className="ra-chips">
+      {stations.map(name => (
+        <button
+          type="button"
+          key={name}
+          className={selected.has(name) ? "on" : ""}
+          onClick={() => onChange(selected.has(name) ? value.filter(item => item !== name) : stations.filter(item => selected.has(item) || item === name))}
+        >
+          {name}
+        </button>
+      ))}
+      {value.length === 0 && emptyLabel && <span className="ra-sub">{emptyLabel}</span>}
+    </div>
+  )
+}
+
+function NumberField({ label, value, onChange, unit, step = 1, hint }) {
+  return (
+    <label className="ra-field">
+      <span>{label}</span>
+      <span className="ra-num">
+        <input type="number" min="0" step={step} value={value} onChange={event => onChange(Number(event.target.value))} />
+        {unit}
+      </span>
+      {hint && <small className="ra-sub">{hint}</small>}
+    </label>
+  )
+}
+
+function DutyRow({ duty }) {
+  const [open, setOpen] = useState(false)
+  const trains = duty.pieces.flatMap(piece => piece.segments)
+  return (
+    <>
+      <tr className="ra-duty" onClick={() => setOpen(!open)}>
+        <td><b>{duty.name}</b></td>
+        <td>{duty.districtName}</td>
+        <td className="ax-num">{duty.signOnStation} {formatTime(duty.signOn)}</td>
+        <td className="ax-num">{duty.signOffStation} {formatTime(duty.signOff)}</td>
+        <td className="ax-num">{formatDuration(duty.duty)}</td>
+        <td className="ax-num">{formatDuration(duty.drive)}</td>
+        <td className="ax-num">{trains.length}本{duty.breaks.length ? ` · 休憩${duty.breaks.length}` : ""}</td>
+      </tr>
+      {open && (
+        <tr className="ra-duty-detail">
+          <td colSpan={7}>
+            <ol>
+              {duty.pieces.map((piece, index) => {
+                const breakBefore = duty.breaks.find(item => item.end === piece.start)
+                return (
+                  <li key={piece.id}>
+                    {breakBefore && <span className="ra-break">休憩 {breakBefore.station} {formatTime(breakBefore.start)}–{formatTime(breakBefore.end)}</span>}
+                    {piece.segments.map(segment => (
+                      <span key={segment.trainId + segment.from} className="ra-seg">
+                        <b>{segment.trainNo}</b> {segment.from} {formatTime(segment.start)} → {segment.to} {formatTime(segment.end)}
+                      </span>
+                    ))}
+                    {index < duty.pieces.length - 1 && !duty.breaks.find(item => item.end === duty.pieces[index + 1].start) && piece.chain === duty.pieces[index + 1].chain && <span className="ra-sub">（そのまま乗り継ぎ）</span>}
+                  </li>
+                )
+              })}
+            </ol>
+          </td>
+        </tr>
+      )}
+    </>
+  )
+}
+
+export default function RosterAuto() {
+  const navigate = useNavigate()
+  const { selectedDatasetId } = useDataset()
+  const source = useDataSource()
+  const [trains, setTrains] = useState([])
+  const [stations, setStations] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [conditions, setConditions] = useState(null)
+  const [result, setResult] = useState(null)
+  const [replace, setReplace] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState("")
+  const [bulk, setBulk] = useState({ count: 6, station: "", start: "5:30", interval: 60, hours: 9 })
+
+  // 列車・駅と、前に使った条件を読む
+  useEffect(() => {
+    if (!selectedDatasetId) return undefined
+    let cancelled = false
+    setLoading(true)
+    setResult(null)
+    ;(async () => {
+      const [trainSnap, lineSnap] = await Promise.all([source.read("trains"), source.read("lines")])
+      const user = auth.currentUser
+      const saved = user ? await get(ref(database, `users/${user.uid}/datasets/${selectedDatasetId}/rosterAuto`)) : null
+      if (cancelled) return
+      const trainList = Object.entries(trainSnap?.exists() ? trainSnap.val() : {}).map(([id, value]) => ({ ...value, id }))
+      const names = []
+      Object.values(lineSnap?.exists() ? lineSnap.val() : {}).forEach(line => {
+        (Array.isArray(line.stations) ? line.stations : []).forEach(station => {
+          const name = String(station?.name || "").trim()
+          if (name && !names.includes(name)) names.push(name)
+        })
+      })
+      setTrains(trainList)
+      setStations(names)
+      const base = saved?.exists() ? saved.val() : null
+      setConditions(normalizeConditions(base || {
+        ...AUTO_DEFAULTS,
+        districts: [{ id: newId(), name: "乗務区1", depots: names.slice(0, 1), stations: [], signOnFrom: "", signOnTo: "" }],
+      }))
+      setLoading(false)
+    })().catch(error => {
+      if (!cancelled) {
+        setMessage(`読み込めませんでした：${error.message}`)
+        setLoading(false)
+      }
+    })
+    return () => { cancelled = true }
+  }, [selectedDatasetId, source])
+
+  const trainsById = useMemo(() => new Map(trains.map(train => [String(train.id), train])), [trains])
+  const set = patch => setConditions(current => ({ ...current, ...patch }))
+  const setDistrict = (id, patch) => set({ districts: conditions.districts.map(item => (item.id === id ? { ...item, ...patch } : item)) })
+  const setFrame = (index, patch) => set({ frames: conditions.frames.map((item, i) => (i === index ? { ...item, ...patch } : item)) })
+
+  const run = () => {
+    setMessage("")
+    setResult(generateRosters(trains, conditions))
+    // 条件はダイヤごとに覚えておく（次に開いたとき用）
+    const user = auth.currentUser
+    if (user) update(ref(database), { [`users/${user.uid}/datasets/${selectedDatasetId}/rosterAuto`]: conditions }).catch(() => {})
+  }
+
+  const addBulkFrames = () => {
+    const start = String(bulk.start).match(/^(\d{1,2}):(\d{2})$/)
+    if (!start) return
+    const base = Number(start[1]) * 60 + Number(start[2])
+    const station = bulk.station || conditions.districts[0]?.depots[0] || stations[0] || ""
+    const offset = conditions.frames.length
+    const fmt = minutes => `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")}`
+    const frames = Array.from({ length: Math.max(1, Number(bulk.count) || 1) }, (_, index) => {
+      const on = base + index * (Number(bulk.interval) || 0)
+      return { name: `${offset + index + 1}行路`, district: conditions.districts[0]?.id || "", station, signOn: fmt(on), signOff: fmt(on + Math.round((Number(bulk.hours) || 8) * 60)) }
+    })
+    set({ frames: [...conditions.frames, ...frames] })
+  }
+
+  const save = async () => {
+    const user = auth.currentUser
+    if (!user || !result?.duties.length) return
+    setSaving(true)
+    setMessage("")
+    try {
+      const base = `users/${user.uid}/datasets/${selectedDatasetId}/crewRosters`
+      const updates = {}
+      if (replace) {
+        const current = await get(ref(database, base))
+        Object.entries(current.exists() ? current.val() : {}).forEach(([id, roster]) => {
+          if (roster?.draft && roster?.generated) updates[`${base}/${id}`] = null
+        })
+      }
+      const now = Date.now()
+      result.duties.forEach(duty => {
+        const key = push(ref(database, base)).key
+        updates[`${base}/${key}`] = dutyToRoster(duty, trainsById, now)
+      })
+      await update(ref(database), updates)
+      setMessage(`${result.duties.length} 行路を下書きとして入れました`)
+    } catch (error) {
+      setMessage(`保存できませんでした：${error.message}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const head = (
+    <PageHead
+      crumbs={["乗務", "行路組み立て"]}
+      title="行路の自動生成"
+      description="条件を決めて行路を自動で作り、行路組み立てに下書きとして入れます。入れたあとは行路組み立てで手直しできます。"
+      actions={<Link className="ax-btn" to="/roster">行路組み立てへ</Link>}
+    />
+  )
+
+  if (!selectedDatasetId) return <div className="ra-page">{head}<div className="ax-card ax-empty">ヘッダーでダイヤを選択してください。</div></div>
+  if (loading || !conditions) return <div className="ra-page">{head}<div className="ax-card ax-empty">{message || "読み込み中…"}</div></div>
+
+  const districtOptions = conditions.districts.map(item => <option key={item.id} value={item.id}>{item.name}</option>)
+
+  return (
+    <div className="ra-page">
+      {head}
+      <div className="ra-layout">
+        <div className="ra-conditions">
+          <section className="ax-card ra-section">
+            <h2>作り方</h2>
+            <label className="ra-radio">
+              <input type="radio" checked={conditions.mode === "cover"} onChange={() => set({ mode: "cover" })} />
+              <span><b>全列車を埋める</b><small className="ra-sub">出勤駅から出る列車を早い順に起点にして、できるだけ多くの列車を行路に入れます。行路の数は自動です</small></span>
+            </label>
+            <label className="ra-radio">
+              <input type="radio" checked={conditions.mode === "frames"} onChange={() => set({ mode: "frames" })} />
+              <span><b>行路の枠を決めて中身を埋める</b><small className="ra-sub">「〇〇駅 7:00 出勤〜16:00 退勤」のような枠を先に作り、その時間に入る列車を自動で入れます</small></span>
+            </label>
+            <label className="ra-field">
+              <span>行路の名前</span>
+              <span className="ra-num"><input value={conditions.namePrefix} onChange={event => set({ namePrefix: event.target.value })} style={{ width: 80 }} />1、{conditions.namePrefix}2…</span>
+              {conditions.mode === "frames" && <small className="ra-sub">枠を埋めるときは枠の名前を使います</small>}
+            </label>
+          </section>
+
+          <section className="ax-card ra-section">
+            <div className="ra-head">
+              <h2>乗務区</h2>
+              <button type="button" className="ax-btn sm" onClick={() => set({ districts: [...conditions.districts, { id: newId(), name: `乗務区${conditions.districts.length + 1}`, depots: [], stations: [], signOnFrom: "", signOnTo: "" }] })}>＋ 乗務区を追加</button>
+            </div>
+            {conditions.districts.map(district => (
+              <div className="ra-district" key={district.id}>
+                <div className="ra-head">
+                  <input className="ra-name" value={district.name} onChange={event => setDistrict(district.id, { name: event.target.value })} aria-label="乗務区の名前" />
+                  {conditions.districts.length > 1 && <button type="button" className="ax-btn sm ghost" onClick={() => set({ districts: conditions.districts.filter(item => item.id !== district.id) })}>消す</button>}
+                </div>
+                <div className="ra-label">出勤・退勤できる駅</div>
+                <StationChips stations={stations} value={district.depots} onChange={value => setDistrict(district.id, { depots: value })} emptyLabel="1つ以上選んでください" />
+                <div className="ra-label">担当範囲（乗務できる駅）</div>
+                <label className="ra-check">
+                  <input type="checkbox" checked={district.stations.length === 0} onChange={event => setDistrict(district.id, { stations: event.target.checked ? [] : [...stations] })} />
+                  <span>全線</span>
+                </label>
+                {district.stations.length > 0 && <StationChips stations={stations} value={district.stations} onChange={value => setDistrict(district.id, { stations: value })} />}
+                {conditions.mode === "cover" && (
+                  <div className="ra-row">
+                    <label className="ra-field"><span>出勤できる時刻（から）</span><input type="time" value={district.signOnFrom} onChange={event => setDistrict(district.id, { signOnFrom: event.target.value })} /></label>
+                    <label className="ra-field"><span>（まで）</span><input type="time" value={district.signOnTo} onChange={event => setDistrict(district.id, { signOnTo: event.target.value })} /></label>
+                  </div>
+                )}
+              </div>
+            ))}
+          </section>
+
+          <section className="ax-card ra-section">
+            <h2>交代と乗継ぎ</h2>
+            <div className="ra-label">交代できる駅</div>
+            <StationChips stations={stations} value={conditions.changeStations} onChange={value => set({ changeStations: value })} emptyLabel="選ばないときは、出勤駅と運用の始発・終着の駅" />
+            <small className="ra-sub">ここにない駅で折り返すときは、乗務員はそのまま次の列車に乗ります。途中駅を選ぶと、列車の途中でも交代します。</small>
+            <div className="ra-row">
+              <NumberField label="乗継ぎの最低時間" value={conditions.minConnection} onChange={value => set({ minConnection: value })} unit="分" hint="同じ編成にそのまま乗るときは0分" />
+              <NumberField label="出勤から発車まで" value={conditions.prepMinutes} onChange={value => set({ prepMinutes: value })} unit="分" />
+              <NumberField label="到着から退勤まで" value={conditions.finishMinutes} onChange={value => set({ finishMinutes: value })} unit="分" />
+            </div>
+          </section>
+
+          <section className="ax-card ra-section">
+            <h2>時間の上限と休憩</h2>
+            <div className="ra-row">
+              <NumberField label="拘束時間" value={conditions.maxDutyHours} onChange={value => set({ maxDutyHours: value })} unit="時間まで" step={0.5} hint="出勤〜退勤。0 で上限なし" />
+              <NumberField label="乗務時間（合計）" value={conditions.maxDriveHours} onChange={value => set({ maxDriveHours: value })} unit="時間まで" step={0.5} />
+              <NumberField label="連続乗務" value={conditions.maxContinuousHours} onChange={value => set({ maxContinuousHours: value })} unit="時間まで" step={0.5} hint="これを超える前に休憩を入れる" />
+              <NumberField label="休憩" value={conditions.breakMinutes} onChange={value => set({ breakMinutes: value })} unit="分以上" />
+            </div>
+            <div className="ra-label">休憩できる駅</div>
+            <StationChips stations={stations} value={conditions.breakStations} onChange={value => set({ breakStations: value })} emptyLabel="選ばないときは、交代できる駅" />
+          </section>
+
+          {conditions.mode === "frames" && (
+            <section className="ax-card ra-section">
+              <h2>行路の枠</h2>
+              <table className="ra-frames">
+                <thead><tr><th>名前</th><th>乗務区</th><th>出勤・退勤の駅</th><th>出勤</th><th>退勤</th><th /></tr></thead>
+                <tbody>
+                  {conditions.frames.map((frame, index) => (
+                    <tr key={index}>
+                      <td><input value={frame.name} onChange={event => setFrame(index, { name: event.target.value })} /></td>
+                      <td><select value={frame.district} onChange={event => setFrame(index, { district: event.target.value })}>{districtOptions}</select></td>
+                      <td>
+                        <select value={frame.station} onChange={event => setFrame(index, { station: event.target.value })}>
+                          <option value="">—</option>
+                          {stations.map(name => <option key={name}>{name}</option>)}
+                        </select>
+                      </td>
+                      <td><input type="time" value={frame.signOn} onChange={event => setFrame(index, { signOn: event.target.value })} /></td>
+                      <td><input type="time" value={frame.signOff} onChange={event => setFrame(index, { signOff: event.target.value })} /></td>
+                      <td><button type="button" className="ax-btn sm ghost" onClick={() => set({ frames: conditions.frames.filter((_, i) => i !== index) })}>消す</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="ra-bulk">
+                <span>まとめて追加:</span>
+                <select value={bulk.station} onChange={event => setBulk({ ...bulk, station: event.target.value })}>
+                  <option value="">（出勤駅）</option>
+                  {stations.map(name => <option key={name}>{name}</option>)}
+                </select>
+                <input type="time" value={bulk.start} onChange={event => setBulk({ ...bulk, start: event.target.value })} aria-label="最初の出勤" />
+                <span>から</span>
+                <input type="number" min="0" value={bulk.interval} onChange={event => setBulk({ ...bulk, interval: event.target.value })} style={{ width: 60 }} aria-label="間隔" />
+                <span>分ごとに</span>
+                <input type="number" min="1" value={bulk.count} onChange={event => setBulk({ ...bulk, count: event.target.value })} style={{ width: 50 }} aria-label="数" />
+                <span>枠、長さ</span>
+                <input type="number" min="1" step="0.5" value={bulk.hours} onChange={event => setBulk({ ...bulk, hours: event.target.value })} style={{ width: 50 }} aria-label="長さ" />
+                <span>時間</span>
+                <button type="button" className="ax-btn sm" onClick={addBulkFrames}>追加</button>
+              </div>
+            </section>
+          )}
+
+          <div className="ra-run">
+            <button type="button" className="ax-btn primary" onClick={run} disabled={!trains.length}>この条件で作る</button>
+            <span className="ra-sub">列車 {trains.length} 本</span>
+          </div>
+        </div>
+
+        <div className="ra-result">
+          {!result ? (
+            <div className="ax-card ax-empty">左の条件を決めて「この条件で作る」を押すと、ここに結果が出ます。何度でも作り直せます。</div>
+          ) : (
+            <>
+              <section className="ax-card ra-section">
+                <h2>結果</h2>
+                <div className="ra-stats">
+                  <div><span>行路</span><b>{result.duties.length}</b></div>
+                  <div><span>行路に入った列車</span><b>{result.stats.covered} / {result.stats.trains}</b></div>
+                  <div><span>一部だけ</span><b>{result.stats.partial}</b></div>
+                  <div><span>入らなかった乗務</span><b className={result.uncovered.length ? "warn" : ""}>{result.uncovered.length}</b></div>
+                </div>
+                {result.warnings.map(text => <p key={text} className="ra-warn">{text}</p>)}
+                <label className="ra-check">
+                  <input type="checkbox" checked={replace} onChange={event => setReplace(event.target.checked)} />
+                  <span>前に自動で作った下書き（まだ確定していないもの）を消して入れ直す</span>
+                </label>
+                <div className="ra-run">
+                  <button type="button" className="ax-btn primary" onClick={save} disabled={saving || !result.duties.length}>{saving ? "入れています…" : "行路組み立てに下書きで入れる"}</button>
+                  {message && <span className="ra-sub" role="status">{message}</span>}
+                  {message.endsWith("入れました") && <button type="button" className="ax-btn" onClick={() => navigate("/roster")}>行路組み立てを開く →</button>}
+                </div>
+              </section>
+
+              {result.duties.length > 0 && (
+                <section className="ax-card ra-section">
+                  <h2>作った行路 <small className="ra-sub">行をクリックで中身</small></h2>
+                  <table className="ra-duties">
+                    <thead><tr><th>名前</th><th>乗務区</th><th>出勤</th><th>退勤</th><th>拘束</th><th>乗務</th><th>本数</th></tr></thead>
+                    <tbody>{result.duties.map(duty => <DutyRow key={duty.name + duty.signOn} duty={duty} />)}</tbody>
+                  </table>
+                </section>
+              )}
+
+              {result.uncovered.length > 0 && (
+                <section className="ax-card ra-section">
+                  <h2>行路に入らなかった乗務</h2>
+                  <ul className="ra-uncovered">
+                    {result.uncovered.slice(0, 40).map(({ piece, reason }) => (
+                      <li key={piece.id}>
+                        <b className="ax-num">{piece.segments.map(segment => segment.trainNo).join("→")}</b>{" "}
+                        {piece.startStation} {formatTime(piece.start)} → {piece.endStation} {formatTime(piece.end)}
+                        <span className="ra-sub">　{reason}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {result.uncovered.length > 40 && <p className="ra-sub">ほか {result.uncovered.length - 40} 件</p>}
+                </section>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
