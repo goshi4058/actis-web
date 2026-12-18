@@ -39,3 +39,4 @@
 .ds-tag-type { color: #c2410c; font-weight: 700; }
 .ds-save { position: sticky; bottom: 12px; display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 @media (max-width: 800px) { .ds-staff-grid { grid-template-columns: 1fr; } .ds-all { margin-left: 0; } }
+.ds-guide-row { grid-template-columns: auto minmax(0, 1fr) auto auto !important; font-size: 13px; }

@@ -52,6 +52,35 @@ export const DEFAULT_TICKER = {
   messages: PRESET_MESSAGES.slice(0, 3).map(text => ({ text, on: true })),
 }
 
+// ご案内に出す文の順番。stops=停車駅、wait=待ち合わせ・通過待ち、connection=乗り換え
+export const GUIDE_PARTS = [
+  { key: "wait", label: "待ち合わせ・通過待ち", sample: "中町で快速 久野山行きの通過待ちをいたします。" },
+  { key: "connection", label: "乗り換え", sample: "織本で普通 宮之橋行きにお乗り換えができます。" },
+  { key: "stops", label: "停車駅", sample: "停車駅は、織本までの各駅と、久野山です" },
+]
+
+export const DEFAULT_GUIDE = {
+  order: [{ key: "wait", on: true }, { key: "connection", on: true }, { key: "stops", on: true }],
+  // 停車駅は、待ち合わせ・乗り換えの案内がないときだけ出す（これまでの出し方）
+  stopsOnlyAlone: true,
+  joiner: "　",
+}
+
+export function guideOf(settings) {
+  const saved = settings?.guide && typeof settings.guide === "object" ? settings.guide : {}
+  const savedOrder = Array.isArray(saved.order) ? saved.order : Object.values(saved.order || {})
+  const order = savedOrder
+    .filter(item => item && GUIDE_PARTS.some(part => part.key === item.key))
+    .map(item => ({ key: item.key, on: item.on !== false }))
+  // 足りないもの（あとで増えた項目など）は後ろに足す
+  DEFAULT_GUIDE.order.forEach(item => { if (!order.some(entry => entry.key === item.key)) order.push({ ...item }) })
+  return {
+    order,
+    stopsOnlyAlone: saved.stopsOnlyAlone !== undefined ? saved.stopsOnlyAlone !== false : DEFAULT_GUIDE.stopsOnlyAlone,
+    joiner: typeof saved.joiner === "string" ? saved.joiner : DEFAULT_GUIDE.joiner,
+  }
+}
+
 export function templatesOf(settings) {
   const custom = settings?.templates && typeof settings.templates === "object" ? settings.templates : {}
   const result = { ...DEFAULT_TEMPLATES }

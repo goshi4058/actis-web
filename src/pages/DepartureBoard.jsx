@@ -6,7 +6,7 @@ import PageHead from "../components/shell/PageHead.jsx"
 import "./DepartureBoard.css"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
 import { buildSegments, departureRowIndex, headingOf, lineOfTrain } from "../utils/branchLines"
-import { DEFAULT_TEMPLATES, fillText, templateParts, templatesOf, tickerOf } from "../utils/boardText"
+import { DEFAULT_TEMPLATES, fillText, guideOf as guideSettingsOf, templateParts, templatesOf, tickerOf } from "../utils/boardText"
 
 const sec=v=>{
   const s=String(v??"").replace(/[^0-9]/g,"");if(!s)return -1
@@ -204,6 +204,7 @@ export default function DepartureBoard(){
   const {selectedDatasetId,selectedDataset}=useDataset()
   const tpl=useMemo(()=>templatesOf(selectedDataset?.boardSettings),[selectedDataset])
   const ticker=useMemo(()=>tickerOf(selectedDataset?.boardSettings),[selectedDataset])
+  const guide=useMemo(()=>guideSettingsOf(selectedDataset?.boardSettings),[selectedDataset])
   const source=useDataSource()
   const [lines,setLines]=useState([])
   const [trains,setTrains]=useState([])
@@ -430,9 +431,13 @@ export default function DepartureBoard(){
             <span>{x.track||"—"}</span>
             <span className="departure-message">
               <span className="departure-message-track">
-                {x.relations.waitParts.length === 0 && x.relations.connectionParts.length === 0 && x.msg}
-                {x.relations.waitParts.length > 0 && (
-                  <span className="departure-relation-text">
+                {(() => {
+                  // ご案内の文を、表示の設定の順番で並べる
+                  const hasRelation = x.relations.waitParts.length > 0 || x.relations.connectionParts.length > 0
+                  const parts = guide.order.filter(item => item.on).map(item => {
+                    if (item.key === "stops") return x.msg && (!guide.stopsOnlyAlone || !hasRelation) ? <span key="stops">{x.msg}</span> : null
+                    if (item.key === "wait") return x.relations.waitParts.length > 0 ? (
+                      <span key="wait" className="departure-relation-text">
                     {x.relations.waitParts.map((item, i) => (
                       <span key={`wait-${i}`}>
                         {i > 0 ? tpl.separator : ""}
@@ -445,9 +450,9 @@ export default function DepartureBoard(){
                     ))}
                     <span>{tpl.waitEnd}</span>
                   </span>
-                )}
-                {x.relations.connectionParts.length > 0 && (
-                  <span className="departure-relation-text">
+                    ) : null
+                    if (item.key === "connection") return x.relations.connectionParts.length > 0 ? (
+                      <span key="connection" className="departure-relation-text">
                     {x.relations.connectionParts.map((item, i) => (
                       <span key={`connection-${i}`}>
                         {i > 0 ? tpl.separator : ""}
@@ -460,7 +465,11 @@ export default function DepartureBoard(){
                     ))}
                     <span>{tpl.connectionEnd}</span>
                   </span>
-                )}
+                    ) : null
+                    return null
+                  }).filter(Boolean)
+                  return parts.flatMap((part, i) => (i > 0 ? [<span key={`j${i}`}>{guide.joiner}</span>, part] : [part]))
+                })()}
               </span>
             </span>
           </div>)}

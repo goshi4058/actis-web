@@ -5,7 +5,7 @@ import PageHead from "../components/shell/PageHead.jsx"
 import { useDataset } from "../context/DatasetContext"
 import { datasetSiblings } from "../components/shell/navConfig"
 import { saveDatasetField } from "../utils/displaySettings"
-import { DEFAULT_TEMPLATES, PRESET_MESSAGES, TEMPLATE_FIELDS, fillText, templatesOf, tickerOf } from "../utils/boardText"
+import { DEFAULT_GUIDE, DEFAULT_TEMPLATES, GUIDE_PARTS, PRESET_MESSAGES, TEMPLATE_FIELDS, fillText, guideOf, templatesOf, tickerOf } from "../utils/boardText"
 import { STAFF_DEFAULTS, STAFF_PRESETS, fillStaffText, staffSettingsOf } from "../utils/staffText"
 import "./DisplaySettings.css"
 
@@ -13,6 +13,19 @@ function BoardTab({ dataset, onSave }) {
   const [templates, setTemplates] = useState(() => templatesOf(dataset?.boardSettings))
   const [ticker, setTicker] = useState(() => tickerOf(dataset?.boardSettings))
   const [newText, setNewText] = useState("")
+  const [guide, setGuide] = useState(() => guideOf(dataset?.boardSettings))
+  const moveGuide = (index, delta) => setGuide(current => {
+    const order = [...current.order]
+    const target = index + delta
+    if (target < 0 || target >= order.length) return current
+    ;[order[index], order[target]] = [order[target], order[index]]
+    return { ...current, order }
+  })
+  const guidePreview = guide.order
+    .filter(item => item.on && !(item.key === "stops" && guide.stopsOnlyAlone))
+    .map(item => GUIDE_PARTS.find(part => part.key === item.key)?.sample)
+    .filter(Boolean)
+    .join(guide.joiner)
 
   const setTemplate = (key, value) => setTemplates(current => ({ ...current, [key]: value }))
   const setMessage = (index, patch) => setTicker(current => ({ ...current, messages: current.messages.map((item, i) => (i === index ? { ...item, ...patch } : item)) }))
@@ -37,6 +50,7 @@ function BoardTab({ dataset, onSave }) {
     return onSave("boardSettings", {
       templates: Object.keys(changed).length ? changed : null,
       ticker: { enabled: ticker.enabled, speed: ticker.speed, messages: ticker.messages.filter(item => item.text.trim()) },
+      guide: { order: guide.order, stopsOnlyAlone: guide.stopsOnlyAlone, joiner: guide.joiner },
     })
   }
 
@@ -86,6 +100,39 @@ function BoardTab({ dataset, onSave }) {
             <span className="ds-ticker-track" style={{ animationDuration: `${Math.max(8, (preview.length * 18 + 800) / ticker.speed)}s` }}>{preview}</span>
           </div>
         )}
+      </section>
+
+      <section className="ax-card ds-section">
+        <div className="ds-section-head">
+          <h2>ご案内の順番</h2>
+          <button type="button" className="ax-btn sm ghost" onClick={() => setGuide({ ...DEFAULT_GUIDE, order: DEFAULT_GUIDE.order.map(item => ({ ...item })) })}>既定に戻す</button>
+        </div>
+        <p className="ds-sub">「ご案内」欄に出す文の順番です。上から順に続けて流れます。チェックを外したものは出しません。</p>
+        <ul className="ds-messages">
+          {guide.order.map((item, index) => (
+            <li key={item.key} className="ds-guide-row">
+              <input type="checkbox" checked={item.on} onChange={event => setGuide(current => ({ ...current, order: current.order.map((entry, i) => (i === index ? { ...entry, on: event.target.checked } : entry)) }))} aria-label="出す" />
+              <span>{index + 1}. {GUIDE_PARTS.find(part => part.key === item.key)?.label}</span>
+              <button type="button" className="ax-btn sm ghost" onClick={() => moveGuide(index, -1)} disabled={index === 0} aria-label="上へ">↑</button>
+              <button type="button" className="ax-btn sm ghost" onClick={() => moveGuide(index, 1)} disabled={index === guide.order.length - 1} aria-label="下へ">↓</button>
+            </li>
+          ))}
+        </ul>
+        <label className="ds-check">
+          <input type="checkbox" checked={guide.stopsOnlyAlone} onChange={event => setGuide({ ...guide, stopsOnlyAlone: event.target.checked })} />
+          <span>停車駅は、待ち合わせ・乗り換えの案内がない列車だけに出す</span>
+        </label>
+        <label className="ds-row">
+          <span>文と文のあいだ</span>
+          <select className="ds-input" style={{ width: "auto" }} value={guide.joiner} onChange={event => setGuide({ ...guide, joiner: event.target.value })}>
+            <option value="　">全角スペース</option>
+            <option value="　　">全角スペース2つ</option>
+            <option value="">つなげる</option>
+            <option value=" / ">スラッシュ（ / ）</option>
+          </select>
+        </label>
+        {guidePreview && <div className="ds-board-sample">{guidePreview}</div>}
+        {guide.stopsOnlyAlone && guide.order.find(item => item.key === "stops")?.on && <small className="ds-sub">（停車駅は、待ち合わせ・乗り換えのない列車でだけ出ます）</small>}
       </section>
 
       <section className="ax-card ds-section">
