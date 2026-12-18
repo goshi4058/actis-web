@@ -372,6 +372,8 @@ export function checkDuty(c, district, pieces, { startStations = district.depots
       const need = piece.prevId === previous.id ? 0 : c.minConnection
       if (gap < need) return null
       wait(piece.startStation, previous.end, piece.start)
+      // 同じ列車の途中で区切っただけなら、停車時間も乗務時間に数える（行路組み立てと同じ数え方）
+      if (piece.segments[0]?.trainId === previous.segments[previous.segments.length - 1]?.trainId) drive += gap
       links.push(null)
     } else {
       // 別の駅から始まるピース: 便乗で送り込む
@@ -738,6 +740,12 @@ export function dutyToRoster(duty, trainsById, now = Date.now()) {
     duty.links?.[index]?.legs.forEach(ride => add(ride.start, rideItem(ride)))
     piece.segments.forEach(segment => {
       const stops = stopStations(trainsById.get(segment.trainId))
+      // 同じ列車の続き（途中の交代できる駅で区切っただけ）は1つの項目にまとめる
+      const last = events[events.length - 1]?.item
+      if (last && last.type === "train" && !last.deadhead && last.trainId === segment.trainId && last.endDutyStation === segment.from && !duty.breaks.some(item => item.end === segment.start)) {
+        last.endDutyStation = segment.to !== stops[stops.length - 1]?.name ? segment.to : ""
+        return
+      }
       add(segment.start, {
         type: "train",
         trainId: segment.trainId,

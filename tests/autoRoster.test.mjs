@@ -134,6 +134,7 @@ test("便乗で送り込む: 乗務を終えた駅に次の列車がなければ
   // 時刻順に並んでいる
   const times = analysis.rows.filter(row => row.item.type === "train").map(row => row.start)
   assert.deepEqual(times, [...times].sort((a, b) => a - b))
+  assert.deepEqual([...analysis.issues, ...analysis.rows.flatMap(row => row.issues)].filter(issue => issue.level !== "info").map(issue => issue.text), [])
 })
 
 test("出勤時間の幅を外れるピースからは行路を始めない", () => {
@@ -250,6 +251,7 @@ test("便乗: 担当範囲（支線）に出勤駅がなくても、本線の列
     const analysis = analyzeRoster(roster, map)
     assert.equal(analysis.stats.driving, duty.drive)
     assert.ok(analysis.stats.deadhead > 0)
+    assert.deepEqual([...analysis.issues, ...analysis.rows.flatMap(row => row.issues)].filter(issue => issue.level !== "info").map(issue => issue.text), [])
   }
 })
 
@@ -263,4 +265,44 @@ test("便乗: 1回の便乗の長さの上限を超えるなら使わない", ()
   })
   assert.equal(result.duties.length, 0)
   assert.match(result.uncovered.find(item => item.piece.startStation === "E" || item.piece.endStation === "E").reason, /便乗/)
+})
+
+// 作った行路が、行路組み立てのチェック（警告・エラー）に引っかからない
+function checkProblems(list, conditions, settings = { minConnection: 5, maxDutyHours: 9 }) {
+  const map = new Map(list.map(train => [train.id, train]))
+  const result = generateRosters(list, conditions)
+  const problems = result.duties.flatMap(duty => {
+    const analysis = analyzeRoster(dutyToRoster(duty, map), map, settings)
+    return [...analysis.issues, ...analysis.rows.flatMap(row => row.issues)].filter(issue => issue.level !== "info").map(issue => `${duty.name}: ${issue.text}`)
+  })
+  return { result, problems }
+}
+
+test("行路組み立てのチェック: 途中駅で交代・夜（4:00 をまたぐ出勤）・範囲の分割でも警告なし", () => {
+  const cases = [
+    [makeTrains({ trips: 24 }), { districts: [district], changeStations: ["A", "B", "D"] }],
+    [makeTrains({ trips: 30, start: 17 * 60 }), { districts: [{ ...district, depots: ["A", "D"] }], changeStations: ["A", "D"] }],
+    [makeTrains({ trips: 24 }), { districts: [{ ...district, stations: ["A", "B", "C"] }, { id: "d", name: "D", depots: ["D"], stations: ["C", "D"] }], changeStations: ["A", "D"] }],
+  ]
+  for (const [list, conditions] of cases) {
+    const { result, problems } = checkProblems(list, conditions)
+    assert.ok(result.duties.length > 0)
+    assert.deepEqual(problems, [])
+  }
+})
+
+test("行路組み立てのチェック: 同じ運用の短い折返し（2分）にそのまま乗るのは注意にしない", () => {
+  const list = []
+  for (let op = 0; op < 3; op++) {
+    let t = 6 * 60 + op * 20
+    for (let i = 0; i < 20; i++) {
+      const down = i % 2 === 0
+      const stops = down ? [["A", null, t], ["D", t + 30, null]] : [["D", null, t], ["A", t + 30, null]]
+      list.push({ id: `t${op}_${i}`, trainNo: `${op}${i}`, unyo: `0${op}`, stations: stops.map(([name, arr, dep]) => ({ name, arrival: arr === null ? "" : hm(arr), departure: dep === null ? "" : hm(dep) })) })
+      t += 32
+    }
+  }
+  const { result, problems } = checkProblems(list, { districts: [district], changeStations: ["A"] })
+  assert.ok(result.duties.length > 0)
+  assert.deepEqual(problems, [])
 })

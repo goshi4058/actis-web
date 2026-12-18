@@ -70,3 +70,7 @@ span.ra-ride { display: block; margin-bottom: 2px; }
 .ra-link, .ra-link:hover { min-height: 0;  padding: 0; border: 0; background: none; color: var(--ax-accent); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
 .ra-seg-toggle { display: inline-flex; gap: 14px; font-size: 13px; }
 .ra-seg-toggle label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.ra-check-ok { color: var(--ax-accent); font-weight: 700; font-size: 12px; }
+.ra-check-ng { color: #b45309; font-weight: 700; font-size: 12px; }
+.ra-ok { margin: 6px 0; color: var(--ax-accent); font-size: 13px; font-weight: 700; }
+.ra-problems { margin: 0 0 6px; padding-left: 1.2em; color: #b45309; font-size: 12px; }

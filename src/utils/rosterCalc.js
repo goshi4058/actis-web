@@ -188,16 +188,48 @@ export function trainSegment(train, item = {}) {
 // 行路
 // ---------------------------------------------------------
 
+// 同じ列車の続き、または同じ運用（編成）の折返しにそのまま乗る（乗継ぎの時間は要らない）
+function sameUnit(prev, curr) {
+  if (!prev.train || !curr.train || prev.item.deadhead || curr.item.deadhead) return false
+  if (String(prev.train.id) === String(curr.train.id)) return true
+  const unit = train => {
+    const value = String(train?.unyo || train?.operation || "").trim()
+    return value && value !== "運用未設定" ? value : ""
+  }
+  const prevStops = stopStations(prev.train)
+  const currStops = stopStations(curr.train)
+  return Boolean(unit(prev.train)) && unit(prev.train) === unit(curr.train) &&
+    prev.to === prevStops[prevStops.length - 1]?.name && curr.from === currStops[0]?.name
+}
+
 export function rosterItems(roster) {
   return Array.isArray(roster?.items) ? roster.items.filter(Boolean) : []
 }
 
+// 行路の基準の時刻（最初に見つかる列車の発車）
+function rosterRef(items, trainsById) {
+  for (const item of items) {
+    if (item?.type !== "train") continue
+    const start = trainSegment(trainsById.get(String(item.trainId)), item)?.start
+    if (start !== null && start !== undefined) return start
+  }
+  return null
+}
+
+// 出勤・休憩などの時刻を列車の時刻に合わせる（4:00 の日の区切りをまたぐとき。例: 3:45 出勤 → 4:00 発の列車）
+function alignTime(time, ref) {
+  if (time === null || ref === null) return time
+  if (time - ref > 12 * 60) return time - 24 * 60
+  if (ref - time > 12 * 60) return time + 24 * 60
+  return time
+}
+
 // 項目の開始時刻（並べ替えの基準）
-function itemStart(item, trainsById) {
+function itemStart(item, trainsById, ref = null) {
   if (item?.type === "train") {
     return trainSegment(trainsById.get(String(item.trainId)), item)?.start ?? null
   }
-  return parseTime(item?.time)
+  return alignTime(parseTime(item?.time), ref)
 }
 
 // 時刻順に並べ替える。時刻がない項目は直前の項目の後ろに付いたまま動く。
@@ -205,9 +237,10 @@ function itemStart(item, trainsById) {
 function sortedEntries(items, trainsById) {
   const order = { report: 0, finish: 2 }
   let carry = -Infinity
+  const ref = rosterRef(items, trainsById)
   return items
     .map((item, index) => {
-      const start = itemStart(item, trainsById)
+      const start = itemStart(item, trainsById, ref)
       if (start !== null) {
         carry = start
       }
@@ -229,6 +262,7 @@ export function analyzeRoster(roster, trainsById, settings = DEFAULT_ROSTER_SETT
   const maxDutyHours = Number(settings?.maxDutyHours ?? 0) || 0
 
   // 保存されている順番に関係なく、いつも時刻順で並べる（index は保存データ上の位置）
+  const ref = rosterRef(rosterItems(roster), trainsById)
   const rows = sortedEntries(rosterItems(roster), trainsById).map(({ item, index }) => {
     if (item.type === "train") {
       const train = trainsById.get(String(item.trainId)) || null
@@ -246,8 +280,8 @@ export function analyzeRoster(roster, trainsById, settings = DEFAULT_ROSTER_SETT
         issues: [],
       }
     }
-    const start = parseTime(item.time)
-    let end = EVENT_HAS_END.has(item.type) ? parseTime(item.endTime) : null
+    const start = alignTime(parseTime(item.time), ref)
+    let end = EVENT_HAS_END.has(item.type) ? alignTime(parseTime(item.endTime), ref) : null
     if (start !== null && end !== null && end < start) {
       end += 24 * 60
     }
@@ -303,7 +337,7 @@ export function analyzeRoster(roster, trainsById, settings = DEFAULT_ROSTER_SETT
       continue
     }
     const gap = curr.start - prev.end
-    if (gap >= 0 && gap < minConnection - 1e-6) {
+    if (gap >= 0 && gap < minConnection - 1e-6 && !sameUnit(prev, curr)) {
       curr.issues.push({ level: "warn", text: `${curr.from}での乗継ぎが${Math.round(gap)}分しかありません（目安 ${minConnection}分）` })
     }
   }

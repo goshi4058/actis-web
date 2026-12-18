@@ -6,7 +6,7 @@ import { auth, database } from "../firebase/config"
 import PageHead from "../components/shell/PageHead.jsx"
 import { useDataset } from "../context/DatasetContext"
 import { useDataSource } from "../data/dataSource"
-import { formatDuration, formatTime } from "../utils/rosterCalc"
+import { DEFAULT_ROSTER_SETTINGS, analyzeRoster, formatDuration, formatTime } from "../utils/rosterCalc"
 import { buildSegments, lineOfTrain } from "../utils/branchLines"
 import { AUTO_DEFAULTS, dutyToRoster, generateRosters, normalizeConditions } from "../roster/autoRoster"
 import "./RosterAuto.css"
@@ -104,9 +104,15 @@ function NumberField({ label, value, onChange, unit, step = 1, hint }) {
   )
 }
 
-function DutyRow({ duty }) {
+// 行路組み立てと同じチェック（警告・エラーだけ）
+function rosterCheck(duty, trainsById, settings) {
+  const analysis = analyzeRoster(dutyToRoster(duty, trainsById, 0), trainsById, settings)
+  return [...analysis.issues, ...analysis.rows.flatMap(row => row.issues)].filter(issue => issue.level !== "info")
+}
+
+function DutyRow({ duty, problems }) {
   const [open, setOpen] = useState(false)
-  const trains = duty.pieces.flatMap(piece => piece.segments)
+  const trains = [...new Set(duty.pieces.flatMap(piece => piece.segments.map(segment => segment.trainId)))]
   return (
     <>
       <tr className="ra-duty" onClick={() => setOpen(!open)}>
@@ -116,11 +122,13 @@ function DutyRow({ duty }) {
         <td className="ax-num">{duty.signOffStation} {formatTime(duty.signOff)}</td>
         <td className="ax-num">{formatDuration(duty.duty)}</td>
         <td className="ax-num">{formatDuration(duty.drive)}</td>
+        <td className={problems.length ? "ra-check-ng" : "ra-check-ok"}>{problems.length ? `⚠ ${problems.length}件` : "OK"}</td>
         <td className="ax-num">{trains.length}本{duty.breaks.length ? ` · 休憩${duty.breaks.length}` : ""}{duty.deadheadIn || duty.deadheadOut || duty.links?.some(Boolean) ? " · 便乗あり" : ""}</td>
       </tr>
       {open && (
         <tr className="ra-duty-detail">
-          <td colSpan={7}>
+          <td colSpan={8}>
+            {problems.length > 0 && <ul className="ra-problems">{problems.map((issue, index) => <li key={index}>{issue.text}</li>)}</ul>}
             <ol>
               {duty.deadheadIn && <li className="ra-ride"><span className="ra-ride-tag">便乗</span>{duty.deadheadIn.legs.map(ride => <span key={ride.trainId} className="ra-seg"><b>{ride.trainNo}</b> {ride.from} {formatTime(ride.start)} → {ride.to} {formatTime(ride.end)}</span>)}</li>}
               {duty.pieces.map((piece, index) => {
@@ -160,6 +168,7 @@ export default function RosterAuto() {
   const [trains, setTrains] = useState([])
   const [stations, setStations] = useState([])
   const [sections, setSections] = useState([])
+  const [rosterSettings, setRosterSettings] = useState(DEFAULT_ROSTER_SETTINGS)
   const [loading, setLoading] = useState(true)
   const [conditions, setConditions] = useState(null)
   const [result, setResult] = useState(null)
@@ -177,8 +186,14 @@ export default function RosterAuto() {
     ;(async () => {
       const [trainSnap, lineSnap] = await Promise.all([source.read("trains"), source.read("lines")])
       const user = auth.currentUser
-      const saved = user ? await get(ref(database, `users/${user.uid}/datasets/${selectedDatasetId}/rosterAuto`)) : null
+      const [saved, settingsSnap] = user
+        ? await Promise.all([
+          get(ref(database, `users/${user.uid}/datasets/${selectedDatasetId}/rosterAuto`)),
+          get(ref(database, `users/${user.uid}/datasets/${selectedDatasetId}/rosterSettings`)),
+        ])
+        : [null, null]
       if (cancelled) return
+      setRosterSettings({ ...DEFAULT_ROSTER_SETTINGS, ...(settingsSnap?.exists() ? settingsSnap.val() : {}) })
       const trainList = Object.entries(trainSnap?.exists() ? trainSnap.val() : {}).map(([id, value]) => ({ ...value, id }))
       const names = []
       const lineList = Object.values(lineSnap?.exists() ? lineSnap.val() : {})
@@ -211,9 +226,21 @@ export default function RosterAuto() {
   const setDistrict = (id, patch) => set({ districts: conditions.districts.map(item => (item.id === id ? { ...item, ...patch } : item)) })
   const setFrame = (index, patch) => set({ frames: conditions.frames.map((item, i) => (i === index ? { ...item, ...patch } : item)) })
 
+  // 行路組み立てのチェックの目安（乗継ぎ・拘束の上限）より緩い条件では作らない
+  const checkMinConnection = Number(rosterSettings.minConnection) || 0
+  const checkMaxDuty = Number(rosterSettings.maxDutyHours) || 0
+  const effective = conditions && {
+    ...conditions,
+    minConnection: Math.max(Number(conditions.minConnection) || 0, checkMinConnection),
+    maxDutyHours: checkMaxDuty > 0 && (!(conditions.maxDutyHours > 0) || conditions.maxDutyHours > checkMaxDuty) ? checkMaxDuty : conditions.maxDutyHours,
+  }
+  const adjusted = conditions && (effective.minConnection !== conditions.minConnection || effective.maxDutyHours !== conditions.maxDutyHours)
+  const checks = useMemo(() => new Map((result?.duties || []).map(duty => [duty, rosterCheck(duty, trainsById, rosterSettings)])), [result, trainsById, rosterSettings])
+  const problemCount = [...checks.values()].reduce((sum, list) => sum + list.length, 0)
+
   const run = () => {
     setMessage("")
-    setResult(generateRosters(trains, conditions))
+    setResult(generateRosters(trains, effective))
     // 条件はダイヤごとに覚えておく（次に開いたとき用）
     const user = auth.currentUser
     if (user) update(ref(database), { [`users/${user.uid}/datasets/${selectedDatasetId}/rosterAuto`]: conditions }).catch(() => {})
@@ -415,6 +442,7 @@ export default function RosterAuto() {
 
           <div className="ra-run">
             <button type="button" className="ax-btn primary" onClick={run} disabled={!trains.length}>この条件で作る</button>
+            {adjusted && <span className="ra-sub">行路組み立ての設定に合わせて、乗継ぎ {effective.minConnection}分以上{effective.maxDutyHours > 0 ? `・拘束 ${effective.maxDutyHours}時間まで` : ""}で作ります</span>}
             <span className="ra-sub">列車 {trains.length} 本</span>
           </div>
         </div>
@@ -432,6 +460,11 @@ export default function RosterAuto() {
                   <div><span>一部だけ</span><b>{result.stats.partial}</b></div>
                   <div><span>入らなかった乗務</span><b className={result.uncovered.length ? "warn" : ""}>{result.uncovered.length}</b></div>
                 </div>
+                {result.duties.length > 0 && (
+                  problemCount
+                    ? <p className="ra-warn">行路組み立てのチェックで {problemCount} 件の注意があります（行をクリックすると中身が見られます）</p>
+                    : <p className="ra-ok">行路組み立てのチェック: すべて OK</p>
+                )}
                 {result.warnings.map(text => <p key={text} className="ra-warn">{text}</p>)}
                 {result.autoChange?.length > 0 && <p className="ra-sub">担当範囲の端の駅（{result.autoChange.join("・")}）でも交代するようにしました。本線と支線をまたぐ列車などは、ここで乗務区が替わります。</p>}
                 <label className="ra-check">
@@ -449,8 +482,8 @@ export default function RosterAuto() {
                 <section className="ax-card ra-section">
                   <h2>作った行路 <small className="ra-sub">行をクリックで中身</small></h2>
                   <table className="ra-duties">
-                    <thead><tr><th>名前</th><th>乗務区</th><th>出勤</th><th>退勤</th><th>拘束</th><th>乗務</th><th>本数</th></tr></thead>
-                    <tbody>{result.duties.map(duty => <DutyRow key={duty.name + duty.signOn} duty={duty} />)}</tbody>
+                    <thead><tr><th>名前</th><th>乗務区</th><th>出勤</th><th>退勤</th><th>拘束</th><th>乗務</th><th>チェック</th><th>本数</th></tr></thead>
+                    <tbody>{result.duties.map(duty => <DutyRow key={duty.name + duty.signOn} duty={duty} problems={checks.get(duty) || []} />)}</tbody>
                   </table>
                 </section>
               )}
