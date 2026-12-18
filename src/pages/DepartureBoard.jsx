@@ -38,6 +38,19 @@ const guideColor=value=>{
   return hex
 }
 
+// 種別の札の文字色（札の色が明るいと白い文字が読めないので黒に）
+const badgeText=value=>{
+  const hex=color(value).replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i,"#$1$1$2$2$3$3")
+  const m=/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
+  if(!m)return"#fff"
+  const lin=c=>{c=parseInt(c,16)/255;return c<=0.03928?c/12.92:((c+0.055)/1.055)**2.4}
+  return 0.2126*lin(m[1])+0.7152*lin(m[2])+0.0722*lin(m[3])>0.45?"#000":"#fff"
+}
+
+// お客さまが乗れない種別（回送・試運転など）。発車標では種別・時刻・のりばだけを出す
+const NON_REVENUE=/回送|試運転|試単|試験|入換|入替|配給|甲種|乙種|救援|事業用|単機|送込|送り込み|返却|保守|工臨|検測/
+const isNonRevenue=t=>NON_REVENUE.test(String(t?.type||"")+String(t?.typeShort||""))
+
 const relationMessage=(train,trains,fromIndex=0)=>{
   const relations=getWaitAndConnectionRelations(train,trains)
   const ahead=new Set((Array.isArray(train?.stations)?train.stations:[]).slice(Math.max(0,fromIndex)).map(s=>String(s?.name||"").trim()))
@@ -290,6 +303,7 @@ export default function DepartureBoard(){
         track:s.track||s.trackName||"",
         cars:t.cars||t.carCount||t.carsCount||"",
         rowIndex,
+        nonRevenue:isNonRevenue(t),
         heading:heading?.key||"",
         color:typeColor(t,led==="3color")
       }
@@ -302,6 +316,7 @@ export default function DepartureBoard(){
   // ご案内（停車駅・待ち合わせ・乗り換え）は重いので、表示する列車の分だけ求めて使い回す
   const guideCache=useMemo(()=>({trains,station,map:new Map()}),[trains,station])
   const guideOf=x=>{
+    if(x.nonRevenue)return{msg:"",relations:{waitParts:[],connectionParts:[]}}
     const key=(x.t.id||x.t.trainNo)+"@"+x.rowIndex
     const {map}=guideCache
     if(!map.has(key))map.set(key,{msg:nextMessage(x.t,guideCache.station,x.rowIndex),relations:relationMessage(x.t,guideCache.trains,x.rowIndex)})
@@ -384,10 +399,10 @@ export default function DepartureBoard(){
             <span>のりば</span><span>ご案内</span>
           </div>
           {rows.map(x=><div className={"departure-row "+(cars?"cars ":"")+(x.diff<=5&&x.diff>=-5?"blink":"")} key={x.id}>
-            <b style={{color:"#fff",backgroundColor:x.color,borderColor:x.color}}>{x.type}</b>
+            <b style={{color:badgeText(x.color),backgroundColor:x.color,borderColor:x.color}}>{x.type}</b>
             <strong>{x.time}</strong>
-            <span>{x.dest}</span>
-            {cars&&<span>{x.t.cars||x.t.carCount||"—"}</span>}
+            <span>{x.nonRevenue?"":x.dest}</span>
+            {cars&&<span>{x.nonRevenue?"":x.t.cars||x.t.carCount||"—"}</span>}
             <span>{x.track||"—"}</span>
             <span className="departure-message">
               <span className="departure-message-track">
