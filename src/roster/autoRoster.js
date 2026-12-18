@@ -47,6 +47,7 @@ export function normalizeConditions(input = {}) {
     name: String(district.name || `乗務区${index + 1}`),
     depots: names(district.depots),
     stations: names(district.stations),
+    limited: district.limited ?? names(district.stations).length > 0, // 画面用: 担当範囲を「選んだ駅だけ」にしている
     signOnFrom: district.signOnFrom || "",
     signOnTo: district.signOnTo || "",
   }))

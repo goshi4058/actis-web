@@ -11,46 +11,85 @@ import { buildSegments, lineOfTrain } from "../utils/branchLines"
 import { AUTO_DEFAULTS, dutyToRoster, generateRosters, normalizeConditions } from "../roster/autoRoster"
 import "./RosterAuto.css"
 
-// 路線を区間（本線・各支線）に分け、区間ごとの駅名にする
+// 路線を区間（本線・各支線）に分け、区間ごとの駅名にする。いちばん駅の多い区間を本線、ほかを支線と呼ぶ
 function lineSections(lines, trains) {
   const sections = []
   lines.forEach(line => {
     const stations = Array.isArray(line.stations) ? line.stations : []
     const own = trains.filter(train => lineOfTrain(train, lines) === line)
     const { ranges } = buildSegments(line, own)
-    if (ranges.length < 2) return
     ranges.forEach(({ lo, hi }) => {
       const names = []
       for (let i = lo; i <= hi; i++) {
         const name = String(stations[i]?.name || "").trim()
         if (name && !names.includes(name)) names.push(name)
       }
-      if (names.length >= 2) sections.push({ key: `${sections.length}`, label: `${names[0]}〜${names[names.length - 1]}`, names })
+      if (names.length) sections.push({ key: `${sections.length}`, names })
     })
   })
-  return sections
+  const longest = Math.max(0, ...sections.map(section => section.names.length))
+  const mainIndex = sections.findIndex(section => section.names.length === longest)
+  sections.forEach((section, index) => {
+    section.label = sections.length === 1 ? "全線" : index === mainIndex ? "本線" : `支線（${section.names[0]}〜${section.names[section.names.length - 1]}）`
+  })
+  // 本線を先頭に
+  return mainIndex > 0 ? [sections[mainIndex], ...sections.filter((_, index) => index !== mainIndex)] : sections
 }
 
-const newId = () => `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
-
-function StationChips({ stations, value, onChange, emptyLabel }) {
+/**
+ * 駅を路線図のように選ぶ。区間（本線・支線）ごとに1行、駅を線でつないで並べる。
+ * 分岐駅は本線と支線の両方の行に出る（どちらを押しても同じ駅）
+ */
+function StationPicker({ sections, stations, value, onChange, emptyLabel }) {
   const selected = new Set(value)
+  const rows = sections.length ? sections : [{ key: "all", label: "全線", names: stations }]
+  const order = name => stations.indexOf(name)
+  const setNames = names => onChange([...new Set(names)].sort((a, b) => order(a) - order(b)))
+  const toggle = name => setNames(selected.has(name) ? value.filter(item => item !== name) : [...value, name])
+  const toggleRow = names => {
+    const all = names.every(name => selected.has(name))
+    if (!all) return setNames([...value, ...names])
+    // 外すときは、ほかの全部選んである区間と共有する駅（分岐駅）は残す
+    const keep = new Set(rows.filter(row => row.names !== names && row.names.every(name => selected.has(name))).flatMap(row => row.names))
+    setNames(value.filter(name => !names.includes(name) || keep.has(name)))
+  }
   return (
-    <div className="ra-chips">
-      {stations.map(name => (
-        <button
-          type="button"
-          key={name}
-          className={selected.has(name) ? "on" : ""}
-          onClick={() => onChange(selected.has(name) ? value.filter(item => item !== name) : stations.filter(item => selected.has(item) || item === name))}
-        >
-          {name}
-        </button>
-      ))}
-      {value.length === 0 && emptyLabel && <span className="ra-sub">{emptyLabel}</span>}
+    <div className="ra-picker">
+      {rows.map(row => {
+        const count = row.names.filter(name => selected.has(name)).length
+        const state = count === 0 ? "" : count === row.names.length ? "all" : "some"
+        return (
+          <div className="ra-line" key={row.key}>
+            <button type="button" className={`ra-line-label ${state}`} onClick={() => toggleRow(row.names)} title={state === "all" ? "この区間の駅をまとめて外す" : "この区間の駅をまとめて選ぶ"}>
+              <b>{row.label}</b>
+              <small>{state === "all" ? "全部選択中" : state === "some" ? `${count}/${row.names.length}駅` : "まとめて選ぶ"}</small>
+            </button>
+            <div className="ra-stops">
+              {row.names.map(name => (
+                <button type="button" key={name} className={`ra-stop ${selected.has(name) ? "on" : ""}`} aria-pressed={selected.has(name)} onClick={() => toggle(name)}>
+                  <i />
+                  <span>{name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )
+      })}
+      <div className="ra-picked">
+        {value.length ? (
+          <>
+            <span>選んだ駅（{value.length}）: {value.join("・")}</span>
+            <button type="button" className="ra-link" onClick={() => onChange([])}>すべて外す</button>
+          </>
+        ) : (
+          <span className="ra-sub">{emptyLabel || "まだ選んでいません"}</span>
+        )}
+      </div>
     </div>
   )
 }
+
+const newId = () => `d${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`
 
 function NumberField({ label, value, onChange, unit, step = 1, hint }) {
   return (
@@ -270,30 +309,15 @@ export default function RosterAuto() {
                   {conditions.districts.length > 1 && <button type="button" className="ax-btn sm ghost" onClick={() => set({ districts: conditions.districts.filter(item => item.id !== district.id) })}>消す</button>}
                 </div>
                 <div className="ra-label">出勤・退勤できる駅</div>
-                <StationChips stations={stations} value={district.depots} onChange={value => setDistrict(district.id, { depots: value })} emptyLabel="1つ以上選んでください" />
+                <StationPicker sections={sections} stations={stations} value={district.depots} onChange={value => setDistrict(district.id, { depots: value })} emptyLabel="1つ以上選んでください" />
                 <div className="ra-label">担当範囲（乗務できる駅）</div>
-                <label className="ra-check">
-                  <input type="checkbox" checked={district.stations.length === 0} onChange={event => setDistrict(district.id, { stations: event.target.checked ? [] : [...stations] })} />
-                  <span>全線</span>
-                </label>
-                {district.stations.length > 0 && sections.length > 0 && (
-                  <div className="ra-sections">
-                    <span className="ra-sub">区間でまとめて選ぶ:</span>
-                    {sections.map(section => {
-                      const on = section.names.every(name => district.stations.includes(name))
-                      const toggle = () => {
-                        // 外すときは、ほかの選んである区間と共有する駅（分岐駅）は残す
-                        const keep = new Set(sections.filter(other => other !== section && other.names.every(name => district.stations.includes(name))).flatMap(other => other.names))
-                        const next = on
-                          ? district.stations.filter(name => !section.names.includes(name) || keep.has(name))
-                          : stations.filter(name => district.stations.includes(name) || section.names.includes(name))
-                        setDistrict(district.id, { stations: next })
-                      }
-                      return <button key={section.key} type="button" className={`ax-btn sm ${on ? "" : "ghost"}`} aria-pressed={on} onClick={toggle}>{section.label}</button>
-                    })}
-                  </div>
+                <div className="ra-seg-toggle" role="radiogroup">
+                  <label><input type="radio" checked={!district.limited} onChange={() => setDistrict(district.id, { limited: false, stations: [] })} />全線</label>
+                  <label><input type="radio" checked={Boolean(district.limited)} onChange={() => setDistrict(district.id, { limited: true })} />選んだ駅だけ</label>
+                </div>
+                {district.limited && (
+                  <StationPicker sections={sections} stations={stations} value={district.stations} onChange={value => setDistrict(district.id, { stations: value })} emptyLabel="駅を選んでください（選ぶまでは全線として扱います）" />
                 )}
-                {district.stations.length > 0 && <StationChips stations={stations} value={district.stations} onChange={value => setDistrict(district.id, { stations: value })} />}
                 {conditions.mode === "cover" && (
                   <div className="ra-row">
                     <label className="ra-field"><span>出勤できる時刻（から）</span><input type="time" value={district.signOnFrom} onChange={event => setDistrict(district.id, { signOnFrom: event.target.value })} /></label>
@@ -307,7 +331,7 @@ export default function RosterAuto() {
           <section className="ax-card ra-section">
             <h2>交代と乗継ぎ</h2>
             <div className="ra-label">交代できる駅</div>
-            <StationChips stations={stations} value={conditions.changeStations} onChange={value => set({ changeStations: value })} emptyLabel="選ばないときは、出勤駅と運用の始発・終着の駅" />
+            <StationPicker sections={sections} stations={stations} value={conditions.changeStations} onChange={value => set({ changeStations: value })} emptyLabel="選ばないときは、出勤駅と運用の始発・終着の駅" />
             <small className="ra-sub">ここにない駅で折り返すときは、乗務員はそのまま次の列車に乗ります。途中駅を選ぶと、列車の途中でも交代します。</small>
             <div className="ra-row">
               <NumberField label="乗継ぎの最低時間" value={conditions.minConnection} onChange={value => set({ minConnection: value })} unit="分" hint="同じ編成にそのまま乗るときは0分" />
@@ -344,7 +368,7 @@ export default function RosterAuto() {
               </div>
             )}
             <div className="ra-label">休憩できる駅</div>
-            <StationChips stations={stations} value={conditions.breakStations} onChange={value => set({ breakStations: value })} emptyLabel="選ばないときは、交代できる駅" />
+            <StationPicker sections={sections} stations={stations} value={conditions.breakStations} onChange={value => set({ breakStations: value })} emptyLabel="選ばないときは、交代できる駅" />
           </section>
 
           {conditions.mode === "frames" && (

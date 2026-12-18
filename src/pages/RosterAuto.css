@@ -6,9 +6,6 @@
 .ra-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ra-sub { color: var(--ax-text-3); font-size: 12px; font-weight: 400; }
 .ra-label { margin-top: 4px; color: var(--ax-text-2); font-size: 12px; font-weight: 700; }
-.ra-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.ra-chips button { padding: 2px 9px; border: 1px solid var(--ax-line-strong); border-radius: 999px; background: var(--ax-surface); color: var(--ax-text-2); font: inherit; font-size: 12px; cursor: pointer; }
-.ra-chips button.on { border-color: var(--ax-accent); background: var(--ax-accent); color: #fff; font-weight: 700; }
 .ra-radio { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--ax-line); border-radius: var(--ax-radius-sm); cursor: pointer; }
 .ra-radio span { display: grid; gap: 2px; font-size: 13px; }
 .ra-radio:has(input:checked) { border-color: var(--ax-accent); background: var(--ax-accent-weak); }
@@ -43,7 +40,33 @@
 .ra-break { display: block; color: #1f5fae; font-size: 12px; }
 .ra-uncovered { margin: 0; padding-left: 1.2em; font-size: 13px; display: grid; gap: 2px; }
 @media (max-width: 1000px) { .ra-layout { grid-template-columns: 1fr; } .ra-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.ra-sections { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 8px; }
 .ra-ride { color: #1f5fae; }
 .ra-ride-tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 999px; background: #e7f0fb; color: #1f5fae; font-size: 10.5px; font-weight: 700; line-height: 18px; }
 span.ra-ride { display: block; margin-bottom: 2px; }
+
+/* 駅の選び方（路線図ふう） */
+.ra-picker { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--ax-line); border-radius: var(--ax-radius-sm); background: var(--ax-surface-2, #f7f8f9); }
+.ra-line { display: grid; gap: 2px; }
+.ra-line + .ra-line { margin-top: 4px; }
+.ra-line-label { display: inline-flex; align-items: baseline; gap: 6px; justify-self: start; min-height: 0; padding: 1px 8px; border: 1px solid var(--ax-line-strong); border-radius: var(--ax-radius-sm); background: var(--ax-surface); color: var(--ax-text-2); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.ra-line-label small { font-size: 10.5px; color: var(--ax-text-3, #8a939b); }
+.ra-line-label.some { border-color: var(--ax-accent); }
+.ra-line-label:hover { background: var(--ax-accent-weak); color: var(--ax-accent); }
+.ra-line-label.all { border-color: var(--ax-accent); background: var(--ax-accent-weak); color: var(--ax-accent); }
+.ra-line-label.all small, .ra-line-label.some small { color: var(--ax-accent); }
+.ra-stops { display: flex; flex-wrap: wrap; row-gap: 6px; padding: 2px 0 4px; }
+.ra-stop, .ra-stop:hover { position: relative; display: grid; justify-items: center; gap: 3px; min-width: 60px; min-height: 0; padding: 4px 4px 2px; border: 0; border-radius: 0; background: none; color: var(--ax-text-2); font: inherit; font-size: 12px; cursor: pointer; }
+/* 駅と駅をつなぐ線 */
+.ra-stop::before { content: ""; position: absolute; top: 11px; left: 0; right: 0; height: 3px; background: var(--ax-line-strong); }
+.ra-stop:first-child::before { left: 50%; }
+.ra-stop:last-child::before { right: 50%; }
+.ra-stop:only-child::before { display: none; }
+.ra-stop i { position: relative; width: 14px; height: 14px; border: 3px solid var(--ax-line-strong); border-radius: 50%; background: var(--ax-surface); }
+.ra-stop:hover i { border-color: var(--ax-accent); }
+.ra-stop:hover span { color: var(--ax-text); }
+.ra-stop.on i { border-color: var(--ax-accent); background: var(--ax-accent); box-shadow: 0 0 0 3px var(--ax-accent-weak); }
+.ra-stop.on span { color: var(--ax-accent); font-weight: 700; }
+.ra-picked { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--ax-line); font-size: 12px; }
+.ra-link, .ra-link:hover { min-height: 0;  padding: 0; border: 0; background: none; color: var(--ax-accent); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.ra-seg-toggle { display: inline-flex; gap: 14px; font-size: 13px; }
+.ra-seg-toggle label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
