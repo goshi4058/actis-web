@@ -243,7 +243,7 @@ function createStationTimes(stations, ekiJikoku, direction, operationRemarks = [
   const result = [], count = Math.min(stations.length, ekiJikoku.length)
   for (let i = 0; i < count; i++) {
     const raw = ekiJikoku[i] || {}, stationIndex = direction === "Nobori" ? stations.length - 1 - i : i, station = stations[stationIndex]; if (!station) continue
-    result.push({ rawIndex: i, name: station.name || "", shortName: station.timeName || "", diagramName: station.diagramName || "", trackIdx: raw.trackIdx || "", track: getTrackDisplay(station, raw.trackIdx), tracks: Array.isArray(station.tracks) ? [...station.tracks] : [], arrival: raw.arrival || "", departure: raw.departure || "", single: raw.single || "", isPass: raw.isPass === true, stopType: raw.stopType ?? "1", typeChangeRef: raw.typeChangeRef, remarks: "", operationRemarks: operationRemarks.filter(remark => Number(remark.rawIndex) === i) })
+    result.push({ rawIndex: i, stationIndex, name: station.name || "", shortName: station.timeName || "", diagramName: station.diagramName || "", trackIdx: raw.trackIdx || "", track: getTrackDisplay(station, raw.trackIdx), tracks: Array.isArray(station.tracks) ? [...station.tracks] : [], arrival: raw.arrival || "", departure: raw.departure || "", single: raw.single || "", isPass: raw.isPass === true, stopType: raw.stopType ?? "1", typeChangeRef: raw.typeChangeRef, remarks: "", operationRemarks: operationRemarks.filter(remark => Number(remark.rawIndex) === i) })
   }
   let start = -1, end = -1
   result.forEach((station, index) => { if (station.stopType === "0" || station.stopType === "3") return; if (start === -1) start = index; end = index })
@@ -413,6 +413,9 @@ function parseOud2(text, fileName = "") {
       else if (key === "Ekikibo") currentStation.scale = value
       else if (key === "DownMain") currentStation.downMain = value
       else if (key === "UpMain") currentStation.upMain = value
+      // OuDiaSecond の分岐駅: この行は、ほかの行（駅の番号）と同じ駅（支線の付け根）
+      else if (key === "BrunchCoreEkiIndex") currentStation.branchOf = Number(value)
+      else if (key === "LoopOriginEkiIndex") currentStation.loopOf = Number(value)
       else if (key === "TrackRyakusyou") currentStation.tracks.push(value)
       continue
     }
