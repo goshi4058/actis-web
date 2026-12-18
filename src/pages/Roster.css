@@ -424,3 +424,4 @@
 .rs-box-move.train.ride { stroke-width: 2; stroke-dasharray: 6 4; }
 .rs-ride-tag { padding: 0 6px; border-radius: 999px; background: #e7f0fb; color: #1f5fae; font-size: 10.5px; font-weight: 700; line-height: 18px; }
 .rs-ride { display: inline-flex !important; align-items: center; gap: 4px; }
+.rs-cross-tag { background: #fdf0dc; color: #8a4b00; }

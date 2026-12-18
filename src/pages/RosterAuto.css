@@ -94,3 +94,9 @@ span.ra-ride { display: block; margin-bottom: 2px; }
 .ra-result > * { min-width: 0; }
 .ra-table-wrap { overflow-x: auto; }
 .ra-block { display: block; line-height: 1.2; }
+.ra-seg-wrap { flex-wrap: wrap; gap: 6px 14px; }
+.ra-tag.cross { background: #fdf0dc; color: #8a4b00; }
+.ra-tag.short { background: #fbe4e4; color: #a12f2f; }
+.ra-proposal { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--ax-line); border-radius: var(--ax-radius-sm); font-size: 13px; cursor: pointer; }
+.ra-proposal.on { border-color: #d9930d; background: #fff8ec; }
+.ra-proposal input { margin-top: 3px; }

@@ -8,7 +8,7 @@ import { useDataset } from "../context/DatasetContext"
 import { useDataSource } from "../data/dataSource"
 import { DEFAULT_ROSTER_SETTINGS, analyzeRoster, formatDuration, formatTime } from "../utils/rosterCalc"
 import { buildSegments, lineOfTrain } from "../utils/branchLines"
-import { AUTO_DEFAULTS, dutyToRoster, generateRosters, normalizeConditions } from "../roster/autoRoster"
+import { AUTO_DEFAULTS, applyCrossings, dutyToRoster, generateRosters, isShortDuty, normalizeConditions } from "../roster/autoRoster"
 import "./RosterAuto.css"
 
 // 路線を区間（本線・各支線）に分け、区間ごとの駅名にする。いちばん駅の多い区間を本線、ほかを支線と呼ぶ
@@ -110,7 +110,7 @@ function rosterCheck(duty, trainsById, settings) {
   return [...analysis.issues, ...analysis.rows.flatMap(row => row.issues)].filter(issue => issue.level !== "info")
 }
 
-function DutyRow({ duty, problems }) {
+function DutyRow({ duty, problems, short }) {
   const [open, setOpen] = useState(false)
   const trains = [...new Set(duty.pieces.flatMap(piece => piece.segments.map(segment => segment.trainId)))]
   return (
@@ -128,6 +128,8 @@ function DutyRow({ duty, problems }) {
           {trains.length}本
           {duty.breaks.length > 0 && <span className="ra-tag">休憩{duty.breaks.length}</span>}
           {(duty.deadheadIn || duty.deadheadOut || duty.links?.some(Boolean)) && <span className="ra-tag ride">便乗</span>}
+          {duty.crossed?.length > 0 && <span className="ra-tag cross">区またぎ</span>}
+          {short && <span className="ra-tag short">短い</span>}
         </td>
         <td className={`ra-nowrap ${problems.length ? "ra-check-ng" : "ra-check-ok"}`}>{problems.length ? `⚠ ${problems.length}件` : "OK"}</td>
       </tr>
@@ -154,6 +156,7 @@ function DutyRow({ duty, problems }) {
                         <b>{segment.trainNo}</b> {segment.from} {formatTime(segment.start)} → {segment.to} {formatTime(segment.end)}
                       </span>
                     ))}
+                    {duty.crossed?.includes(piece.id) && <span className="ra-tag cross">区またぎ</span>}
                     {index < duty.pieces.length - 1 && !duty.breaks.find(item => item.end === duty.pieces[index + 1].start) && piece.chain === duty.pieces[index + 1].chain && <span className="ra-sub">（そのまま乗り継ぎ）</span>}
                   </li>
                 )
@@ -178,7 +181,10 @@ export default function RosterAuto() {
   const [rosterSettings, setRosterSettings] = useState(DEFAULT_ROSTER_SETTINGS)
   const [loading, setLoading] = useState(true)
   const [conditions, setConditions] = useState(null)
-  const [result, setResult] = useState(null)
+  const [generated, setGenerated] = useState(null)
+  const [picked, setPicked] = useState([]) // 使う乗務区またぎの案
+  // 選んだ案を当てた結果（案がなければ作ったままの結果）
+  const result = useMemo(() => (generated && picked.length ? applyCrossings(generated, picked) : generated), [generated, picked])
   const [replace, setReplace] = useState(true)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState("")
@@ -189,7 +195,7 @@ export default function RosterAuto() {
     if (!selectedDatasetId) return undefined
     let cancelled = false
     setLoading(true)
-    setResult(null)
+    setGenerated(null)
     ;(async () => {
       const [trainSnap, lineSnap] = await Promise.all([source.read("trains"), source.read("lines")])
       const user = auth.currentUser
@@ -247,7 +253,8 @@ export default function RosterAuto() {
 
   const run = () => {
     setMessage("")
-    setResult(generateRosters(trains, effective))
+    setGenerated(generateRosters(trains, effective))
+    setPicked([])
     // 条件はダイヤごとに覚えておく（次に開いたとき用）
     const user = auth.currentUser
     if (user) update(ref(database), { [`users/${user.uid}/datasets/${selectedDatasetId}/rosterAuto`]: conditions }).catch(() => {})
@@ -412,6 +419,17 @@ export default function RosterAuto() {
                 <NumberField label="1回の便乗" value={conditions.maxDeadheadMinutes} onChange={value => set({ maxDeadheadMinutes: value })} unit="分まで" hint="乗り換え1回まで。0 で上限なし" />
               </div>
             )}
+            <div className="ra-label">短い行路（列車1本だけ など）の直し方</div>
+            <div className="ra-seg-toggle ra-seg-wrap" role="radiogroup">
+              <label><input type="radio" checked={conditions.crossDistrict === "off"} onChange={() => set({ crossDistrict: "off" })} />乗務区はまたがない</label>
+              <label><input type="radio" checked={conditions.crossDistrict === "ask"} onChange={() => set({ crossDistrict: "ask" })} />またぐ案を出して確認する</label>
+              <label><input type="radio" checked={conditions.crossDistrict === "on"} onChange={() => set({ crossDistrict: "on" })} />確認なしでまたぐ</label>
+            </div>
+            {conditions.crossDistrict !== "off" && (
+              <div className="ra-row">
+                <NumberField label="短い行路の目安" value={conditions.shortDriveMinutes} onChange={value => set({ shortDriveMinutes: value })} unit="分より短い乗務" hint="列車1本だけの行路も短い扱い。ほかの乗務区の行路にまとめるか、ほかの乗務区の範囲の乗務を足します" />
+              </div>
+            )}
             <div className="ra-label">休憩できる駅</div>
             <StationPicker sections={sections} stations={stations} value={conditions.breakStations} onChange={value => set({ breakStations: value })} emptyLabel="選ばないときは、交代できる駅" />
           </section>
@@ -496,13 +514,34 @@ export default function RosterAuto() {
                 </div>
               </section>
 
+              {generated.proposals?.length > 0 && (
+                <section className="ax-card ra-section ra-proposals">
+                  <div className="ra-head">
+                    <h2>乗務区をまたぐ案 <small className="ra-sub">短い行路を直す案です。使うものにチェック</small></h2>
+                    <span className="ra-head-tools">
+                      <button type="button" className="ax-btn sm ghost" onClick={() => setPicked(generated.proposals.map(item => item.id))}>すべて使う</button>
+                      <button type="button" className="ax-btn sm ghost" onClick={() => setPicked([])}>すべて外す</button>
+                    </span>
+                  </div>
+                  {generated.proposals.map(item => (
+                    <label key={item.id} className={`ra-proposal ${picked.includes(item.id) ? "on" : ""}`}>
+                      <input type="checkbox" checked={picked.includes(item.id)} onChange={event => setPicked(event.target.checked ? [...picked, item.id] : picked.filter(id => id !== item.id))} />
+                      <span>
+                        <b>{item.summary}</b>
+                        {item.crossed.length > 0 && <small className="ra-sub ra-block">またぐ乗務: {item.crossed.join("、")}</small>}
+                      </span>
+                    </label>
+                  ))}
+                </section>
+              )}
+
               {result.duties.length > 0 && (
                 <section className="ax-card ra-section">
                   <h2>作った行路 <small className="ra-sub">行をクリックで中身</small></h2>
                   <div className="ra-table-wrap">
                   <table className="ra-duties">
                     <thead><tr><th>名前・乗務区</th><th>出勤 → 退勤</th><th>拘束</th><th>乗務</th><th>本数</th><th>チェック</th></tr></thead>
-                    <tbody>{result.duties.map(duty => <DutyRow key={duty.name + duty.signOn} duty={duty} problems={checks.get(duty) || []} />)}</tbody>
+                    <tbody>{result.duties.map(duty => <DutyRow key={duty.name + duty.signOn} duty={duty} short={isShortDuty(result.c, duty)} problems={checks.get(duty) || []} />)}</tbody>
                   </table>
                   </div>
                 </section>

@@ -1,7 +1,7 @@
 // 行路の自動生成のテスト
 import test from "node:test"
 import assert from "node:assert/strict"
-import { buildPieces, generateRosters, dutyToRoster } from "../src/roster/autoRoster.js"
+import { buildPieces, generateRosters, dutyToRoster, applyCrossings, isShortDuty } from "../src/roster/autoRoster.js"
 import { analyzeRoster, parseTime } from "../src/utils/rosterCalc.js"
 
 const hm = minutes => {
@@ -320,4 +320,35 @@ test("行路組み立てのチェック: 秒のある着時刻と同じ分に休
   ] }
   const analysis = analyzeRoster(roster, map, { minConnection: 5 })
   assert.deepEqual([...analysis.issues, ...analysis.rows.flatMap(row => row.issues)].filter(issue => issue.level !== "info").map(issue => issue.text), [])
+})
+
+test("乗務区またぎ: 短い行路を直す案を出し、選ぶと短い行路が減る（相手の行路は短くしない）", () => {
+  const list = makeTrains({ trips: 13 })
+  const map = new Map(list.map(train => [train.id, train]))
+  const conditions = {
+    districts: [{ id: "a", name: "A区", depots: ["A"], stations: ["A", "B", "C"] }, { id: "d", name: "D区", depots: ["D"], stations: ["C", "D"] }],
+    changeStations: ["A", "D"],
+  }
+  const off = generateRosters(list, { ...conditions, crossDistrict: "off" })
+  assert.equal(off.proposals.length, 0)
+  const base = generateRosters(list, conditions) // 既定は "ask"
+  const shortCount = result => result.duties.filter(duty => isShortDuty(result.c, duty)).length
+  assert.ok(base.proposals.length > 0)
+  assert.equal(base.applied.length, 0)
+  const after = applyCrossings(base, base.proposals.map(item => item.id))
+  assert.ok(shortCount(after) < shortCount(base))
+  assert.ok(after.uncovered.length <= base.uncovered.length)
+  // 行路組み立てのチェックにも引っかからない。またいだ列車には印
+  let crossed = 0
+  for (const duty of after.duties) {
+    const roster = dutyToRoster(duty, map)
+    crossed += roster.items.filter(item => item.crossDistrict).length
+    const analysis = analyzeRoster(roster, map, { minConnection: 5 })
+    assert.deepEqual([...analysis.issues, ...analysis.rows.flatMap(row => row.issues)].filter(issue => issue.level !== "info").map(issue => issue.text), [])
+  }
+  assert.ok(crossed > 0)
+  // "on" は案をそのまま使う
+  const on = generateRosters(list, { ...conditions, crossDistrict: "on" })
+  assert.equal(on.applied.length, on.proposals.length)
+  assert.equal(shortCount(on), shortCount(after))
 })

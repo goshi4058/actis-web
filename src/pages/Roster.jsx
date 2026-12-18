@@ -1140,6 +1140,7 @@ function Roster() {
                                   <b className="ax-num">{row.train?.trainNo || row.item.trainNo || "—"}</b>
                                   <TypeBadge train={row.train} />
                                   {row.item.deadhead && <span className="rs-ride-tag" title="乗務せずに客として移動">便乗</span>}
+                                  {row.item.crossDistrict && <span className="rs-ride-tag rs-cross-tag" title="自動生成で、ほかの乗務区の範囲の列車を入れたもの">区またぎ</span>}
                                   <span className="rs-route">{row.from} → {row.to}</span>
                                   {row.train && (
                                     <span className="sub">

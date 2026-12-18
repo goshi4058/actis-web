@@ -32,6 +32,8 @@ export const AUTO_DEFAULTS = {
   minDutyHours: 0, // これより短い行路はなるべく作らない（ほかの行路にまとめる）。0 なら自動
   allowDeadhead: true, // 出勤駅から乗務を始める駅まで・乗務を終えた駅から退勤駅まで、ほかの列車に便乗してよい
   maxDeadheadMinutes: 60, // 1回の便乗の長さの上限（分）。0 なら上限なし
+  crossDistrict: "ask", // 短い行路（1本だけ など）を、ほかの乗務区の範囲の列車も使って直す: "off" しない | "ask" 案を出して確認 | "on" そのまま直す
+  shortDriveMinutes: 60, // 乗務時間がこれより短い行路（または列車1本だけの行路）を「短い」とみなす
 }
 
 // 乗務区: { id, name, depots: [駅], stations: [駅]（空なら全駅）, signOnFrom: "4:30", signOnTo: "" }
@@ -62,7 +64,8 @@ export function normalizeConditions(input = {}) {
   }))
   c.balance = c.balance !== false
   c.allowDeadhead = c.allowDeadhead !== false
-  for (const key of ["minConnection", "prepMinutes", "finishMinutes", "maxDutyHours", "maxDriveHours", "maxContinuousHours", "breakMinutes", "targetDriveHours", "minDutyHours", "maxDeadheadMinutes"]) {
+  c.crossDistrict = ["off", "ask", "on"].includes(c.crossDistrict) ? c.crossDistrict : AUTO_DEFAULTS.crossDistrict
+  for (const key of ["minConnection", "prepMinutes", "finishMinutes", "maxDutyHours", "maxDriveHours", "maxContinuousHours", "breakMinutes", "targetDriveHours", "minDutyHours", "maxDeadheadMinutes", "shortDriveMinutes"]) {
     const value = Number(c[key])
     c[key] = Number.isFinite(value) && value >= 0 ? value : AUTO_DEFAULTS[key]
   }
@@ -602,7 +605,7 @@ export function generateRosters(trains, conditions) {
   const nextName = () => `${c.namePrefix}${++counter}`
 
   if (!c.districts.length) {
-    return { duties, uncovered: pieces.map(piece => ({ piece, reason: "乗務区がありません" })), pieces, stats: stats(trains, pieces, used), warnings: ["乗務区を1つ以上作ってください"] }
+    return { duties, uncovered: pieces.map(piece => ({ piece, reason: "乗務区がありません" })), pieces, stats: stats(trains, pieces, used), warnings: ["乗務区を1つ以上作ってください"], proposals: [], applied: [] }
   }
 
   if (c.mode === "frames") {
@@ -687,8 +690,151 @@ export function generateRosters(trains, conditions) {
     built.sort((a, b) => a.signOn - b.signOn || a.district.localeCompare(b.district))
     built.forEach(duty => duties.push({ ...duty, name: nextName() }))
   }
+  const base = finishResult({ c, trains, pieces, duties, warnings, autoChange })
+  if (c.mode !== "cover" || c.crossDistrict === "off" || c.districts.length < 2) return base
+  base.proposals = proposeCrossings(c, base.duties, base.uncovered.map(item => item.piece))
+  // "on" はすべての案をそのまま使う
+  return c.crossDistrict === "on" ? applyCrossings(base, base.proposals.map(item => item.id)) : base
+}
+
+function finishResult({ c, trains, pieces, duties, warnings, autoChange, proposals = [], applied = [] }) {
+  const used = new Set(duties.flatMap(duty => duty.pieces.map(piece => piece.id)))
   const uncovered = pieces.filter(piece => !used.has(piece.id)).map(piece => ({ piece, reason: uncoveredReason(piece, c) }))
-  return { duties, uncovered, pieces, stats: stats(trains, pieces, used), warnings, autoChange }
+  return { duties, uncovered, pieces, stats: stats(trains, pieces, used), warnings, autoChange, proposals, applied, c, trains }
+}
+
+// ---------------------------------------------------------
+// 乗務区またぎ（短い行路を直す案）
+// ---------------------------------------------------------
+
+const trainCountOf = duty => new Set(duty.pieces.flatMap(piece => piece.segments.map(segment => segment.trainId))).size
+
+/** 列車1本だけ、または乗務時間が短すぎる行路 */
+export function isShortDuty(c, duty) {
+  return !duty.frame && (trainCountOf(duty) <= 1 || duty.drive < c.shortDriveMinutes)
+}
+
+// 乗務区の範囲を、どれかの乗務区が担当している駅まで広げたもの
+function widenedDistrict(c, district) {
+  const stations = c.districts.some(item => !item.stations.length) ? [] : [...new Set(c.districts.flatMap(item => item.stations))]
+  return { ...district, stations }
+}
+
+const pieceLabel = piece => `${piece.segments.map(segment => segment.trainNo).join("・")} ${piece.startStation}→${piece.endStation}`
+
+function withCrossed(duty, result) {
+  const crossed = result.pieces.filter(piece => !inRange(piece, duty.districtObj)).map(piece => piece.id)
+  return { ...duty, ...result, crossed }
+}
+
+/**
+ * 短い行路ごとに、乗務区をまたいで直す案を1つずつ作る（1つの行路は1つの案にしか出ない）。
+ *   merge:  短い行路の乗務を、ほかの乗務区の行路にまとめる（短い行路はなくなる）
+ *   extend: 短い行路に、入らなかった乗務や、ほかの乗務区の行路の最初・最後の乗務を足す
+ * 案: { id, kind, duty, summary, crossed: [説明], changes: [[行路名, 新しい行路 | null]] }
+ */
+export function proposeCrossings(c, duties, uncoveredPieces) {
+  const touched = new Set()
+  const proposals = []
+  const target = c.targetDriveHours > 0
+    ? c.targetDriveHours * 60
+    : duties.length ? duties.reduce((sum, duty) => sum + duty.drive, 0) / duties.length : 0
+  const shortOnes = duties.filter(duty => isShortDuty(c, duty)).sort((a, b) => a.drive - b.drive)
+
+  for (const duty of shortOnes) {
+    if (touched.has(duty.name)) continue
+
+    // 1) ほかの乗務区の行路にまとめる（拘束の増えがいちばん少ないもの）
+    let merge = null
+    for (const host of duties) {
+      if (host === duty || host.district === duty.district || host.frame || touched.has(host.name)) continue
+      const merged = [...host.pieces, ...duty.pieces].sort((a, b) => a.start - b.start)
+      const result = checkDuty(c, widenedDistrict(c, host.districtObj), merged)
+      if (result && (!merge || result.duty - host.duty < merge.cost)) merge = { host, result, cost: result.duty - host.duty }
+    }
+    if (merge) {
+      const next = withCrossed(merge.host, merge.result)
+      touched.add(duty.name)
+      touched.add(merge.host.name)
+      proposals.push({
+        id: `merge:${duty.name}`,
+        kind: "merge",
+        duty: duty.name,
+        summary: `${duty.name}（${trainCountOf(duty)}本）の乗務を、${merge.host.districtName}の${merge.host.name}にまとめる（${duty.name}はなくなる）`,
+        crossed: duty.pieces.map(pieceLabel),
+        changes: [[duty.name, null], [merge.host.name, next]],
+      })
+      continue
+    }
+
+    // 2) 範囲を広げて乗務を足す（入らなかった乗務を優先、ほかの乗務区の行路の端の乗務も使う）
+    const wide = widenedDistrict(c, duty.districtObj)
+    let pieces = [...duty.pieces]
+    let current = null
+    const taken = new Set()
+    const donors = new Map() // 行路名 → 残りのピース
+    for (let round = 0; round < 8; round++) {
+      if (current && current.drive >= target) break
+      const candidates = uncoveredPieces.filter(piece => !taken.has(piece.id)).map(piece => ({ piece, donor: null }))
+      for (const other of duties) {
+        if (other === duty || other.district === duty.district || other.frame || touched.has(other.name)) continue
+        const rest = donors.get(other.name) || other.pieces
+        if (rest.length < 2) continue
+        candidates.push({ piece: rest[0], donor: other }, { piece: rest[rest.length - 1], donor: other })
+      }
+      let best = null
+      for (const candidate of candidates) {
+        const next = [...pieces, candidate.piece].sort((a, b) => a.start - b.start)
+        const result = checkDuty(c, wide, next)
+        if (!result) continue
+        let donorResult = null
+        if (candidate.donor) {
+          const rest = (donors.get(candidate.donor.name) || candidate.donor.pieces).filter(piece => piece !== candidate.piece)
+          donorResult = checkDuty(c, candidate.donor.districtObj, rest)
+          // 移したせいで相手の行路が短くなるなら使わない
+          if (!donorResult || isShortDuty(c, { ...candidate.donor, ...donorResult })) continue
+        }
+        const score = result.drive + (candidate.donor ? 0 : 30)
+        if (!best || score > best.score) best = { ...candidate, result, donorResult, score }
+      }
+      if (!best) break
+      pieces = best.result.pieces
+      current = best.result
+      if (best.donor) donors.set(best.donor.name, best.donorResult.pieces)
+      else taken.add(best.piece.id)
+    }
+    if (!current || current.drive <= duty.drive) continue
+    const changes = [[duty.name, withCrossed(duty, current)]]
+    donors.forEach((rest, name) => {
+      const donor = duties.find(item => item.name === name)
+      changes.push([name, { ...donor, ...checkDuty(c, donor.districtObj, rest) }])
+      touched.add(name)
+    })
+    touched.add(duty.name)
+    const added = current.pieces.filter(piece => !duty.pieces.includes(piece))
+    proposals.push({
+      id: `extend:${duty.name}`,
+      kind: "extend",
+      duty: duty.name,
+      summary: `${duty.name}（${trainCountOf(duty)}本）に、ほかの乗務区の範囲の乗務を${added.length}つ足す（乗務 ${Math.round(duty.drive)}分 → ${Math.round(current.drive)}分）` +
+        (donors.size ? `。${[...donors.keys()].join("・")}からも移す` : ""),
+      crossed: added.filter(piece => !inRange(piece, duty.districtObj)).map(pieceLabel),
+      changes,
+    })
+  }
+  return proposals
+}
+
+/** 選んだ案を使った結果を作り直す */
+export function applyCrossings(result, ids) {
+  const chosen = (result.proposals || []).filter(item => ids.includes(item.id))
+  let duties = [...result.duties]
+  for (const proposal of chosen) {
+    for (const [name, next] of proposal.changes) {
+      duties = next ? duties.map(duty => (duty.name === name ? next : duty)) : duties.filter(duty => duty.name !== name)
+    }
+  }
+  return finishResult({ ...result, duties, proposals: result.proposals, applied: chosen.map(item => item.id) })
 }
 
 function uncoveredReason(piece, c) {
@@ -752,6 +898,7 @@ export function dutyToRoster(duty, trainsById, now = Date.now()) {
         trainNo: segment.trainNo,
         startDutyStation: segment.from !== stops[0]?.name ? segment.from : "",
         endDutyStation: segment.to !== stops[stops.length - 1]?.name ? segment.to : "",
+        ...(duty.crossed?.includes(piece.id) ? { crossDistrict: true } : {}),
       })
     })
   })
