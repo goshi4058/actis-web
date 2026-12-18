@@ -440,6 +440,8 @@ textarea:focus {
   min-width: 0;
   padding: 22px 28px 60px;
   overflow-x: hidden;
+  /* clip ならスクロールの枠にならないので、中の position: sticky が画面に対して効く */
+  overflow-x: clip;
 }
 
 /* =========================================================

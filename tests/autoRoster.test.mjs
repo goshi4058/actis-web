@@ -306,3 +306,18 @@ test("行路組み立てのチェック: 同じ運用の短い折返し（2分�
   assert.ok(result.duties.length > 0)
   assert.deepEqual(problems, [])
 })
+
+test("行路組み立てのチェック: 秒のある着時刻と同じ分に休憩を始めても「重なっている」にしない", () => {
+  const train = { id: "x1", trainNo: "101", stations: [{ name: "A", arrival: "", departure: "6:00:00" }, { name: "B", arrival: "6:28:30", departure: "" }] }
+  const next = { id: "x2", trainNo: "102", stations: [{ name: "B", arrival: "", departure: "7:30:15" }, { name: "A", arrival: "7:58:45", departure: "" }] }
+  const map = new Map([[train.id, train], [next.id, next]])
+  const roster = { items: [
+    { type: "report", station: "A", time: "5:45" },
+    { type: "train", trainId: "x1" },
+    { type: "break", station: "B", time: "6:28", endTime: "7:30" },
+    { type: "train", trainId: "x2" },
+    { type: "finish", station: "A", time: "7:58" },
+  ] }
+  const analysis = analyzeRoster(roster, map, { minConnection: 5 })
+  assert.deepEqual([...analysis.issues, ...analysis.rows.flatMap(row => row.issues)].filter(issue => issue.level !== "info").map(issue => issue.text), [])
+})

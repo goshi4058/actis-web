@@ -71,6 +71,9 @@ export function parseTime(value) {
   return total
 }
 
+// 秒を切り捨てた分（画面の表示・手入力の時刻と同じ）
+const toMinute = minutes => Math.floor(minutes + 1e-6)
+
 // 分 → "H:MM"（24時以降もそのまま 25:10 のように表示）
 export function formatTime(minutes) {
   if (minutes === null || minutes === undefined || !Number.isFinite(minutes)) {
@@ -320,7 +323,10 @@ export function analyzeRoster(roster, trainsById, settings = DEFAULT_ROSTER_SETT
     const curr = timed[i]
     const prevEnd = prev.end ?? prev.start
 
-    if (prevEnd !== null && curr.start < prevEnd - 1e-6) {
+    // 出勤・休憩などの時刻は分までしかないので、どちらかがそうなら分単位で比べる（秒のある着時刻と同じ分に休憩を始めても重ならない）
+    const minuteOnly = prev.kind === "event" || curr.kind === "event"
+    const overlaps = minuteOnly ? toMinute(curr.start) < toMinute(prevEnd) : curr.start < prevEnd - 1e-6
+    if (prevEnd !== null && overlaps) {
       curr.issues.push({ level: "error", text: `前の項目（〜${formatTime(prevEnd)}）と時間が重なっています` })
     }
   }
@@ -373,12 +379,12 @@ export function analyzeRoster(roster, trainsById, settings = DEFAULT_ROSTER_SETT
     issues.push({ level: "warn", text: "退勤が2つ以上あります" })
   }
   reports.forEach(row => {
-    if (row.start !== null && firstTrainStart !== null && row.start > firstTrainStart) {
+    if (row.start !== null && firstTrainStart !== null && toMinute(row.start) > toMinute(firstTrainStart)) {
       row.issues.push({ level: "error", text: "最初の列車より後に出勤しています" })
     }
   })
   finishes.forEach(row => {
-    if (row.start !== null && lastTrainEnd !== null && row.start < lastTrainEnd) {
+    if (row.start !== null && lastTrainEnd !== null && toMinute(row.start) < toMinute(lastTrainEnd)) {
       row.issues.push({ level: "error", text: "最後の列車より前に退勤しています" })
     }
   })

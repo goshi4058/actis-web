@@ -1,5 +1,16 @@
 .ra-page { display: grid; gap: 16px; }
-.ra-layout { display: grid; grid-template-columns: minmax(360px, 460px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.ra-layout { display: grid; grid-template-columns: minmax(400px, 1fr) minmax(0, 1.2fr); gap: 16px; align-items: start; }
+/* 結果は条件を下まで見ても見えるように、画面に貼り付ける */
+.ra-result { position: sticky; top: calc(var(--ax-header-h, 56px) + 12px); max-height: calc(100vh - var(--ax-header-h, 56px) - 24px); overflow-y: auto; padding-right: 2px; }
+/* 「この条件で作る」は条件の一番下にいつも見えるように */
+.ra-run-sticky { position: sticky; bottom: 0; z-index: 3; padding: 10px 14px; border: 1px solid var(--ax-line); border-radius: var(--ax-radius-sm); background: var(--ax-surface); box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.06); }
+.ra-head-tools { display: inline-flex; gap: 4px; }
+.ra-folded { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 8px; border: 1px dashed var(--ax-line-strong); border-radius: var(--ax-radius-sm); background: var(--ax-surface-2, #f7f8f9); color: var(--ax-text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.ra-folded small { margin-right: 6px; color: var(--ax-text-3); font-size: 11px; }
+.ra-nowrap { white-space: nowrap; }
+.ra-arrow { margin: 0 5px; color: var(--ax-text-3); }
+.ra-tag { display: inline-block; margin-left: 5px; padding: 0 6px; border-radius: 999px; background: var(--ax-surface-2, #eef0f2); color: var(--ax-text-2); font-size: 10.5px; font-weight: 700; line-height: 17px; }
+.ra-tag.ride { background: #e7f0fb; color: #1f5fae; }
 .ra-conditions, .ra-result { display: grid; gap: 12px; }
 .ra-section { display: grid; gap: 8px; padding: 14px 16px; }
 .ra-section h2 { margin: 0; font-size: 15px; }
@@ -39,23 +50,23 @@
 .ra-seg { display: inline-block; margin-right: 10px; }
 .ra-break { display: block; color: #1f5fae; font-size: 12px; }
 .ra-uncovered { margin: 0; padding-left: 1.2em; font-size: 13px; display: grid; gap: 2px; }
-@media (max-width: 1000px) { .ra-layout { grid-template-columns: 1fr; } .ra-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .ra-layout { grid-template-columns: 1fr; } .ra-result { position: static; max-height: none; overflow: visible; } .ra-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .ra-ride { color: #1f5fae; }
 .ra-ride-tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 999px; background: #e7f0fb; color: #1f5fae; font-size: 10.5px; font-weight: 700; line-height: 18px; }
 span.ra-ride { display: block; margin-bottom: 2px; }
 
 /* 駅の選び方（路線図ふう） */
 .ra-picker { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--ax-line); border-radius: var(--ax-radius-sm); background: var(--ax-surface-2, #f7f8f9); }
-.ra-line { display: grid; gap: 2px; }
+.ra-line { display: grid; grid-template-columns: 118px minmax(0, 1fr); align-items: start; gap: 8px; }
 .ra-line + .ra-line { margin-top: 4px; }
-.ra-line-label { display: inline-flex; align-items: baseline; gap: 6px; justify-self: start; min-height: 0; padding: 1px 8px; border: 1px solid var(--ax-line-strong); border-radius: var(--ax-radius-sm); background: var(--ax-surface); color: var(--ax-text-2); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.ra-line-label { display: grid; gap: 0; justify-self: stretch; margin-top: 2px; min-height: 0; padding: 1px 8px; border: 1px solid var(--ax-line-strong); border-radius: var(--ax-radius-sm); background: var(--ax-surface); color: var(--ax-text-2); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
 .ra-line-label small { font-size: 10.5px; color: var(--ax-text-3, #8a939b); }
 .ra-line-label.some { border-color: var(--ax-accent); }
 .ra-line-label:hover { background: var(--ax-accent-weak); color: var(--ax-accent); }
 .ra-line-label.all { border-color: var(--ax-accent); background: var(--ax-accent-weak); color: var(--ax-accent); }
 .ra-line-label.all small, .ra-line-label.some small { color: var(--ax-accent); }
 .ra-stops { display: flex; flex-wrap: wrap; row-gap: 6px; padding: 2px 0 4px; }
-.ra-stop, .ra-stop:hover { position: relative; display: grid; justify-items: center; gap: 3px; min-width: 60px; min-height: 0; padding: 4px 4px 2px; border: 0; border-radius: 0; background: none; color: var(--ax-text-2); font: inherit; font-size: 12px; cursor: pointer; }
+.ra-stop, .ra-stop:hover { position: relative; display: grid; justify-items: center; gap: 3px; min-width: 54px; min-height: 0; padding: 4px 4px 2px; border: 0; border-radius: 0; background: none; color: var(--ax-text-2); font: inherit; font-size: 12px; cursor: pointer; }
 /* 駅と駅をつなぐ線 */
 .ra-stop::before { content: ""; position: absolute; top: 11px; left: 0; right: 0; height: 3px; background: var(--ax-line-strong); }
 .ra-stop:first-child::before { left: 50%; }
@@ -74,3 +85,12 @@ span.ra-ride { display: block; margin-bottom: 2px; }
 .ra-check-ng { color: #b45309; font-weight: 700; font-size: 12px; }
 .ra-ok { margin: 6px 0; color: var(--ax-accent); font-size: 13px; font-weight: 700; }
 .ra-problems { margin: 0 0 6px; padding-left: 1.2em; color: #b45309; font-size: 12px; }
+.ra-duties th, .ra-duties td { white-space: nowrap; }
+.ra-duty-detail td { white-space: normal; }
+.ra-line-label, .ra-line-label b { white-space: normal; overflow-wrap: anywhere; }
+.ra-num { white-space: nowrap; }
+.ra-row { align-items: flex-start; }
+.ra-result { overflow-x: hidden; }
+.ra-result > * { min-width: 0; }
+.ra-table-wrap { overflow-x: auto; }
+.ra-block { display: block; line-height: 1.2; }

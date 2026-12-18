@@ -116,18 +116,24 @@ function DutyRow({ duty, problems }) {
   return (
     <>
       <tr className="ra-duty" onClick={() => setOpen(!open)}>
-        <td><b>{duty.name}</b></td>
-        <td>{duty.districtName}</td>
-        <td className="ax-num">{duty.signOnStation} {formatTime(duty.signOn)}</td>
-        <td className="ax-num">{duty.signOffStation} {formatTime(duty.signOff)}</td>
-        <td className="ax-num">{formatDuration(duty.duty)}</td>
-        <td className="ax-num">{formatDuration(duty.drive)}</td>
-        <td className={problems.length ? "ra-check-ng" : "ra-check-ok"}>{problems.length ? `⚠ ${problems.length}件` : "OK"}</td>
-        <td className="ax-num">{trains.length}本{duty.breaks.length ? ` · 休憩${duty.breaks.length}` : ""}{duty.deadheadIn || duty.deadheadOut || duty.links?.some(Boolean) ? " · 便乗あり" : ""}</td>
+        <td><b>{duty.name}</b><small className="ra-sub ra-block">{duty.districtName}</small></td>
+        <td className="ax-num ra-nowrap">
+          <b>{formatTime(duty.signOn)}</b>{duty.signOnStation !== duty.signOffStation && <span className="ra-sub"> {duty.signOnStation}</span>}
+          <span className="ra-arrow">→</span>
+          <b>{formatTime(duty.signOff)}</b> <span className="ra-sub">{duty.signOffStation}</span>
+        </td>
+        <td className="ax-num ra-nowrap">{formatDuration(duty.duty)}</td>
+        <td className="ax-num ra-nowrap">{formatDuration(duty.drive)}</td>
+        <td className="ax-num ra-nowrap">
+          {trains.length}本
+          {duty.breaks.length > 0 && <span className="ra-tag">休憩{duty.breaks.length}</span>}
+          {(duty.deadheadIn || duty.deadheadOut || duty.links?.some(Boolean)) && <span className="ra-tag ride">便乗</span>}
+        </td>
+        <td className={`ra-nowrap ${problems.length ? "ra-check-ng" : "ra-check-ok"}`}>{problems.length ? `⚠ ${problems.length}件` : "OK"}</td>
       </tr>
       {open && (
         <tr className="ra-duty-detail">
-          <td colSpan={8}>
+          <td colSpan={6}>
             {problems.length > 0 && <ul className="ra-problems">{problems.map((issue, index) => <li key={index}>{issue.text}</li>)}</ul>}
             <ol>
               {duty.deadheadIn && <li className="ra-ride"><span className="ra-ride-tag">便乗</span>{duty.deadheadIn.legs.map(ride => <span key={ride.trainId} className="ra-seg"><b>{ride.trainNo}</b> {ride.from} {formatTime(ride.start)} → {ride.to} {formatTime(ride.end)}</span>)}</li>}
@@ -168,6 +174,7 @@ export default function RosterAuto() {
   const [trains, setTrains] = useState([])
   const [stations, setStations] = useState([])
   const [sections, setSections] = useState([])
+  const [folded, setFolded] = useState({})
   const [rosterSettings, setRosterSettings] = useState(DEFAULT_ROSTER_SETTINGS)
   const [loading, setLoading] = useState(true)
   const [conditions, setConditions] = useState(null)
@@ -333,8 +340,18 @@ export default function RosterAuto() {
               <div className="ra-district" key={district.id}>
                 <div className="ra-head">
                   <input className="ra-name" value={district.name} onChange={event => setDistrict(district.id, { name: event.target.value })} aria-label="乗務区の名前" />
-                  {conditions.districts.length > 1 && <button type="button" className="ax-btn sm ghost" onClick={() => set({ districts: conditions.districts.filter(item => item.id !== district.id) })}>消す</button>}
+                  <span className="ra-head-tools">
+                    <button type="button" className="ax-btn sm ghost" aria-expanded={!folded[district.id]} onClick={() => setFolded({ ...folded, [district.id]: !folded[district.id] })}>{folded[district.id] ? "開く" : "たたむ"}</button>
+                    {conditions.districts.length > 1 && <button type="button" className="ax-btn sm ghost" onClick={() => set({ districts: conditions.districts.filter(item => item.id !== district.id) })}>消す</button>}
+                  </span>
                 </div>
+                {folded[district.id] ? (
+                  <button type="button" className="ra-folded" onClick={() => setFolded({ ...folded, [district.id]: false })}>
+                    <span><small>出勤・退勤</small>{district.depots.join("・") || "未設定"}</span>
+                    <span><small>担当</small>{district.limited && district.stations.length ? `${district.stations.join("・")}（${district.stations.length}駅）` : "全線"}</span>
+                    {(district.signOnFrom || district.signOnTo) && <span><small>出勤時刻</small>{district.signOnFrom || ""}〜{district.signOnTo || ""}</span>}
+                  </button>
+                ) : (<>
                 <div className="ra-label">出勤・退勤できる駅</div>
                 <StationPicker sections={sections} stations={stations} value={district.depots} onChange={value => setDistrict(district.id, { depots: value })} emptyLabel="1つ以上選んでください" />
                 <div className="ra-label">担当範囲（乗務できる駅）</div>
@@ -351,6 +368,7 @@ export default function RosterAuto() {
                     <label className="ra-field"><span>（まで）</span><input type="time" value={district.signOnTo} onChange={event => setDistrict(district.id, { signOnTo: event.target.value })} /></label>
                   </div>
                 )}
+                </>)}
               </div>
             ))}
           </section>
@@ -440,7 +458,7 @@ export default function RosterAuto() {
             </section>
           )}
 
-          <div className="ra-run">
+          <div className="ra-run ra-run-sticky">
             <button type="button" className="ax-btn primary" onClick={run} disabled={!trains.length}>この条件で作る</button>
             {adjusted && <span className="ra-sub">行路組み立ての設定に合わせて、乗継ぎ {effective.minConnection}分以上{effective.maxDutyHours > 0 ? `・拘束 ${effective.maxDutyHours}時間まで` : ""}で作ります</span>}
             <span className="ra-sub">列車 {trains.length} 本</span>
@@ -481,10 +499,12 @@ export default function RosterAuto() {
               {result.duties.length > 0 && (
                 <section className="ax-card ra-section">
                   <h2>作った行路 <small className="ra-sub">行をクリックで中身</small></h2>
+                  <div className="ra-table-wrap">
                   <table className="ra-duties">
-                    <thead><tr><th>名前</th><th>乗務区</th><th>出勤</th><th>退勤</th><th>拘束</th><th>乗務</th><th>チェック</th><th>本数</th></tr></thead>
+                    <thead><tr><th>名前・乗務区</th><th>出勤 → 退勤</th><th>拘束</th><th>乗務</th><th>本数</th><th>チェック</th></tr></thead>
                     <tbody>{result.duties.map(duty => <DutyRow key={duty.name + duty.signOn} duty={duty} problems={checks.get(duty) || []} />)}</tbody>
                   </table>
+                  </div>
                 </section>
               )}
 
