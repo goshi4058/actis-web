@@ -7,6 +7,8 @@
 
 /* 種別名の文字の幅をそろえる（TypeName） */
 .departure-row b{display:flex;align-items:center;justify-content:center;padding:2px .3em}
-.type-name{display:flex;width:100%;justify-content:center;overflow:visible}
+.departure-row b{container-type:inline-size}
+/* 札が狭いとき（画面幅が狭いなど）は、4文字分が札の中に収まるまで文字を小さくする（はみ出して右に寄らないように） */
+.type-name{display:flex;width:100%;justify-content:center;overflow:visible;font-size:min(1em,25cqw);line-height:1.2}
 .type-name.spread{justify-content:space-between}
 .type-name.squeeze>span{display:inline-block;white-space:nowrap;transform-origin:center}
