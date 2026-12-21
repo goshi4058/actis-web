@@ -128,6 +128,9 @@ function StaffCard({
   nextTrainIdOverride = "",
   previousTrainIdOverride = "",
   rosterName = "",
+  rosterId = "",
+  nextRosterIndex = -1,
+  previousRosterIndex = -1,
   dutyOnly = false
 }) {
   const navigate = useNavigate()
@@ -190,11 +193,32 @@ function StaffCard({
     ? String(train.operationLength)
     : ""
 
-  const previousTrain = previousTrainNoOverride || (train?.previousTrainNo ? String(train.previousTrainNo) : "")
-  const nextTrain = nextTrainNoOverride || (train?.nextTrainNo ? String(train.nextTrainNo) : "")
+  // 行路のスタフでは、行路の中の前後の列車だけ（行路の最初・最後は「—」。運用の前後には移らない）
+  const previousTrain = rosterId
+    ? previousTrainNoOverride
+    : previousTrainNoOverride || (train?.previousTrainNo ? String(train.previousTrainNo) : "")
+  const nextTrain = rosterId
+    ? nextTrainNoOverride
+    : nextTrainNoOverride || (train?.nextTrainNo ? String(train.nextTrainNo) : "")
 
-  const jumpToTrain = (trainNo, trainIdOverride = "") => {
+  const jumpToTrain = (trainNo, trainIdOverride = "", rosterIndex = -1) => {
     if (!trainNo && !trainIdOverride) return
+
+    // 行路のスタフから開いているときは、行路の中の前後の列車へ（行路のまま）移る。
+    // 行路に入っている列車IDをそのまま使い、何番目の項目かも渡す。
+    // （古い行路で列車IDがないときは列車番号で開く）
+    if (rosterId) {
+      const number = encodeURIComponent(String(trainNo || "").trim())
+      const path = trainIdOverride
+        ? `/staff/${encodeURIComponent(trainIdOverride)}`
+        : source.isShared ? `/staff/${number}` : `/staff/train/${number}`
+      const params = new URLSearchParams()
+      if (!source.isShared && train?.datasetId) params.set("dataset", String(train.datasetId))
+      params.set("rosterId", String(rosterId))
+      if (rosterIndex >= 0) params.set("item", String(rosterIndex))
+      navigate(`${source.isShared ? source.to(path) : path}?${params.toString()}`)
+      return
+    }
 
     const datasetId = String(train?.datasetId || "")
     const targetTrainNo = String(trainNo || "").trim()
@@ -362,7 +386,7 @@ function StaffCard({
             <button
               type="button"
               className="sf-foot-link"
-              onClick={() => jumpToTrain(previousTrain, previousTrainIdOverride)}
+              onClick={() => jumpToTrain(previousTrain, previousTrainIdOverride, previousRosterIndex)}
               title={`${previousTrain}列車のスタフを表示`}
             >
               {previousTrain}
@@ -381,7 +405,7 @@ function StaffCard({
             <button
               type="button"
               className="sf-foot-link"
-              onClick={() => jumpToTrain(nextTrain, nextTrainIdOverride)}
+              onClick={() => jumpToTrain(nextTrain, nextTrainIdOverride, nextRosterIndex)}
               title={`${nextTrain}列車のスタフを表示`}
             >
               {nextTrain}
