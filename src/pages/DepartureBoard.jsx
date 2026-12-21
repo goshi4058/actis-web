@@ -54,6 +54,16 @@ const badgeStyle=value=>guideColor(value)
   ?{color:badgeText(value),backgroundColor:value,borderColor:value}
   :{color:"#fff",backgroundColor:"transparent",borderColor:"#bbb"}
 
+// 種別名の文字を、文字数にかかわらず札の中で同じ幅にそろえる（実物の発車標の「普　通」のように）
+// 2〜4文字は札いっぱいに間を空けて並べ、5文字以上は横に縮めて4文字分に収める。1文字は真ん中
+const TYPE_WIDTH_CHARS=4
+function TypeName({text}){
+  const chars=[...String(text||"").replace(/\s/g,"")]
+  if(chars.length<=1)return<span className="type-name single">{chars.join("")}</span>
+  if(chars.length<=TYPE_WIDTH_CHARS)return<span className="type-name spread">{chars.map((c,i)=><span key={i}>{c}</span>)}</span>
+  return<span className="type-name squeeze"><span style={{transform:`scaleX(${TYPE_WIDTH_CHARS/chars.length})`}}>{chars.join("")}</span></span>
+}
+
 // お客さまが乗れない種別（回送・試運転など）。発車標では種別・時刻・のりばだけを出す
 const NON_REVENUE=/回送|試運転|試単|試験|入換|入替|配給|甲種|乙種|救援|事業用|単機|送込|送り込み|返却|保守|工臨|検測/
 const isNonRevenue=t=>NON_REVENUE.test(String(t?.type||"")+String(t?.typeShort||""))
@@ -432,7 +442,7 @@ export default function DepartureBoard(){
             <span>のりば</span><span>ご案内</span>
           </div>
           {rows.map(x=><div className={"departure-row "+(cars?"cars ":"")+(x.diff<=5&&x.diff>=-5?"blink":"")} key={x.id}>
-            <b style={badgeStyle(x.color)}>{x.type}</b>
+            <b style={badgeStyle(x.color)} title={x.type}><TypeName text={x.type}/></b>
             <strong>{x.time}</strong>
             <span>{x.nonRevenue?"":x.dest}</span>
             {cars&&<span>{x.nonRevenue?"":x.t.cars||x.t.carCount||"—"}</span>}
