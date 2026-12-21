@@ -1,5 +1,5 @@
 // 表示の設定: 発車標の文面（最下段の案内・ご案内のテンプレート）とスタフの文面（待避などの書き方・特記事項）
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import PageHead from "../components/shell/PageHead.jsx"
 import { useDataset } from "../context/DatasetContext"
@@ -44,15 +44,16 @@ function BoardTab({ dataset, onSave }) {
   }
   const unusedPresets = PRESET_MESSAGES.filter(text => !ticker.messages.some(item => item.text === text))
 
-  const save = () => {
+  // 保存する中身（変えるたびに自動で保存する）
+  const payload = useMemo(() => {
     // 既定と同じテンプレートは保存しない（あとで既定の文を直したときに付いてくるように）
     const changed = Object.fromEntries(Object.entries(templates).filter(([key, value]) => value !== DEFAULT_TEMPLATES[key]))
-    return onSave("boardSettings", {
+    return {
       templates: Object.keys(changed).length ? changed : null,
       ticker: { enabled: ticker.enabled, speed: ticker.speed, messages: ticker.messages.filter(item => item.text.trim()) },
       guide: { order: guide.order, stopsOnlyAlone: guide.stopsOnlyAlone, joiner: guide.joiner, speed: guide.speed },
-    })
-  }
+    }
+  }, [templates, ticker, guide])
 
   const preview = ticker.messages.filter(item => item.on && item.text.trim()).map(item => item.text.trim()).join("　　　　")
 
@@ -181,7 +182,7 @@ function BoardTab({ dataset, onSave }) {
         </div>
       </section>
 
-      <div className="ds-save"><SaveButton onSave={save} /></div>
+      <AutoSave field="boardSettings" payload={payload} onSave={onSave} />
     </>
   )
 }
@@ -199,12 +200,12 @@ function StaffTab({ dataset, onSave }) {
     }
   }
 
-  const save = () => onSave("staffSettings", {
+  const payload = useMemo(() => ({
     labels: settings.labels,
     body: settings.body,
     showType: settings.showType,
     commonNote: settings.commonNote.trim() || null,
-  })
+  }), [settings])
 
   return (
     <>
@@ -253,29 +254,60 @@ function StaffTab({ dataset, onSave }) {
         <textarea className="ds-input ds-textarea" rows={4} value={settings.commonNote} placeholder="例: 鷗府〜新鷗府間 工事のため 45km/h 徐行" onChange={event => setSettings({ ...settings, commonNote: event.target.value })} />
       </section>
 
-      <div className="ds-save"><SaveButton onSave={save} /></div>
+      <AutoSave field="staffSettings" payload={payload} onSave={onSave} />
     </>
   )
 }
 
-function SaveButton({ onSave }) {
+// 変えたら少し待って自動で保存する（入力中は待つ）。画面を離れるときに保存し残しがあればすぐ保存
+const AUTO_SAVE_DELAY = 700
+
+function AutoSave({ field, payload, onSave }) {
   const [state, setState] = useState("")
-  const run = async () => {
+  const json = JSON.stringify(payload)
+  const lastSaved = useRef(json)
+  const pending = useRef(null)
+  const latest = useRef({ field, payload, onSave })
+  latest.current = { field, payload, onSave }
+
+  const run = useCallback(async () => {
+    pending.current = null
+    const { field: currentField, payload: currentPayload, onSave: save } = latest.current
+    const text = JSON.stringify(currentPayload)
+    if (text === lastSaved.current) return
+    lastSaved.current = text
     setState("saving")
     try {
-      const result = await onSave()
+      const result = await save(currentField, currentPayload)
       setState(result?.shareFailed ? "shareFailed" : "saved")
     } catch (error) {
+      lastSaved.current = null
       setState(`error:${error.message}`)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    if (json === lastSaved.current) return
+    setState("waiting")
+    clearTimeout(pending.current)
+    pending.current = setTimeout(run, AUTO_SAVE_DELAY)
+  }, [json, run])
+
+  useEffect(() => () => {
+    if (pending.current) {
+      clearTimeout(pending.current)
+      run()
+    }
+  }, [run])
+
   return (
-    <>
-      {state === "saved" && <span className="ds-sub" role="status">保存しました</span>}
-      {state === "shareFailed" && <span className="ds-sub" role="status">保存しました（共有ページへの反映はできませんでした）</span>}
+    <div className="ds-save" role="status">
+      {(state === "waiting" || state === "saving") && <span className="ds-sub">保存中…</span>}
+      {state === "saved" && <span className="ds-sub">✓ 自動で保存しました</span>}
+      {state === "shareFailed" && <span className="ds-sub">✓ 保存しました（共有ページへの反映はできませんでした）</span>}
       {state.startsWith("error:") && <span className="ds-error" role="alert">保存できませんでした：{state.slice(6)}</span>}
-      <button type="button" className="ax-btn primary" onClick={run} disabled={state === "saving"}>{state === "saving" ? "保存中…" : "保存"}</button>
-    </>
+      {!state && <span className="ds-sub">変えると自動で保存されます</span>}
+    </div>
   )
 }
 
@@ -316,7 +348,7 @@ export default function DisplaySettings() {
         {siblings.length > 1 && (
           <label className="ds-check ds-all">
             <input type="checkbox" checked={all} onChange={event => setAll(event.target.checked)} />
-            <span>同じファイルのダイヤ（{siblings.map(item => item.diaName || item.name).join("・")}）にまとめて保存</span>
+            <span>同じファイルのダイヤ（{siblings.map(item => item.diaName || item.name).join("・")}）にもまとめて入れる</span>
           </label>
         )}
       </div>
