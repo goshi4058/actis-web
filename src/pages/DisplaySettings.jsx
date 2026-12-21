@@ -5,7 +5,7 @@ import PageHead from "../components/shell/PageHead.jsx"
 import { useDataset } from "../context/DatasetContext"
 import { datasetSiblings } from "../components/shell/navConfig"
 import { saveDatasetField } from "../utils/displaySettings"
-import { DEFAULT_GUIDE, DEFAULT_TEMPLATES, GUIDE_PARTS, PRESET_MESSAGES, TEMPLATE_FIELDS, fillText, guideOf, templatesOf, tickerOf } from "../utils/boardText"
+import { DEFAULT_GUIDE, DEFAULT_TEMPLATES, GUIDE_PARTS, GUIDE_SPEED_MAX, GUIDE_SPEED_MIN, PRESET_MESSAGES, TEMPLATE_FIELDS, fillText, guideOf, templatesOf, tickerOf } from "../utils/boardText"
 import { STAFF_DEFAULTS, STAFF_PRESETS, fillStaffText, staffSettingsOf } from "../utils/staffText"
 import "./DisplaySettings.css"
 
@@ -50,7 +50,7 @@ function BoardTab({ dataset, onSave }) {
     return onSave("boardSettings", {
       templates: Object.keys(changed).length ? changed : null,
       ticker: { enabled: ticker.enabled, speed: ticker.speed, messages: ticker.messages.filter(item => item.text.trim()) },
-      guide: { order: guide.order, stopsOnlyAlone: guide.stopsOnlyAlone, joiner: guide.joiner },
+      guide: { order: guide.order, stopsOnlyAlone: guide.stopsOnlyAlone, joiner: guide.joiner, speed: guide.speed },
     })
   }
 
@@ -131,7 +131,17 @@ function BoardTab({ dataset, onSave }) {
             <option value=" / ">スラッシュ（ / ）</option>
           </select>
         </label>
-        {guidePreview && <div className="ds-board-sample">{guidePreview}</div>}
+        <label className="ds-row">
+          <span>流れる速さ</span>
+          <input type="range" min={GUIDE_SPEED_MIN} max={GUIDE_SPEED_MAX} step="5" value={guide.speed} onChange={event => setGuide({ ...guide, speed: Number(event.target.value) })} />
+          <span className="ds-sub">{guide.speed < 40 ? "ゆっくり" : guide.speed > 80 ? "速い" : "ふつう"}</span>
+        </label>
+        <small className="ds-sub">ご案内の文が欄に入りきらないときに、横に流れる速さです。</small>
+        {guidePreview && (
+          <div className="ds-board-preview ds-guide-preview" aria-label="見本">
+            <span className="ds-guide-track" style={{ animationDuration: `${Math.max(7.5 * 55 / guide.speed, (guidePreview.length * 17 + 600) / guide.speed)}s` }}>{guidePreview}</span>
+          </div>
+        )}
         {guide.stopsOnlyAlone && guide.order.find(item => item.key === "stops")?.on && <small className="ds-sub">（停車駅は、待ち合わせ・乗り換えのない列車でだけ出ます）</small>}
       </section>
 
