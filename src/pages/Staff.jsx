@@ -395,6 +395,8 @@ function Staff() {
   const rosterIdFromUrl =
     searchParams.get("rosterId") ||
     ""
+  // 行路の何番目の項目か（同じ列車が行路に2回あるときに取り違えないため。前列車・次列車のボタンが付ける）
+  const rosterItemFromUrl = searchParams.get("item") || ""
 
 
   const [
@@ -599,10 +601,13 @@ function Staff() {
 
               for (const [rosterId, roster] of orderedRosterEntries) {
                 const items = Array.isArray(roster?.items) ? roster.items : []
-                const itemIndex = items.findIndex(item =>
+                const isThisTrain = item =>
                   item?.type === "train" &&
                   String(item?.trainId || "") === String(trainId || data.id || "")
-                )
+                const requestedIndex = rosterIdFromUrl && rosterItemFromUrl !== "" ? Number(rosterItemFromUrl) : -1
+                const itemIndex = Number.isInteger(requestedIndex) && requestedIndex >= 0 && isThisTrain(items[requestedIndex])
+                  ? requestedIndex
+                  : items.findIndex(isThisTrain)
 
                 const fallbackIndex = itemIndex >= 0
                   ? itemIndex
@@ -1001,7 +1006,7 @@ function Staff() {
 
     }
 
-  }, [trainId, trainNo, datasetFromUrl, rosterIdFromUrl, selectedDatasetId, source])
+  }, [trainId, trainNo, datasetFromUrl, rosterIdFromUrl, rosterItemFromUrl, selectedDatasetId, source])
 
 
   if (
@@ -1061,23 +1066,23 @@ function Staff() {
 
   const currentRosterItem = rosterInfo?.items?.[rosterInfo.itemIndex] || null
 
-  const nextRosterTrainItem = (() => {
-    if (!rosterInfo?.items || rosterInfo.itemIndex === undefined) return null
+  const nextRosterTrainIndex = (() => {
+    if (!rosterInfo?.items || rosterInfo.itemIndex === undefined) return -1
     for (let i = Number(rosterInfo.itemIndex) + 1; i < rosterInfo.items.length; i += 1) {
-      const item = rosterInfo.items[i]
-      if (item?.type === "train") return item
+      if (rosterInfo.items[i]?.type === "train") return i
     }
-    return null
+    return -1
   })()
+  const nextRosterTrainItem = nextRosterTrainIndex >= 0 ? rosterInfo.items[nextRosterTrainIndex] : null
 
-  const previousRosterTrainItem = (() => {
-    if (!rosterInfo?.items || rosterInfo.itemIndex === undefined) return null
+  const previousRosterTrainIndex = (() => {
+    if (!rosterInfo?.items || rosterInfo.itemIndex === undefined) return -1
     for (let i = Number(rosterInfo.itemIndex) - 1; i >= 0; i -= 1) {
-      const item = rosterInfo.items[i]
-      if (item?.type === "train") return item
+      if (rosterInfo.items[i]?.type === "train") return i
     }
-    return null
+    return -1
   })()
+  const previousRosterTrainItem = previousRosterTrainIndex >= 0 ? rosterInfo.items[previousRosterTrainIndex] : null
 
   const waitConnectionRemarks = getWaitAndConnectionRelations(
     train,
@@ -1187,6 +1192,9 @@ function Staff() {
           previousTrainNoOverride={previousRosterTrainItem?.trainNo || ""}
           previousTrainIdOverride={previousRosterTrainItem?.trainId || ""}
           rosterName={rosterInfo?.name || ""}
+          rosterId={rosterIdFromUrl && rosterInfo ? rosterIdFromUrl : ""}
+          nextRosterIndex={nextRosterTrainIndex}
+          previousRosterIndex={previousRosterTrainIndex}
           dutyOnly={Boolean(rosterIdFromUrl && rosterInfo)}
         />
 
