@@ -64,7 +64,11 @@ export const DEFAULT_GUIDE = {
   // 停車駅は、待ち合わせ・乗り換えの案内がないときだけ出す（これまでの出し方）
   stopsOnlyAlone: true,
   joiner: "　",
+  // 欄に入りきらないときに流れる速さ（1秒あたりの画素。これまでは 55 固定）
+  speed: 55,
 }
+export const GUIDE_SPEED_MIN = 20
+export const GUIDE_SPEED_MAX = 150
 
 export function guideOf(settings) {
   const saved = settings?.guide && typeof settings.guide === "object" ? settings.guide : {}
@@ -78,6 +82,7 @@ export function guideOf(settings) {
     order,
     stopsOnlyAlone: saved.stopsOnlyAlone !== undefined ? saved.stopsOnlyAlone !== false : DEFAULT_GUIDE.stopsOnlyAlone,
     joiner: typeof saved.joiner === "string" ? saved.joiner : DEFAULT_GUIDE.joiner,
+    speed: Math.min(GUIDE_SPEED_MAX, Math.max(GUIDE_SPEED_MIN, Number(saved.speed) || DEFAULT_GUIDE.speed)),
   }
 }
 

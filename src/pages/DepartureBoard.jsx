@@ -364,7 +364,9 @@ export default function DepartureBoard(){
         if(trackWidth<=boxWidth+1)return
         el.style.setProperty("--message-start",boxWidth+"px")
         el.style.setProperty("--message-end",-trackWidth+"px")
-        const duration=Math.max(7.5,(distance/55)+0.3)
+        // 速さは表示の設定（ご案内の流れる速さ）。短い文が速くなりすぎないよう、最短の時間も速さに合わせる
+        const speed=guide.speed||55
+        const duration=Math.max(7.5*55/speed,(distance/speed)+0.3)
         el.style.setProperty("--message-duration",duration+"s")
         el.classList.add("is-scrolling")
       })
@@ -376,7 +378,7 @@ export default function DepartureBoard(){
       cancelAnimationFrame(id)
       window.removeEventListener("resize",onResize)
     }
-  },[trains,cars,station,dir,virtual])
+  },[trains,cars,station,dir,virtual,guide.speed])
 
   const allGroups=byHeading
     ?headings.map(h=>[h.key,h.label])
