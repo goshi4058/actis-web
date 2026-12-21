@@ -48,6 +48,12 @@ const badgeText=value=>{
   return 0.2126*lin(m[1])+0.7152*lin(m[2])+0.0722*lin(m[3])>0.45?"#000":"#fff"
 }
 
+// 種別の札の見た目。黒・暗い色・灰色の札（普通によくある）は黒地に溶けて札の形が見えず、
+// ほかの色付きの札と並ぶと不ぞろいに見えるので、白い文字＋明るい枠線の札にする
+const badgeStyle=value=>guideColor(value)
+  ?{color:badgeText(value),backgroundColor:value,borderColor:value}
+  :{color:"#fff",backgroundColor:"transparent",borderColor:"#bbb"}
+
 // お客さまが乗れない種別（回送・試運転など）。発車標では種別・時刻・のりばだけを出す
 const NON_REVENUE=/回送|試運転|試単|試験|入換|入替|配給|甲種|乙種|救援|事業用|単機|送込|送り込み|返却|保守|工臨|検測/
 const isNonRevenue=t=>NON_REVENUE.test(String(t?.type||"")+String(t?.typeShort||""))
@@ -426,7 +432,7 @@ export default function DepartureBoard(){
             <span>のりば</span><span>ご案内</span>
           </div>
           {rows.map(x=><div className={"departure-row "+(cars?"cars ":"")+(x.diff<=5&&x.diff>=-5?"blink":"")} key={x.id}>
-            <b style={{color:badgeText(x.color),backgroundColor:x.color,borderColor:x.color}}>{x.type}</b>
+            <b style={badgeStyle(x.color)}>{x.type}</b>
             <strong>{x.time}</strong>
             <span>{x.nonRevenue?"":x.dest}</span>
             {cars&&<span>{x.nonRevenue?"":x.t.cars||x.t.carCount||"—"}</span>}
