@@ -14,7 +14,7 @@ const sec=v=>{
   return Number(s.slice(0,-4)||0)*3600+Number(s.slice(-4,-2))*60+Number(s.slice(-2))
 }
 const fmt=v=>{const n=sec(v);if(n<0)return"--:--";return String(Math.floor(n/3600)).padStart(2,"0")+":"+String(Math.floor(n%3600/60)).padStart(2,"0")}
-const color=v=>{const s=String(v??"").trim().replace(/^0x/i,"");if(/^#[0-9a-f]{6}$/i.test(s))return s;if(/^[0-9a-f]{8}$/i.test(s))return"#"+s.slice(6,8)+s.slice(4,6)+s.slice(2,4);if(/^[0-9a-f]{6}$/i.test(s))return"#"+s;return"#fff"}
+const color=v=>{const s=String(v??"").trim().replace(/^0x/i,"");if(/^#[0-9a-f]{6}$/i.test(s))return s;if(/^#[0-9a-f]{3}$/i.test(s))return"#"+[...s.slice(1)].map(c=>c+c).join("");if(/^[0-9a-f]{8}$/i.test(s))return"#"+s.slice(6,8)+s.slice(4,6)+s.slice(2,4);if(/^[0-9a-f]{6}$/i.test(s))return"#"+s;return"#fff"}
 const match=(s,n)=>[s?.name,s?.shortName,s?.timeName,s?.EkimeiJikokuRyaku].filter(Boolean).map(x=>String(x).replace(/\s/g,"")).includes(String(n).replace(/\s/g,""))
 const destination=t=>t?.destination||t?.finalDest||t?.stations?.at(-1)?.name||"—"
 const typeColor=(t,three)=>{if(three){const n=String(t?.type||"普通");if(/特急|快急|急行/.test(n))return"#f00";if(/快速|準急|通急/.test(n))return"#0f0";return"#f90"}return color(t?.trainTypeColor||t?.JikokuhyouMojiColor||t?.typeColor)}
@@ -48,11 +48,19 @@ const badgeText=value=>{
   return 0.2126*lin(m[1])+0.7152*lin(m[2])+0.0722*lin(m[3])>0.45?"#000":"#fff"
 }
 
-// 種別の札の見た目。黒・暗い色・灰色の札（普通によくある）は黒地に溶けて札の形が見えず、
-// ほかの色付きの札と並ぶと不ぞろいに見えるので、白い文字＋明るい枠線の札にする
-const badgeStyle=value=>guideColor(value)
-  ?{color:badgeText(value),backgroundColor:value,borderColor:value}
-  :{color:"#fff",backgroundColor:"transparent",borderColor:"#bbb"}
+// 種別の札の見た目。札は OUD2 の文字色でそのまま塗る（青・灰色・濃い緑なども色を捨てない）。
+// 黒に近い色（普通によくある）だけは黒地に溶けて札の形が見えないので、明るい枠線を足す
+const badgeLuminance=value=>{
+  const m=/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color(value))
+  if(!m)return 1
+  const lin=c=>{c=parseInt(c,16)/255;return c<=0.03928?c/12.92:((c+0.055)/1.055)**2.4}
+  return 0.2126*lin(m[1])+0.7152*lin(m[2])+0.0722*lin(m[3])
+}
+const BADGE_NEAR_BLACK=0.03
+const badgeStyle=value=>{
+  const fill=color(value)
+  return{color:badgeText(value),backgroundColor:fill,borderColor:badgeLuminance(value)<BADGE_NEAR_BLACK?"#bbb":fill}
+}
 
 // 種別名の文字を、文字数にかかわらず札の中で同じ幅にそろえる（実物の発車標の「普　通」のように）
 // 2〜4文字は札いっぱいに間を空けて並べ、5文字以上は横に縮めて4文字分に収める。1文字は真ん中
@@ -228,7 +236,10 @@ export default function DepartureBoard(){
   const [dir,setDir]=useState("ALL")
   const [led,setLed]=useState("full")
   const [cars,setCars]=useState(true)
-  const [virtual,setVirtual]=useState("")
+  const [virtual,setVirtualValue]=useState("")
+  // 仮想時刻は、入れた時刻から実際の時間と同じ速さで進める（以前は入れた時刻で止まっていた）
+  const [virtualAt,setVirtualAt]=useState(0)
+  const setVirtual=value=>{setVirtualValue(value);setVirtualAt(Date.now())}
   const [now,setNow]=useState(new Date())
   const [loading,setLoading]=useState(true)
   const [error,setError]=useState("")
@@ -264,10 +275,10 @@ export default function DepartureBoard(){
   const time=useMemo(()=>{
     if(!virtual)return now
     const parts=virtual.split(":").map(Number)
-    const d=new Date(now)
+    const d=new Date(virtualAt||now)
     d.setHours(parts[0]||0,parts[1]||0,parts[2]||0,0)
-    return d
-  },[now,virtual])
+    return new Date(d.getTime()+Math.max(0,now.getTime()-(virtualAt||now.getTime())))
+  },[now,virtual,virtualAt])
 
   const nowSec=time.getHours()*3600+time.getMinutes()*60+time.getSeconds()
 
@@ -364,6 +375,12 @@ export default function DepartureBoard(){
     return map.get(key)
   }
 
+  // 表示している列車（各方面の先頭3本）。これが変わったらご案内を流すかどうかを測り直す
+  const shownKey=useMemo(()=>{
+    const keys=byHeading?headings.map(h=>h.key):["Nobori","Kudari"]
+    return keys.map(key=>upcoming.filter(x=>byHeading?x.heading===key:x.t.direction===key).slice(0,3).map(x=>x.id+"@"+x.rowIndex).join(",")).join("|")
+  },[upcoming,byHeading,headings])
+
   useEffect(()=>{
     const update=()=>{
       document.querySelectorAll(".departure-message").forEach(el=>{
@@ -394,7 +411,7 @@ export default function DepartureBoard(){
       cancelAnimationFrame(id)
       window.removeEventListener("resize",onResize)
     }
-  },[trains,cars,station,dir,virtual,guide.speed])
+  },[shownKey,cars,station,dir,led,tpl,guide])
 
   const allGroups=byHeading
     ?headings.map(h=>[h.key,h.label])
