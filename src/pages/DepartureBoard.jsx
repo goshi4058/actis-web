@@ -1,6 +1,8 @@
 import {useEffect,useMemo,useState} from "react"
 import {useDataset} from "../context/DatasetContext"
 import {useDataSource} from "../data/dataSource"
+import {useDiaSec,useEvent} from "../context/EventContext"
+import {daySec,formatDia} from "../event/eventClock"
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
 import "./DepartureBoard.css"
@@ -222,6 +224,9 @@ export default function DepartureBoard(){
   const ticker=useMemo(()=>tickerOf(selectedDataset?.boardSettings),[selectedDataset])
   const guide=useMemo(()=>guideSettingsOf(selectedDataset?.boardSettings),[selectedDataset])
   const source=useDataSource()
+  // 運転会では、端末の時刻ではなく共通の時計（ダイヤ時刻）で動かす
+  const {eventId,clock,meta}=useEvent()
+  const eventSec=useDiaSec()
   const [lines,setLines]=useState([])
   const [trains,setTrains]=useState([])
   const [station,setStation]=useState("")
@@ -269,7 +274,11 @@ export default function DepartureBoard(){
     return d
   },[now,virtual])
 
-  const nowSec=time.getHours()*3600+time.getMinutes()*60+time.getSeconds()
+  const clockSec=time.getHours()*3600+time.getMinutes()*60+time.getSeconds()
+  const nowSec=eventId?eventSec??0:clockSec
+  const eventEnd=eventId?Number(meta?.diaEnd??Infinity):Infinity
+  // 運転会の時計を読み込むまでと、終了したあとは列車を出さない
+  const boardOff=Boolean(eventId)&&(eventSec===null||clock?.state==="ended")
 
   const stations=useMemo(()=>{
     const result=[],seen=new Set()
@@ -332,7 +341,11 @@ export default function DepartureBoard(){
       const n=sec(raw)
       if(n<0)return null
       let actual=n
-      while(actual-nowSec<-5)actual+=86400
+      if(eventId){
+        // 運転会は1回きりなので、発車した列車を翌日の分として出し直さない
+        actual=daySec(raw)
+        if(boardOff||actual-nowSec<-5||actual>eventEnd)return null
+      }else while(actual-nowSec<-5)actual+=86400
       return{
         id:t.id||t.trainNo,
         t,
@@ -351,7 +364,7 @@ export default function DepartureBoard(){
     })
     .filter(Boolean)
     .sort((a,b)=>a.actual-b.actual),
-    [departures,dir,byHeading,nowSec,led]
+    [departures,dir,byHeading,nowSec,led,eventId,eventEnd,boardOff]
   )
 
   // ご案内（停車駅・待ち合わせ・乗り換え）は重いので、表示する列車の分だけ求めて使い回す
@@ -405,7 +418,7 @@ export default function DepartureBoard(){
   const head=<PageHead
     crumbs={["閲覧"]}
     title={station?`${station} 駅発車標`:"駅発車標"}
-    description="現在時刻（または仮想時刻）に合わせて自動で更新されます。"
+    description={eventId?"運転会の時計に合わせて自動で更新されます。":"現在時刻（または仮想時刻）に合わせて自動で更新されます。"}
     actions={<button type="button" className="ax-btn" onClick={()=>document.querySelector(".departure-board")?.requestFullscreen?.()}><Icon name="board" size={16}/>全画面</button>}
   />
 
@@ -423,15 +436,17 @@ export default function DepartureBoard(){
           {[["full","フルカラー"],["3color","3色LED"]].map(([v,l])=><button type="button" key={v} className={led===v?"on":""} onClick={()=>setLed(v)}>{l}</button>)}
         </div>
         <label><input type="checkbox" checked={cars} onChange={e=>setCars(e.target.checked)}/> 両数</label>
-        <label style={{marginLeft:"auto"}}>仮想時刻 <input type="time" step="1" value={virtual} onChange={e=>setVirtual(e.target.value)}/></label>
-        {virtual&&<button type="button" className="ax-btn sm" onClick={()=>setVirtual("")}>解除</button>}
+        {!eventId&&<label style={{marginLeft:"auto"}}>仮想時刻 <input type="time" step="1" value={virtual} onChange={e=>setVirtual(e.target.value)}/></label>}
+        {!eventId&&virtual&&<button type="button" className="ax-btn sm" onClick={()=>setVirtual("")}>解除</button>}
       </div>
     </div>
 
     <div className="departure-board">
       <div className="departure-clock">
-        {String(time.getHours()).padStart(2,"0")}:{String(time.getMinutes()).padStart(2,"0")}:{String(time.getSeconds()).padStart(2,"0")}
+        {eventId?formatDia(eventSec??NaN).padStart(8,"0"):formatDia(clockSec).padStart(8,"0")}
       </div>
+      {eventId&&clock?.state==="ready"&&<p className="departure-event-note">運転開始までお待ちください</p>}
+      {eventId&&clock?.state==="ended"&&<p className="departure-event-note">本日の運転は終了しました</p>}
       {groups.map(([key,title])=>{
         const rows=rowsOf(key).slice(0,3).map(x=>({...x,...guideOf(x)}))
         return<section key={key}>

@@ -12,3 +12,5 @@
 .type-name{display:flex;width:100%;justify-content:center;overflow:visible;font-size:min(1em,25cqw);line-height:1.2}
 .type-name.spread{justify-content:space-between}
 .type-name.squeeze>span{display:inline-block;white-space:nowrap;transform-origin:center}
+/* 運転会の開始前・終了後 */
+.departure-event-note{margin:4px 0 10px;color:#ffa500;font-size:20px;font-weight:bold;text-align:center}

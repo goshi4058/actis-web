@@ -1,0 +1,77 @@
+/* 運転会（クラス接頭辞 event-） */
+.event-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 8px 14px;
+  border: 1px solid var(--ax-line-strong);
+  border-radius: var(--ax-radius);
+  background: var(--ax-surface);
+}
+.event-bar-title { min-width: 0; overflow: hidden; color: var(--ax-text); font-weight: 650; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.event-bar-title:hover { text-decoration: underline; }
+.event-bar-clock { margin-left: auto; font-size: 22px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+
+.event-state { flex: none; padding: 2px 9px; border-radius: 5px; background: #e9eef2; color: var(--ax-text-2); font-size: 12px; font-weight: 700; }
+.is-running .event-state { background: var(--ax-accent); color: #fff; }
+.is-ended .event-state { background: var(--ax-text-2); color: #fff; }
+
+.event-card { margin-bottom: 16px; }
+.event-error { margin: 0 0 14px; padding: 10px 14px; border: 1px solid #f0c9c9; border-radius: var(--ax-radius-sm); background: #fdf2f2; color: #a42b2b; }
+.event-hint { margin: 0; color: var(--ax-text-2); font-size: 13px; line-height: 1.6; }
+
+/* 作成フォーム */
+.event-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 18px; }
+.event-form > .wide { grid-column: 1 / -1; }
+.event-form-field { display: grid; gap: 5px; min-width: 0; font-size: 13px; font-weight: 600; }
+.event-form-field input,
+.event-form-field select,
+.event-time input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  margin: 0;
+  padding: 0 10px;
+  border: 1px solid var(--ax-line-strong);
+  border-radius: var(--ax-radius-sm);
+  background: var(--ax-surface);
+  color: var(--ax-text);
+  font: inherit;
+  font-weight: 400;
+}
+
+/* 一覧 */
+.event-list { margin: 0; padding: 0; list-style: none; }
+.event-list li { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--ax-line); }
+.event-list li:first-child { border-top: 0; }
+.event-list-main { flex: 1; min-width: 0; color: var(--ax-text); text-decoration: none; }
+.event-list-main b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.event-list-main:hover b { text-decoration: underline; }
+.event-list-main small { color: var(--ax-text-2); font-size: 12.5px; }
+
+/* 概要 */
+.event-now { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 22px; }
+.event-now-clock { font-size: clamp(44px, 9vw, 76px); font-weight: 700; line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.event-now-text { padding-bottom: 4px; }
+.event-now-text p { margin: 0; color: var(--ax-text-2); font-size: 13px; line-height: 1.6; }
+.event-now-text p:first-child { color: var(--ax-text); font-size: 16px; font-weight: 650; }
+
+.event-control { display: grid; gap: 16px; }
+.event-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.event-row-label { flex: 0 0 96px; font-size: 13px; font-weight: 600; }
+.event-time { display: flex; align-items: center; gap: 8px; }
+.event-time input { width: 130px; height: 34px; }
+.event-start { min-height: 44px; padding: 0 24px; font-size: 15px; }
+.event-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.event-links .ax-btn { text-decoration: none; }
+.ax-btn.event-danger { color: var(--ax-red); }
+
+@media (max-width: 640px) {
+  .event-form { grid-template-columns: minmax(0, 1fr); }
+  .event-row-label { flex-basis: 100%; }
+}

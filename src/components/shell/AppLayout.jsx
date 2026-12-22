@@ -6,6 +6,7 @@ import Sidebar from "../Sidebar.jsx"
 import CommandPalette from "./CommandPalette.jsx"
 import { NAV_GROUPS, SHARE_NAV_ITEMS } from "./navConfig.js"
 import { useAuthUser } from "./useAuthUser.js"
+import EventBar from "../event/EventBar.jsx"
 import { sharePath, useShare } from "../../context/ShareContext"
 
 const STORAGE_NAV = "actis.navCollapsed"
@@ -132,7 +133,7 @@ function AppLayout({ children }) {
       <Sidebar onNavigate={() => setMobileOpen(false)} />
       {mobileOpen && <div className="ax-scrim" onClick={() => setMobileOpen(false)} />}
 
-      <main className="ax-main"><DiaTabs />{children}</main>
+      <main className="ax-main"><EventBar /><DiaTabs />{children}</main>
 
       <CommandPalette
         open={paletteOpen}

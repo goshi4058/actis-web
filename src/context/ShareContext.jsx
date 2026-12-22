@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react"
 import { useLocation } from "react-router-dom"
 import { get, ref } from "firebase/database"
 import { database } from "../firebase/config"
@@ -7,23 +7,40 @@ import DatasetContext, { useDataset } from "./DatasetContext"
 // 共有ダイヤ（/share/:shareId 以下）を見ているあいだの状態。
 // 共有中は DatasetContext を「共有ダイヤ1つだけ」に差し替えるので、
 // 各ページは自分のデータと同じ書き方のまま共有ダイヤを表示できる。
-const ShareContext = createContext({ shareId: "", data: null, loading: false, error: "", dataset: null })
+//
+// 運転会（/event/:eventId 以下）も、開催用に写したダイヤ（sessionData）を同じ仕組みで見せる。
+// そのときの shareId は "event:" + 運転会のID。リンクは sharePath がそれぞれのパスにする
+const ShareContext = createContext({ shareId: "", data: null, loading: false, error: "", dataset: null, reload: () => {} })
 
 const SHARE_PATH = /^\/share\/([^/]+)/
+const EVENT_PATH = /^\/event\/([^/]+)/
+const EVENT_PREFIX = "event:"
+
+// 運転会を見ているときだけ、運転会のID
+export function eventIdOf(shareId) {
+  return String(shareId || "").startsWith(EVENT_PREFIX) ? shareId.slice(EVENT_PREFIX.length) : ""
+}
+
+export function eventPath(eventId, path = "") {
+  return sharePath(EVENT_PREFIX + eventId, path)
+}
 
 export function shareIdFromPath(pathname) {
-  const match = SHARE_PATH.exec(pathname || "")
+  const event = EVENT_PATH.exec(pathname || "")
+  const match = event || SHARE_PATH.exec(pathname || "")
   if (!match) return ""
+  const prefix = event ? EVENT_PREFIX : ""
   try {
-    return decodeURIComponent(match[1])
+    return prefix + decodeURIComponent(match[1])
   } catch {
-    return match[1]
+    return prefix + match[1]
   }
 }
 
 // 共有ダイヤのページへのパス（/share/:shareId + path）
 export function sharePath(shareId, path = "") {
-  const base = `/share/${encodeURIComponent(shareId)}`
+  const eventId = eventIdOf(shareId)
+  const base = eventId ? `/event/${encodeURIComponent(eventId)}` : `/share/${encodeURIComponent(shareId)}`
   if (!path || path === "/") return base
   return `${base}${path.startsWith("/") ? path : `/${path}`}`
 }
@@ -61,6 +78,8 @@ export function ShareProvider({ children }) {
   const shareId = shareIdFromPath(location.pathname)
   const ownDatasets = useDataset()
   const [state, setState] = useState({ id: "", data: null, loading: false, error: "" })
+  const [version, setVersion] = useState(0)
+  const reload = useCallback(() => setVersion(value => value + 1), [])
 
   // 依存は shareId だけにする。state.id を入れると、下の setState で effect が再実行され、
   // その前の後始末（cancelled = true）で読み込み結果が捨てられて「読み込み中...」のまま止まる
@@ -69,12 +88,17 @@ export function ShareProvider({ children }) {
   useEffect(() => {
     if (!shareId) return undefined
     let cancelled = false
-    setState({ id: shareId, data: null, loading: true, error: "" })
-    get(ref(database, `sharedDatasets/${shareId}`))
+    const eventId = eventIdOf(shareId)
+    const noun = eventId ? "運転会" : "共有ダイヤ"
+    // 読み直し（reload）のあいだは、今の内容を出したままにする
+    setState(current => (current.id === shareId && current.data
+      ? current
+      : { id: shareId, data: null, loading: true, error: "" }))
+    get(ref(database, eventId ? `sessionData/${eventId}` : `sharedDatasets/${shareId}`))
       .then(snapshot => {
         if (cancelled) return
         if (!snapshot.exists()) {
-          setState({ id: shareId, data: null, loading: false, error: "この共有ダイヤは存在しないか、公開が終了しています。" })
+          setState({ id: shareId, data: null, loading: false, error: `この${noun}は存在しないか、公開が終了しています。` })
           return
         }
         setState({ id: shareId, data: snapshot.val(), loading: false, error: "" })
@@ -82,13 +106,15 @@ export function ShareProvider({ children }) {
       .catch(error => {
         console.error("Shared dataset load error:", error)
         if (!cancelled) {
-          setState({ id: shareId, data: null, loading: false, error: "共有ダイヤを読み込めませんでした。" })
+          setState(current => (current.id === shareId && current.data
+            ? current
+            : { id: shareId, data: null, loading: false, error: `${noun}を読み込めませんでした。` }))
         }
       })
     return () => {
       cancelled = true
     }
-  }, [shareId])
+  }, [shareId, version])
 
   const current = state.id === shareId ? state : { data: null, loading: Boolean(shareId), error: "" }
   const dataset = useMemo(() => sharedDatasetOf(shareId, current.data), [shareId, current.data])
@@ -99,7 +125,8 @@ export function ShareProvider({ children }) {
     loading: current.loading,
     error: current.error,
     dataset,
-  }), [shareId, current.data, current.loading, current.error, dataset])
+    reload,
+  }), [shareId, current.data, current.loading, current.error, dataset, reload])
 
   const datasetValue = useMemo(() => {
     if (!shareId) return ownDatasets
@@ -130,11 +157,12 @@ export function useShare() {
 
 // 共有ダイヤのページは、読み込みが終わってから中身を出す
 export function ShareGate({ children }) {
-  const { loading, error, data } = useShare()
+  const { shareId, loading, error, data } = useShare()
+  const noun = eventIdOf(shareId) ? "運転会" : "共有ダイヤ"
   if (error) {
     return (
       <div className="ax-share-state">
-        <h1>共有ダイヤ</h1>
+        <h1>{noun}</h1>
         <p>{error}</p>
       </div>
     )
@@ -142,7 +170,7 @@ export function ShareGate({ children }) {
   if (loading || !data) {
     return (
       <div className="ax-share-state">
-        <h1>共有ダイヤ</h1>
+        <h1>{noun}</h1>
         <p>読み込み中...</p>
       </div>
     )

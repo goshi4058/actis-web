@@ -1,3 +1,5 @@
+import { eventIdOf, sharePath } from "../../context/ShareContext"
+
 // サイドバーとコマンドパレットで共有するナビゲーション定義
 // key: 「G → key」で移動するショートカット
 // admin: 管理者のみ表示
@@ -26,6 +28,13 @@ export const NAV_GROUPS = [
     items: [
       { path: "/staff", label: "スタフ", icon: "staff", tag: "β", beta: true, end: true },
       { path: "/roster", label: "行路組み立て", icon: "users", tag: "β", beta: true },
+    ],
+  },
+  {
+    label: "運転会",
+    beta: true,
+    items: [
+      { path: "/events", label: "運転会", icon: "flag", key: "e", tag: "β", beta: true },
     ],
   },
   {
@@ -89,11 +98,16 @@ export const SHARE_NAV_ITEMS = [
 ]
 
 export function shareNavGroups(shareId) {
-  const base = `/share/${encodeURIComponent(shareId)}`
+  const base = sharePath(shareId)
+  const isEvent = Boolean(eventIdOf(shareId))
   return [
     {
-      label: "共有ダイヤ",
-      items: SHARE_NAV_ITEMS.map(item => ({ ...item, path: `${base}${item.path}` })),
+      label: isEvent ? "運転会" : "共有ダイヤ",
+      items: SHARE_NAV_ITEMS.map(item => ({
+        ...item,
+        path: `${base}${item.path}`,
+        label: isEvent && !item.path ? "運転会の概要" : item.label,
+      })),
     },
   ]
 }

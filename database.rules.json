@@ -36,6 +36,44 @@
         ".validate": "newData.hasChild('dataset') && (newData.child('ownerUid').isString() || newData.child('dataset/ownerUid').isString())"
       }
     },
+    "sessions": {
+      "$eventId": {
+        "meta": {
+          ".read": true,
+          ".write": "auth != null && (data.exists() ? data.child('ownerUid').val() === auth.uid : newData.child('ownerUid').val() === auth.uid)",
+          ".validate": "newData.hasChildren(['title', 'ownerUid', 'diaStart', 'diaEnd', 'createdAt']) && (!data.exists() || newData.child('ownerUid').val() === data.child('ownerUid').val())",
+          "title": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60" },
+          "diaStart": { ".validate": "newData.isNumber()" },
+          "diaEnd": { ".validate": "newData.isNumber()" }
+        },
+        "clock": {
+          ".read": true,
+          ".write": "auth != null && (data.parent().child('meta/ownerUid').val() === auth.uid || (!data.parent().child('meta').exists() && newData.parent().child('meta/ownerUid').val() === auth.uid) || (newData.exists() && data.parent().child('dispatchers/' + auth.uid).val() === true))",
+          ".validate": "newData.hasChildren(['state', 'diaSec', 'at'])",
+          "state": { ".validate": "newData.isString() && newData.val().matches(/^(ready|running|ended)$/)" },
+          "diaSec": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 172800" },
+          "at": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        },
+        "dispatchers": {
+          ".read": "auth != null && data.parent().child('meta/ownerUid').val() === auth.uid",
+          ".write": "auth != null && data.parent().child('meta/ownerUid').val() === auth.uid",
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".validate": "newData.val() === true"
+          }
+        },
+        "$other": { ".validate": false },
+        ".write": "auth != null && !newData.exists() && data.child('meta/ownerUid').val() === auth.uid"
+      }
+    },
+    "sessionData": {
+      "$eventId": {
+        ".read": true,
+        ".write": "auth != null && (root.child('sessions/' + $eventId + '/meta/ownerUid').val() === auth.uid || newData.parent().parent().child('sessions/' + $eventId + '/meta/ownerUid').val() === auth.uid)",
+        ".validate": "newData.hasChild('dataset')"
+      }
+    },
     "contactMessages": {
       ".read": "(auth != null && root.child('roles/admins/' + auth.uid).val() === true) || (auth != null && query.orderByChild == 'uid' && query.equalTo == auth.uid)",
       ".indexOn": ["uid"],
