@@ -1,11 +1,14 @@
 import StaffTable from "./StaffTable"
 import { useNavigate } from "react-router-dom"
 import { useStaffNightMode } from "./useStaffNightMode"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useDataSource } from "../../data/dataSource"
 import { useDataset } from "../../context/DatasetContext"
 import { noteKey, staffSettingsOf, trainNotesOf } from "../../utils/staffText"
 import { saveDatasetField } from "../../utils/displaySettings"
+import { datasetSiblings } from "../shell/navConfig"
+import { useFleet } from "../../fleet/useFleet"
+import { displayCars, formationList, opKey } from "../../fleet/fleetModel"
 import "./StaffSheet.css"
 
 function getOperationNumber(train) {
@@ -148,6 +151,10 @@ function StaffCard({
   const notes = editing && draft ? draft : savedNotes
   const canEdit = !source.isShared && Boolean(dataset?.id) && Boolean(train)
 
+  // 運用に割り当てた編成（編成表）。形式と両数を見出しに出す。共有ダイヤでは編成表を読めないので出さない
+  const siblings = useMemo(() => datasetSiblings(datasets, dataset), [datasets, dataset])
+  const fleetState = useFleet(source.isShared ? null : dataset, siblings)
+
   const startEdit = () => {
     setDraft({ note: savedNotes.note, stations: { ...savedNotes.stations } })
     setSaveError("")
@@ -175,6 +182,14 @@ function StaffCard({
   const origin = train?.origin || stations[0]?.name || "—"
   const destination = train?.destination || train?.finalDest || stations.at(-1)?.name || "—"
   const operation = getOperationNumber(train)
+  const vehicle = useMemo(() => {
+    if (!operation || operation === "運用未設定") return null
+    const key = opKey(operation)
+    const formation = formationList(fleetState.fleet).find(item => item.id === fleetState.assign?.[key]) || null
+    const shown = displayCars(formation, fleetState.opCars?.[key])
+    if (!formation && !shown.cars) return null
+    return { series: formation?.series?.name || "", cars: shown.cars }
+  }, [operation, fleetState.fleet, fleetState.assign, fleetState.opCars])
   // ACTIS/OUD2の方向表記は Nobori=上り、Kudari=下り。
   // Firebaseの列車IDにもこの値をそのまま使用する。
   const directionKey = train?.direction === "Nobori"
@@ -279,7 +294,7 @@ function StaffCard({
       className={`sf-sheet ${night ? "is-night" : ""}`.trim()}
       style={{ "--sf-kind": typeColor, "--sf-kind-text": typeText }}
     >
-      <header className="sf-head">
+      <header className={`sf-head${vehicle ? " has-car" : ""}`}>
         <div className="sf-kind">
           <span>{formatType(train)}</span>
         </div>
@@ -292,6 +307,14 @@ function StaffCard({
             <strong>{destination}</strong> 行
           </small>
         </div>
+
+        {vehicle && (
+          <div className="sf-car">
+            <span className="sf-label">車両</span>
+            {vehicle.series && <b>{vehicle.series}</b>}
+            {vehicle.cars && <strong>{vehicle.cars}両</strong>}
+          </div>
+        )}
 
         <dl className="sf-meta">
           <dt>運用</dt>
