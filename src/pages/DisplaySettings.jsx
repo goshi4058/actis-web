@@ -7,7 +7,7 @@ import { datasetSiblings } from "../components/shell/navConfig"
 import { saveDatasetField } from "../utils/displaySettings"
 import { DEFAULT_GUIDE, DEFAULT_TEMPLATES, GUIDE_PARTS, GUIDE_SPEED_MAX, GUIDE_SPEED_MIN, PRESET_MESSAGES, TEMPLATE_FIELDS, fillText, guideOf, templatesOf, tickerOf } from "../utils/boardText"
 import { buildSegments, lineOfTrain } from "../utils/branchLines"
-import { routeNameOf, routesOf, setRouteName } from "../utils/boardRoutes"
+import { pathBetween, routesOf } from "../utils/boardRoutes"
 import { hiddenStations, isHiddenStation, isOperationalName, passengerTrain, setStationHidden, stationSettingsOf } from "../utils/passengerStations"
 import { useDataSource } from "../data/dataSource"
 import { STAFF_DEFAULTS, STAFF_PRESETS, fillStaffText, staffSettingsOf } from "../utils/staffText"
@@ -28,34 +28,70 @@ function useLineData(datasetId) {
   return data
 }
 
-// 区間（本線・各支線）ごとの路線名
+// 路線名: 始点と終点の駅を選んで名前を付ける
 function RouteSection({ data, stationSettings, value, onChange }) {
-  const segments = useMemo(() => {
+  const info = useMemo(() => {
     if (!data) return null
     const hidden = hiddenStations(data.lines.flatMap(line => (line.stations || []).map(station => station?.name || "")), stationSettings)
     const lineOf = new Map(data.trains.map(train => [train, lineOfTrain(train, data.lines)]))
-    return data.lines.flatMap(line => {
-      const trains = data.trains.filter(train => lineOf.get(train) === line).map(train => passengerTrain(train, hidden))
-      return buildSegments(line, trains).ranges.filter(range => range.lo < range.hi).map(range => ({ stations: line.stations, range }))
-    })
+    const lines = data.lines.map(line => ({
+      stations: line.stations || [],
+      segments: buildSegments(line, data.trains.filter(train => lineOf.get(train) === line).map(train => passengerTrain(train, hidden))),
+    }))
+    return {
+      lines,
+      names: [...new Set(lines.flatMap(line => line.stations.map(station => station?.name)).filter(name => name && !isHiddenStation(hidden, name)))],
+      // 本線・各支線の端から端まで（追加の候補）
+      candidates: lines.flatMap(line => line.segments.ranges.filter(range => range.lo < range.hi).map(range => ({ from: line.stations[range.lo].name, to: line.stations[range.hi].name }))),
+    }
   }, [data, stationSettings])
+
+  const edit = (index, patch) => onChange(value.map((route, i) => (i === index ? { ...route, ...patch } : route)))
+  const add = route => onChange([...value, { from: "", to: "", name: "", ...route }])
+  const unused = (info?.candidates || []).filter(item => !value.some(route => (route.from === item.from && route.to === item.to) || (route.from === item.to && route.to === item.from)))
+  const problemOf = route => {
+    if (!info || !route.from || !route.to) return ""
+    if (route.from === route.to) return "別々の駅を選んでください"
+    if (!info.lines.some(line => pathBetween(line.stations, line.segments, route.from, route.to))) return "この2つの駅は線路がつながっていません"
+    return ""
+  }
+  const stationSelect = (route, index, key, label) => (
+    <select className="ds-input" aria-label={`${index + 1}番目の路線の${label}`} value={route[key]} onChange={event => edit(index, { [key]: event.target.value })}>
+      <option value="">{label}を選ぶ</option>
+      {/* 駅名が変わって並びにない駅も、選んだままにしておく */}
+      {route[key] && !info.names.includes(route[key]) && <option value={route[key]}>{route[key]}（今のダイヤにない駅）</option>}
+      {info.names.map(name => <option key={name} value={name}>{name}</option>)}
+    </select>
+  )
 
   return (
     <section className="ax-card ds-section">
       <h2>路線名</h2>
-      <p className="ds-sub">本線・支線ごとに名前を付けると、発車標の方面の見出しと、乗り換え・直通の案内（<code>{"{路線}"}</code>）に出ます。空欄なら出しません。</p>
-      {!segments && <span className="ds-sub">路線を読み込み中…</span>}
-      {segments?.length === 0 && <span className="ds-sub">路線がありません</span>}
-      {segments?.map(({ stations, range }) => {
-        const label = `${stations[range.lo].name}〜${stations[range.hi].name}`
-        const current = routeNameOf(value, stations, range)
-        return (
-          <label className="ds-row ds-route" key={`${label}-${range.lo}`}>
-            <span>{label}</span>
-            <input className="ds-input" value={current} placeholder="例: 本線" onChange={event => onChange(setRouteName(value, stations, range, event.target.value))} />
-          </label>
-        )
-      })}
+      <p className="ds-sub">始点と終点の駅を選んで、その区間に名前を付けます。発車標の方面の見出しと、乗り換え・直通の案内（<code>{"{路線}"}</code>）に出ます。本線の途中で分けても、支線にまたがってもかまいません。重なったところは短い方の区間の名前になります。</p>
+      {!info && <span className="ds-sub">駅を読み込み中…</span>}
+      {info && value.length > 0 && (
+        <ul className="ds-messages">
+          {value.map((route, index) => (
+            <li key={index} className="ds-route">
+              {stationSelect(route, index, "from", "始点")}
+              <span>〜</span>
+              {stationSelect(route, index, "to", "終点")}
+              <input className="ds-input" value={route.name} placeholder="路線名（例: 本線）" aria-label={`${index + 1}番目の路線名`} onChange={event => edit(index, { name: event.target.value })} />
+              <button type="button" className="ax-btn sm ghost" onClick={() => onChange(value.filter((_, i) => i !== index))}>消す</button>
+              {problemOf(route) && <span className="ds-error">{problemOf(route)}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {info && (
+        <div className="ds-presets">
+          <button type="button" className="ax-btn sm" onClick={() => add({})}>＋ 区間を追加</button>
+          {unused.length > 0 && <span className="ds-sub">端から端まで:</span>}
+          {unused.map(item => (
+            <button type="button" key={`${item.from}-${item.to}`} className="ds-chip" onClick={() => add(item)}>＋ {item.from}〜{item.to}</button>
+          ))}
+        </div>
+      )}
     </section>
   )
 }
@@ -133,13 +169,15 @@ function BoardTab({ dataset, onSave }) {
 
   // 保存する中身（変えるたびに自動で保存する）
   const payload = useMemo(() => {
+    // 書きかけ（駅か名前が空）の路線は保存しない
+    const completeRoutes = routesOf({ routes })
     // 既定と同じテンプレートは保存しない（あとで既定の文を直したときに付いてくるように）
     const changed = Object.fromEntries(Object.entries(templates).filter(([key, value]) => value !== DEFAULT_TEMPLATES[key]))
     return {
       templates: Object.keys(changed).length ? changed : null,
       ticker: { enabled: ticker.enabled, speed: ticker.speed, messages: ticker.messages.filter(item => item.text.trim()) },
       guide: { order: guide.order, stopsOnlyAlone: guide.stopsOnlyAlone, joiner: guide.joiner, speed: guide.speed, terminalMinutes: guide.terminalMinutes },
-      routes: routes.some(route => route.name.trim()) ? routes.filter(route => route.name.trim()) : null,
+      routes: completeRoutes.length ? completeRoutes : null,
       stations: stations.hide.length || stations.show.length ? stations : null,
     }
   }, [templates, ticker, guide, stations, routes])

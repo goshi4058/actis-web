@@ -4,7 +4,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import parseOud2 from "../src/parser/oud2Parser.js"
-import { throughRoutes } from "../src/utils/boardRoutes.js"
+import { pathBetween, routeInfo, routeMapOf } from "../src/utils/boardRoutes.js"
 import { buildSegments, departureRowIndex, headingOf } from "../src/utils/branchLines.js"
 
 const parsed = parseOud2(readFileSync(new URL("./fixtures/branch.oud2", import.meta.url), "utf8"), "branch.oud2")
@@ -60,16 +60,27 @@ test("列車がないときは区切らない", () => {
   assert.deepEqual(buildSegments(line, []).ranges, [{ lo: 0, hi: 9 }])
 })
 
+const between = (from, to) => trains.find(item => item.stations[0].name === from && item.stations.at(-1).name === to)
+const info = (train, name, routes) => routeInfo(train, departureRowIndex(train, row => row.name === name), line, segments, routeMapOf(routes, line, segments))
+
 test("別の路線に入る列車は直通先の路線名を出す（入ったあと・同じ路線の中・名前なしでは出さない）", () => {
   const routes = [{ from: "神塚空港", to: "磯名", name: "空港線" }, { from: "神塚市", to: "久野山", name: "本線" }, { from: "織本", to: "宮之橋", name: "宮之橋線" }]
-  const through = (no, name, list = routes) => {
-    const train = trains.find(item => item.trainNo === no)
-    return throughRoutes(train, departureRowIndex(train, row => row.name === name), line, segments, list)
-  }
-  const toBranch = trains.find(item => item.stations[0].name === "神塚市" && item.stations.at(-1).name === "宮之橋").trainNo
-  assert.deepEqual(through(toBranch, "神塚市"), ["宮之橋線"])
-  assert.deepEqual(through(toBranch, "織本"), [])
-  assert.deepEqual(through(toBranch, "神塚市", []), [])
-  const main = trains.find(item => item.stations[0].name === "神塚市" && item.stations.at(-1).name === "久野山").trainNo
-  assert.deepEqual(through(main, "神塚市"), [])
+  const toBranch = between("神塚市", "宮之橋")
+  assert.deepEqual(info(toBranch, "神塚市", routes), { route: "本線", through: ["宮之橋線"] })
+  assert.deepEqual(info(toBranch, "織本", routes), { route: "宮之橋線", through: [] })
+  assert.deepEqual(info(toBranch, "神塚市", []), { route: "", through: [] })
+  assert.deepEqual(info(between("神塚市", "久野山"), "神塚市", routes), { route: "本線", through: [] })
+})
+
+test("路線の区間は自由に選べる: 本線の途中で分ける・支線にまたがる・重なったら短い方・向きは問わない", () => {
+  const split = [{ from: "織本", to: "神塚市", name: "市内線" }, { from: "織本", to: "久野山", name: "山線" }]
+  assert.deepEqual(info(between("神塚市", "久野山"), "神塚市", split), { route: "市内線", through: ["山線"] })
+  assert.deepEqual(info(between("神塚市", "久野山"), "織本", split), { route: "山線", through: [] })
+  const across = [{ from: "神塚市", to: "宮之橋", name: "宮之橋線" }]
+  assert.deepEqual(info(between("神塚市", "宮之橋"), "神塚市", across), { route: "宮之橋線", through: [] })
+  assert.deepEqual(info(between("神塚市", "久野山"), "織本", across), { route: "", through: [] })
+  const nested = [{ from: "中町", to: "織本", name: "短い方" }, { from: "神塚市", to: "久野山", name: "本線" }]
+  assert.equal(info(between("神塚市", "久野山"), "中町", nested).route, "短い方")
+  assert.equal(pathBetween(line.stations, segments, "織本", "織本"), null)
+  assert.equal(pathBetween(line.stations, segments, "織本", "ない駅"), null)
 })
