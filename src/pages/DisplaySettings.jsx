@@ -6,26 +6,63 @@ import { useDataset } from "../context/DatasetContext"
 import { datasetSiblings } from "../components/shell/navConfig"
 import { saveDatasetField } from "../utils/displaySettings"
 import { DEFAULT_GUIDE, DEFAULT_TEMPLATES, GUIDE_PARTS, GUIDE_SPEED_MAX, GUIDE_SPEED_MIN, PRESET_MESSAGES, TEMPLATE_FIELDS, fillText, guideOf, templatesOf, tickerOf } from "../utils/boardText"
-import { hiddenStations, isHiddenStation, isOperationalName, setStationHidden, stationSettingsOf } from "../utils/passengerStations"
+import { buildSegments, lineOfTrain } from "../utils/branchLines"
+import { routeNameOf, routesOf, setRouteName } from "../utils/boardRoutes"
+import { hiddenStations, isHiddenStation, isOperationalName, passengerTrain, setStationHidden, stationSettingsOf } from "../utils/passengerStations"
 import { useDataSource } from "../data/dataSource"
 import { STAFF_DEFAULTS, STAFF_PRESETS, fillStaffText, staffSettingsOf } from "../utils/staffText"
 import "./DisplaySettings.css"
 
-// 信号場・車庫など、発車標の案内に使わない駅を選ぶ
-function StationSection({ dataset, value, onChange }) {
+// ダイヤの路線（駅の並び）と列車。読み込むまでは null
+function useLineData(datasetId) {
   const source = useDataSource()
-  const datasetId = dataset?.id
-  const [names, setNames] = useState(null)
+  const [data, setData] = useState(null)
   useEffect(() => {
     let stop = false
-    source.read("lines").then(snapshot => {
-      if (stop) return
-      const lines = Object.values((snapshot?.exists() && snapshot.val()) || {}).filter(line => String(line.datasetId) === String(datasetId))
-      setNames([...new Set(lines.flatMap(line => (line.stations || []).map(station => station?.name)).filter(Boolean))])
-    }).catch(() => { if (!stop) setNames([]) })
+    const rowsOf = snapshot => Object.values((snapshot?.exists() && snapshot.val()) || {}).filter(item => String(item.datasetId) === String(datasetId))
+    Promise.all([source.read("lines"), source.read("trains")])
+      .then(([lines, trains]) => { if (!stop) setData({ lines: rowsOf(lines), trains: rowsOf(trains) }) })
+      .catch(() => { if (!stop) setData({ lines: [], trains: [] }) })
     return () => { stop = true }
   }, [source, datasetId])
+  return data
+}
 
+// 区間（本線・各支線）ごとの路線名
+function RouteSection({ data, stationSettings, value, onChange }) {
+  const segments = useMemo(() => {
+    if (!data) return null
+    const hidden = hiddenStations(data.lines.flatMap(line => (line.stations || []).map(station => station?.name || "")), stationSettings)
+    const lineOf = new Map(data.trains.map(train => [train, lineOfTrain(train, data.lines)]))
+    return data.lines.flatMap(line => {
+      const trains = data.trains.filter(train => lineOf.get(train) === line).map(train => passengerTrain(train, hidden))
+      return buildSegments(line, trains).ranges.filter(range => range.lo < range.hi).map(range => ({ stations: line.stations, range }))
+    })
+  }, [data, stationSettings])
+
+  return (
+    <section className="ax-card ds-section">
+      <h2>路線名</h2>
+      <p className="ds-sub">本線・支線ごとに名前を付けると、発車標の方面の見出しと、乗り換え・直通の案内（<code>{"{路線}"}</code>）に出ます。空欄なら出しません。</p>
+      {!segments && <span className="ds-sub">路線を読み込み中…</span>}
+      {segments?.length === 0 && <span className="ds-sub">路線がありません</span>}
+      {segments?.map(({ stations, range }) => {
+        const label = `${stations[range.lo].name}〜${stations[range.hi].name}`
+        const current = routeNameOf(value, stations, range)
+        return (
+          <label className="ds-row ds-route" key={`${label}-${range.lo}`}>
+            <span>{label}</span>
+            <input className="ds-input" value={current} placeholder="例: 本線" onChange={event => onChange(setRouteName(value, stations, range, event.target.value))} />
+          </label>
+        )
+      })}
+    </section>
+  )
+}
+
+// 信号場・車庫など、発車標の案内に使わない駅を選ぶ
+function StationSection({ data, value, onChange }) {
+  const names = data && [...new Set(data.lines.flatMap(line => (line.stations || []).map(station => station?.name)).filter(Boolean))]
   const hidden = hiddenStations(names || [], value)
   const hiddenNames = (names || []).filter(name => isHiddenStation(hidden, name))
   const otherNames = (names || []).filter(name => !isHiddenStation(hidden, name))
@@ -62,6 +99,8 @@ function BoardTab({ dataset, onSave }) {
   const [newText, setNewText] = useState("")
   const [guide, setGuide] = useState(() => guideOf(dataset?.boardSettings))
   const [stations, setStations] = useState(() => stationSettingsOf(dataset?.boardSettings))
+  const [routes, setRoutes] = useState(() => routesOf(dataset?.boardSettings))
+  const lineData = useLineData(dataset?.id)
   const moveGuide = (index, delta) => setGuide(current => {
     const order = [...current.order]
     const target = index + delta
@@ -99,10 +138,11 @@ function BoardTab({ dataset, onSave }) {
     return {
       templates: Object.keys(changed).length ? changed : null,
       ticker: { enabled: ticker.enabled, speed: ticker.speed, messages: ticker.messages.filter(item => item.text.trim()) },
-      guide: { order: guide.order, stopsOnlyAlone: guide.stopsOnlyAlone, joiner: guide.joiner, speed: guide.speed },
+      guide: { order: guide.order, stopsOnlyAlone: guide.stopsOnlyAlone, joiner: guide.joiner, speed: guide.speed, terminalMinutes: guide.terminalMinutes },
+      routes: routes.some(route => route.name.trim()) ? routes.filter(route => route.name.trim()) : null,
       stations: stations.hide.length || stations.show.length ? stations : null,
     }
-  }, [templates, ticker, guide, stations])
+  }, [templates, ticker, guide, stations, routes])
 
   const preview = ticker.messages.filter(item => item.on && item.text.trim()).map(item => item.text.trim()).join("　　　　")
 
@@ -173,6 +213,13 @@ function BoardTab({ dataset, onSave }) {
           <span>停車駅は、待ち合わせ・乗り換えの案内がない列車だけに出す</span>
         </label>
         <label className="ds-row">
+          <span>終点での乗り換えは、着いてから</span>
+          <select className="ds-input" style={{ width: "auto" }} value={guide.terminalMinutes} onChange={event => setGuide({ ...guide, terminalMinutes: Number(event.target.value) })}>
+            {[5, 10, 15, 20, 30, 60].map(minutes => <option key={minutes} value={minutes}>{minutes}分以内</option>)}
+          </select>
+          <span>に出る、その駅始発の列車を案内</span>
+        </label>
+        <label className="ds-row">
           <span>文と文のあいだ</span>
           <select className="ds-input" style={{ width: "auto" }} value={guide.joiner} onChange={event => setGuide({ ...guide, joiner: event.target.value })}>
             <option value="　">全角スペース</option>
@@ -217,7 +264,7 @@ function BoardTab({ dataset, onSave }) {
                   <div className="ds-board-sample">
                     {fillText(value, field.sample)}
                     {/* 待ち合わせ・乗り換えは結びの文まで続けて見せる */}
-                    {field.key === "waitPass" || field.key === "waitStop" ? templates.waitEnd : field.key === "connection" ? templates.connectionEnd : ""}
+                    {field.key === "waitPass" || field.key === "waitStop" ? templates.waitEnd : field.key === "connection" ? templates.connectionEnd : field.key === "terminal" ? templates.terminalEnd : ""}
                   </div>
                 )}
                 {(field.key === "waitEnd" || field.key === "connectionEnd") && (
@@ -231,7 +278,9 @@ function BoardTab({ dataset, onSave }) {
         </div>
       </section>
 
-      <StationSection dataset={dataset} value={stations} onChange={setStations} />
+      <RouteSection data={lineData} stationSettings={stations} value={routes} onChange={setRoutes} />
+
+      <StationSection data={lineData} value={stations} onChange={setStations} />
 
       <AutoSave field="boardSettings" payload={payload} onSave={onSave} />
     </>

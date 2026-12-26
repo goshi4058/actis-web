@@ -2,6 +2,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { getWaitAndConnectionRelations } from "../src/utils/trainRelations.js"
+import { routeNameOf, setRouteName, terminalTransfers } from "../src/utils/boardRoutes.js"
 import { hiddenStations, isOperationalName, passengerTrain, setStationHidden } from "../src/utils/passengerStations.js"
 
 const row = (name, arrival, departure, rawIndex = 0, stopType = "1") => ({ name, arrival, departure, single: "", rawIndex, stopType, isPass: stopType === "2" })
@@ -64,4 +65,29 @@ test("車庫始発は最初の旅客駅が始発、途中の信号場だけな�
   assert.equal(fromDepot.stations[0].arrival, "")
   const plain = train("3", [row("甲", "", "600", 0), row("乙", "605", "", 1)])
   assert.equal(passengerTrain(plain, hidden), plain)
+})
+
+test("終点での乗り換え: 始発だけ・折返しは除く・時間内・方面ごとに早い1本・0時またぎ", () => {
+  const arriving = train("着", [row("甲", "", "2340"), row("丙", "2355", "")])
+  const from = (id, time, ...names) => train(id, names.map((name, i) => (i ? row(name, "100", "") : row(name, "", time))))
+  const list = [
+    arriving,
+    from("支線", "003", "丙", "丁"),
+    from("支線の次", "008", "丙", "丁"),
+    from("折返し", "001", "丙", "甲"),
+    from("遅い", "030", "丙", "戊"),
+    from("前に出た", "2350", "丙", "己"),
+    from("途中駅", "002", "乙", "丙", "庚"),
+  ]
+  assert.deepEqual(terminalTransfers(arriving, list, () => null, 15).map(item => item.train.id), ["支線"])
+  assert.deepEqual(terminalTransfers(arriving, list, () => null, 60).map(item => item.train.id), ["支線", "遅い"])
+})
+
+test("路線名は区間の両端の駅で覚え、延伸しても引き継ぐ。空にすると消える", () => {
+  const stations = ["甲", "乙", "丙", "丙", "丁"].map(name => ({ name }))
+  const routes = setRouteName([], stations, { lo: 3, hi: 4 }, "支線")
+  assert.equal(routeNameOf(routes, stations, { lo: 3, hi: 4 }), "支線")
+  assert.equal(routeNameOf(routes, stations, { lo: 0, hi: 2 }), "")
+  assert.equal(routeNameOf(routes, [...stations, { name: "戊" }], { lo: 3, hi: 5 }), "支線")
+  assert.deepEqual(setRouteName(routes, stations, { lo: 3, hi: 4 }, ""), [])
 })

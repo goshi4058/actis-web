@@ -9,6 +9,7 @@ import "./DepartureBoard.css"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
 import { buildSegments, departureRowIndex, headingOf, lineOfTrain } from "../utils/branchLines"
 import { hiddenStations, isHiddenStation, passengerTrain, stationSettingsOf } from "../utils/passengerStations"
+import { routeNameOf, routesOf, terminalTransfers, throughRoutes } from "../utils/boardRoutes"
 import { DEFAULT_TEMPLATES, fillText, guideOf as guideSettingsOf, templateParts, templatesOf, tickerOf } from "../utils/boardText"
 
 const sec=v=>{
@@ -98,7 +99,8 @@ const relationMessage=(train,trains,fromIndex=0)=>{
     station:x.stationName,
     type:x.trainType||"普通",
     color:x.trainTypeColor||"",
-    dest:x.destination||"—"
+    dest:x.destination||"—",
+    trainId:x.trainId
   }))
   return {waitParts,connectionParts}
 }
@@ -329,6 +331,13 @@ export default function DepartureBoard(){
     else if(station&&!stations.includes(station))setStation(stations[0]||"")
   },[stations,station])
 
+  const routes=useMemo(()=>routesOf(selectedDataset?.boardSettings),[selectedDataset])
+  // 列車がその駅から進む区間の路線名（付けていなければ空）
+  const routeOf=(t,heading)=>{
+    const line=lineInfo.byTrain.get(t)
+    return heading&&line?routeNameOf(routes,line.stations||[],lineInfo.segments.get(line)?.ranges[heading.segment]):""
+  }
+
   // その駅から出る列車（方面つき）。時刻に関係なく1日分
   const departures=useMemo(()=>board.map(t=>{
     const rowIndex=departureRowIndex(t,s=>match(s,station))
@@ -347,14 +356,15 @@ export default function DepartureBoard(){
     const map=new Map()
     departures.forEach(({t,heading})=>{
       if(!heading)return
-      const item=map.get(heading.key)||{key:heading.key,label:heading.label,count:0,down:0}
+      const line=lineInfo.byTrain.get(t)
+      const item=map.get(heading.key)||{key:heading.key,label:heading.label,route:routeNameOf(routes,line?.stations||[],lineInfo.segments.get(line)?.ranges[heading.segment]),count:0,down:0}
       item.count++
       if(t.direction==="Kudari")item.down++
       map.set(heading.key,item)
     })
     // 下りの多い方面を先に（同じなら区間の順）
     return[...map.values()].sort((a,b)=>(b.down/b.count)-(a.down/a.count)||a.key.localeCompare(b.key))
-  },[departures])
+  },[departures,lineInfo,routes])
   const byHeading=headings.length>2
 
   useEffect(()=>{
@@ -396,12 +406,32 @@ export default function DepartureBoard(){
   )
 
   // ご案内（停車駅・待ち合わせ・乗り換え）は重いので、表示する列車の分だけ求めて使い回す
-  const guideCache=useMemo(()=>({trains:passenger,station,tpl,map:new Map()}),[passenger,station,tpl])
+  const guideCache=useMemo(()=>({trains:passenger,station,tpl,lineInfo,routes,minutes:guide.terminalMinutes,riders:passenger.filter(t=>!isNonRevenue(t)),map:new Map()}),[passenger,station,tpl,lineInfo,routes,guide.terminalMinutes])
+  const routeAt=(trainId,name)=>{
+    const t=passenger.find(item=>String(item.id||"")===trainId)
+    const line=t&&lineInfo.byTrain.get(t)
+    return line?routeOf(t,headingOf(t,departureRowIndex(t,s=>match(s,name)),line,lineInfo.segments.get(line))):""
+  }
   const guideOf=x=>{
-    if(x.nonRevenue)return{msg:"",relations:{waitParts:[],connectionParts:[]}}
+    if(x.nonRevenue)return{msg:"",relations:{waitParts:[],connectionParts:[]},terminalParts:[],through:[]}
     const key=(x.t.id||x.t.trainNo)+"@"+x.rowIndex
     const {map}=guideCache
-    if(!map.has(key))map.set(key,{msg:nextMessage(x.t,guideCache.station,x.rowIndex,guideCache.tpl),relations:relationMessage(x.t,guideCache.trains,x.rowIndex)})
+    if(!map.has(key)){
+      const relations=relationMessage(x.t,guideCache.trains,x.rowIndex)
+      relations.connectionParts.forEach(part=>{part.route=routeAt(part.trainId,part.station)})
+      const terminalParts=terminalTransfers(x.t,guideCache.riders,t=>{
+        const line=lineInfo.byTrain.get(t)
+        return line?{line,segments:lineInfo.segments.get(line)}:null
+      },guideCache.minutes).map(item=>({
+        station:item.station,
+        type:item.train.type||item.train.typeShort||"普通",
+        color:item.train.trainTypeColor||"",
+        dest:destination(item.train),
+        time:fmt(item.time),
+        route:routeOf(item.train,item.heading)
+      }))
+      map.set(key,{msg:nextMessage(x.t,guideCache.station,x.rowIndex,guideCache.tpl),relations,terminalParts,through:throughRoutes(x.t,x.rowIndex,lineInfo.byTrain.get(x.t),lineInfo.segments.get(lineInfo.byTrain.get(x.t)),guideCache.routes)})
+    }
     return map.get(key)
   }
 
@@ -444,8 +474,12 @@ export default function DepartureBoard(){
   },[shownKey,cars,station,dir,led,tpl,guide])
 
   const allGroups=byHeading
-    ?headings.map(h=>[h.key,h.label])
-    :[["Nobori","上り"],["Kudari","下り"]]
+    ?headings.map(h=>[h.key,h.label,h.route])
+    :[["Nobori","上り"],["Kudari","下り"]].map(([key,label])=>{
+      // 上り・下りで出す駅は、その向きの路線名が1つに決まるときだけ付ける
+      const names=[...new Set(headings.filter(h=>(h.down*2>=h.count)===(key==="Kudari")).map(h=>h.route))]
+      return[key,label,names.length===1?names[0]:""]
+    })
   const groups=dir==="ALL"?allGroups:allGroups.filter(([key])=>key===dir)
   const rowsOf=key=>upcoming.filter(x=>byHeading?x.heading===key:x.t.direction===key)
 
@@ -481,10 +515,10 @@ export default function DepartureBoard(){
       </div>
       {eventId&&clock?.state==="ready"&&<p className="departure-event-note">運転開始までお待ちください</p>}
       {eventId&&clock?.state==="ended"&&<p className="departure-event-note">本日の運転は終了しました</p>}
-      {groups.map(([key,title])=>{
+      {groups.map(([key,title,route])=>{
         const rows=rowsOf(key).slice(0,3).map(x=>({...x,...guideOf(x)}))
         return<section key={key}>
-          <h2>{dir==="ALL"||byHeading?title:""}</h2>
+          <h2>{[route,dir==="ALL"||byHeading?title:""].filter(Boolean).join("　")}</h2>
           <div className={"departure-head "+(cars?"cars":"")}>
             <span>種別</span><span>発時刻</span><span>行先</span>
             {cars&&<span>両数</span>}
@@ -503,6 +537,7 @@ export default function DepartureBoard(){
                   const hasRelation = x.relations.waitParts.length > 0 || x.relations.connectionParts.length > 0
                   const parts = guide.order.filter(item => item.on).map(item => {
                     if (item.key === "stops") return x.msg && (!guide.stopsOnlyAlone || !hasRelation) ? <span key="stops">{x.msg}</span> : null
+                    if (item.key === "through") return x.through.length > 0 ? <span key="through">{fillText(tpl.through, { 路線: x.through.join("・") })}</span> : null
                     if (item.key === "wait") return x.relations.waitParts.length > 0 ? (
                       <span key="wait" className="departure-relation-text">
                     {x.relations.waitParts.map((item, i) => (
@@ -525,13 +560,29 @@ export default function DepartureBoard(){
                         {i > 0 ? tpl.separator : ""}
                         <TemplateLine
                           template={tpl.connection}
-                          vars={{ 駅: item.station === station ? tpl.here : item.station, 種別: item.type, 行先: item.dest }}
+                          vars={{ 駅: item.station === station ? tpl.here : item.station, 路線: item.route ? `${item.route} ` : "", 種別: item.type, 行先: item.dest }}
                           typeColor={guideColor(item.color)}
                         />
                       </span>
                     ))}
                     <span>{tpl.connectionEnd}</span>
                   </span>
+                    ) : null
+                    if (item.key === "terminal") return x.terminalParts.length > 0 ? (
+                      <span key="terminal" className="departure-relation-text">
+                        <TemplateLine template={tpl.terminalStart} vars={{ 駅: x.terminalParts[0].station }} />
+                        {x.terminalParts.map((item, i) => (
+                          <span key={`terminal-${i}`}>
+                            {i > 0 ? tpl.separator : ""}
+                            <TemplateLine
+                              template={tpl.terminal}
+                              vars={{ 路線: item.route ? `${item.route} ` : "", 種別: item.type, 行先: item.dest, 時刻: item.time }}
+                              typeColor={guideColor(item.color)}
+                            />
+                          </span>
+                        ))}
+                        <span>{tpl.terminalEnd}</span>
+                      </span>
                     ) : null
                     return null
                   }).filter(Boolean)
