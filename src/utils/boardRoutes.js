@@ -1,7 +1,8 @@
 // 発車標の路線名と、終点での乗り換え
 //
-// 路線名は区間（branchLines.js の buildSegments が分ける本線・各支線）ごとに付ける。
-// 保存先: datasets/{datasetId}/boardSettings/routes = [{ from, to, name }]（from・to は区間の両端の駅名）
+// 路線名は、始点と終点の駅を選んだ区間に付ける。区間は駅の並び（branchLines.js が分けた本線・各支線）を
+// たどった道のりなので、本線の途中で分けても、支線へまたがってもよい。
+// 保存先: datasets/{datasetId}/boardSettings/routes = [{ from, to, name }]
 import { headingOf, rowStationIndex } from "./branchLines.js"
 
 const normalize = value => String(value ?? "").replace(/\s/g, "")
@@ -14,36 +15,80 @@ export function routesOf(settings) {
     .map(item => ({ from: String(item.from), to: String(item.to), name: String(item.name) }))
 }
 
-// 区間に両端の駅が入っていれば、その区間の路線名とみなす（延伸などで端の駅が変わっても引き継ぐ）
-function matchesRange(route, stations, range) {
-  const names = stations.slice(range.lo, range.hi + 1).map(station => normalize(station?.name))
-  return names.includes(normalize(route.from)) && names.includes(normalize(route.to))
+/**
+ * 2つの駅のあいだの道のり（いちばん短いもの）。同じ名前の駅（分岐駅の2行）は1つの駅とみなす。
+ * 戻り値: 駅間の番号の配列（i は並びの i 番目と i+1 番目の駅のあいだ）。つながっていなければ null
+ */
+export function pathBetween(stations, segments, from, to) {
+  const start = normalize(from)
+  const goal = normalize(to)
+  if (!start || !goal || start === goal) return null
+  const next = new Map()
+  const link = (a, b, edge) => next.set(a, [...(next.get(a) || []), { name: b, edge }])
+  for (const range of segments.ranges) {
+    for (let i = range.lo; i < range.hi; i++) {
+      const a = normalize(stations[i]?.name)
+      const b = normalize(stations[i + 1]?.name)
+      link(a, b, i)
+      link(b, a, i)
+    }
+  }
+  const cameFrom = new Map([[start, null]])
+  const queue = [start]
+  for (let head = 0; head < queue.length && !cameFrom.has(goal); head++) {
+    for (const step of next.get(queue[head]) || []) {
+      if (cameFrom.has(step.name)) continue
+      cameFrom.set(step.name, { name: queue[head], edge: step.edge })
+      queue.push(step.name)
+    }
+  }
+  if (!cameFrom.has(goal)) return null
+  const path = []
+  for (let step = cameFrom.get(goal); step; step = cameFrom.get(step.name)) path.unshift(step.edge)
+  return path
 }
 
-export function routeNameOf(routes, stations, range) {
-  if (!range) return ""
-  return routes.find(route => matchesRange(route, stations, range))?.name || ""
+/** 駅間の番号 → 路線名。区間が重なるところは、短い方（細かく決めた方）の名前にする */
+export function routeMapOf(routes, line, segments) {
+  const stations = Array.isArray(line?.stations) ? line.stations : []
+  const map = new Map()
+  routes
+    .map(route => ({ name: route.name.trim(), path: pathBetween(stations, segments, route.from, route.to) }))
+    .filter(route => route.name && route.path)
+    .sort((a, b) => b.path.length - a.path.length)
+    .forEach(route => route.path.forEach(edge => map.set(edge, route.name)))
+  return map
 }
 
-export function setRouteName(routes, stations, range, name) {
-  const rest = routes.filter(route => !matchesRange(route, stations, range))
-  return name ? [...rest, { from: stations[range.lo].name, to: stations[range.hi].name, name }] : rest
-}
-
-/** その駅（rowIndex の行）を出たあとに入る、別の路線の名前（直通先）。名前を付けた区間だけ */
-export function throughRoutes(train, rowIndex, line, segments, routes) {
+// その駅（rowIndex の行）を出てから終着までに通る、駅間ごとの路線名（名前がなければ空）
+function routesAhead(train, rowIndex, line, segments, routeMap) {
   const rows = Array.isArray(train?.stations) ? train.stations : []
   const stations = Array.isArray(line?.stations) ? line.stations : []
-  if (!segments || !routes.length) return []
-  const path = []
+  const names = []
   for (let i = Math.max(0, rowIndex) + 1; i < rows.length; i++) {
     // 分岐駅の2行（同じ駅）の乗り移りは、走った区間に数えない
     if (normalize(rows[i].name) === normalize(rows[i - 1].name)) continue
-    const segment = segments.segmentOf[rowStationIndex(train, rows[i], stations.length)]
-    if (segment !== undefined && path[path.length - 1] !== segment) path.push(segment)
+    const to = rowStationIndex(train, rows[i], stations.length)
+    const range = segments.ranges[segments.segmentOf[to]]
+    if (!range) continue
+    let from = rowStationIndex(train, rows[i - 1], stations.length)
+    // 分岐駅の本線側の行からそのまま支線の駅へ続く列車は、支線側の行から数える
+    if (from < range.lo || from > range.hi) {
+      from = stations.findIndex((station, index) => index >= range.lo && index <= range.hi && normalize(station.name) === normalize(rows[i - 1].name))
+      if (from < 0) continue
+    }
+    if (from < to) for (let edge = from; edge < to; edge++) names.push(routeMap.get(edge) || "")
+    else for (let edge = from - 1; edge >= to; edge--) names.push(routeMap.get(edge) || "")
   }
-  const names = path.map(segment => routeNameOf(routes, stations, segments.ranges[segment]).trim())
-  return [...new Set(names.slice(1))].filter(name => name && name !== names[0])
+  return names
+}
+
+/** その駅を出てすぐ走る路線の名前（route）と、そのあとに入る別の路線の名前（through＝直通先） */
+export function routeInfo(train, rowIndex, line, segments, routeMap) {
+  if (!line || !segments || !routeMap?.size) return { route: "", through: [] }
+  const names = routesAhead(train, rowIndex, line, segments, routeMap)
+  const route = names[0] || ""
+  return { route, through: [...new Set(names)].filter(name => name && name !== route) }
 }
 
 function seconds(value) {
@@ -57,7 +102,7 @@ function seconds(value) {
  * 終点に着いたあと、その駅始発の列車に乗り換えられるもの。方面ごとに、いちばん早い1本。
  * 来た方へ折り返す列車（次の駅がもう通った駅）は除く。
  * candidates: 乗れる列車だけ。contextOf(train) → { line, segments }
- * 戻り値: [{ train, station, time, heading }]
+ * 戻り値: [{ train, rowIndex, station, time }]
  */
 export function terminalTransfers(train, candidates, contextOf, maxMinutes) {
   const rows = Array.isArray(train?.stations) ? train.stations : []
@@ -85,7 +130,7 @@ export function terminalTransfers(train, candidates, contextOf, maxMinutes) {
     const heading = line ? headingOf(other, from, line, segments) : null
     const key = heading?.key || normalize(next.name)
     if (!best.has(key) || best.get(key).wait > wait) {
-      best.set(key, { train: other, station: last.name, time: first.departure || first.single, heading, wait })
+      best.set(key, { train: other, station: last.name, time: first.departure || first.single, rowIndex: from, wait })
     }
   }
   return [...best.values()].sort((a, b) => a.wait - b.wait)

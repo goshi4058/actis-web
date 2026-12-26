@@ -9,7 +9,7 @@ import "./DepartureBoard.css"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
 import { buildSegments, departureRowIndex, headingOf, lineOfTrain } from "../utils/branchLines"
 import { hiddenStations, isHiddenStation, passengerTrain, stationSettingsOf } from "../utils/passengerStations"
-import { routeNameOf, routesOf, terminalTransfers, throughRoutes } from "../utils/boardRoutes"
+import { routeInfo, routeMapOf, routesOf, terminalTransfers } from "../utils/boardRoutes"
 import { DEFAULT_TEMPLATES, fillText, guideOf as guideSettingsOf, templateParts, templatesOf, tickerOf } from "../utils/boardText"
 
 const sec=v=>{
@@ -332,10 +332,11 @@ export default function DepartureBoard(){
   },[stations,station])
 
   const routes=useMemo(()=>routesOf(selectedDataset?.boardSettings),[selectedDataset])
-  // 列車がその駅から進む区間の路線名（付けていなければ空）
-  const routeOf=(t,heading)=>{
+  const routeMaps=useMemo(()=>new Map(lines.map(l=>[l,routeMapOf(routes,l,lineInfo.segments.get(l))])),[lines,routes,lineInfo])
+  // 列車がその駅を出てすぐ走る路線の名前と、直通先（路線名を付けていなければ空）
+  const routeAt=(t,rowIndex)=>{
     const line=lineInfo.byTrain.get(t)
-    return heading&&line?routeNameOf(routes,line.stations||[],lineInfo.segments.get(line)?.ranges[heading.segment]):""
+    return routeInfo(t,rowIndex,line,lineInfo.segments.get(line),routeMaps.get(line))
   }
 
   // その駅から出る列車（方面つき）。時刻に関係なく1日分
@@ -354,17 +355,17 @@ export default function DepartureBoard(){
   // 方面が3つ以上ある駅（分岐駅）は、上り・下りではなく方面ごとに分けて出す
   const headings=useMemo(()=>{
     const map=new Map()
-    departures.forEach(({t,heading})=>{
+    departures.forEach(({t,rowIndex,heading})=>{
       if(!heading)return
       const line=lineInfo.byTrain.get(t)
-      const item=map.get(heading.key)||{key:heading.key,label:heading.label,route:routeNameOf(routes,line?.stations||[],lineInfo.segments.get(line)?.ranges[heading.segment]),count:0,down:0}
+      const item=map.get(heading.key)||{key:heading.key,label:heading.label,route:routeInfo(t,rowIndex,line,lineInfo.segments.get(line),routeMaps.get(line)).route,count:0,down:0}
       item.count++
       if(t.direction==="Kudari")item.down++
       map.set(heading.key,item)
     })
     // 下りの多い方面を先に（同じなら区間の順）
     return[...map.values()].sort((a,b)=>(b.down/b.count)-(a.down/a.count)||a.key.localeCompare(b.key))
-  },[departures,lineInfo,routes])
+  },[departures,lineInfo,routeMaps])
   const byHeading=headings.length>2
 
   useEffect(()=>{
@@ -406,11 +407,10 @@ export default function DepartureBoard(){
   )
 
   // ご案内（停車駅・待ち合わせ・乗り換え）は重いので、表示する列車の分だけ求めて使い回す
-  const guideCache=useMemo(()=>({trains:passenger,station,tpl,lineInfo,routes,minutes:guide.terminalMinutes,riders:passenger.filter(t=>!isNonRevenue(t)),map:new Map()}),[passenger,station,tpl,lineInfo,routes,guide.terminalMinutes])
-  const routeAt=(trainId,name)=>{
+  const guideCache=useMemo(()=>({trains:passenger,station,tpl,lineInfo,routeMaps,minutes:guide.terminalMinutes,riders:passenger.filter(t=>!isNonRevenue(t)),map:new Map()}),[passenger,station,tpl,lineInfo,routeMaps,guide.terminalMinutes])
+  const routeOfId=(trainId,name)=>{
     const t=passenger.find(item=>String(item.id||"")===trainId)
-    const line=t&&lineInfo.byTrain.get(t)
-    return line?routeOf(t,headingOf(t,departureRowIndex(t,s=>match(s,name)),line,lineInfo.segments.get(line))):""
+    return t?routeAt(t,departureRowIndex(t,s=>match(s,name))).route:""
   }
   const guideOf=x=>{
     if(x.nonRevenue)return{msg:"",relations:{waitParts:[],connectionParts:[]},terminalParts:[],through:[]}
@@ -418,7 +418,7 @@ export default function DepartureBoard(){
     const {map}=guideCache
     if(!map.has(key)){
       const relations=relationMessage(x.t,guideCache.trains,x.rowIndex)
-      relations.connectionParts.forEach(part=>{part.route=routeAt(part.trainId,part.station)})
+      relations.connectionParts.forEach(part=>{part.route=routeOfId(part.trainId,part.station)})
       const terminalParts=terminalTransfers(x.t,guideCache.riders,t=>{
         const line=lineInfo.byTrain.get(t)
         return line?{line,segments:lineInfo.segments.get(line)}:null
@@ -428,9 +428,9 @@ export default function DepartureBoard(){
         color:item.train.trainTypeColor||"",
         dest:destination(item.train),
         time:fmt(item.time),
-        route:routeOf(item.train,item.heading)
+        route:routeAt(item.train,item.rowIndex).route
       }))
-      map.set(key,{msg:nextMessage(x.t,guideCache.station,x.rowIndex,guideCache.tpl),relations,terminalParts,through:throughRoutes(x.t,x.rowIndex,lineInfo.byTrain.get(x.t),lineInfo.segments.get(lineInfo.byTrain.get(x.t)),guideCache.routes)})
+      map.set(key,{msg:nextMessage(x.t,guideCache.station,x.rowIndex,guideCache.tpl),relations,terminalParts,through:routeAt(x.t,x.rowIndex).through})
     }
     return map.get(key)
   }
