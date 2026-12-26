@@ -1,8 +1,13 @@
-import { useEffect, useState } from "react"
-import { Link, useNavigate } from "react-router-dom"
-import { eventPath } from "../context/ShareContext"
+import { useEffect, useMemo, useState } from "react"
+import { Link, useLocation, useNavigate } from "react-router-dom"
+import { eventPath, useShare } from "../context/ShareContext"
 import { useDiaSec, useEvent } from "../context/EventContext"
 import PageHead from "../components/shell/PageHead.jsx"
+import CrewPanel from "../components/event/CrewPanel.jsx"
+import JoinCard from "../components/event/JoinCard.jsx"
+import { useAuthUser } from "../components/shell/useAuthUser.js"
+import { eventRosters } from "../event/assign"
+import { useEventPeople } from "../event/useEventPeople"
 import ClockModeField from "../components/event/ClockModeField.jsx"
 import Icon from "../components/shell/Icon.jsx"
 import { SHARE_NAV_ITEMS } from "../components/shell/navConfig.js"
@@ -43,6 +48,18 @@ function EventHome() {
   const [message, setMessage] = useState("")
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+
+  const { user } = useAuthUser()
+  const { data } = useShare()
+  const people = useEventPeople(eventId, user?.uid || "", canControl)
+  const rosters = useMemo(() => eventRosters(data?.crewRosters, data?.trains), [data])
+
+  // お知らせから来たとき（#crew・#join）は、その欄まで動かす
+  const { hash, key: visit } = useLocation()
+  const ready = Boolean(meta && clock) && people.mine !== undefined
+  useEffect(() => {
+    if (ready && hash) document.getElementById(hash.slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" })
+  }, [ready, hash, visit])
 
   if (!meta || !clock) return <div className="ax-empty">読み込み中…</div>
 
@@ -113,6 +130,10 @@ function EventHome() {
           </div>
         </div>
       </section>
+
+      <JoinCard key={eventId} people={people} rosters={rosters} />
+
+      {canControl && <CrewPanel people={people} rosters={rosters} />}
 
       {canControl && (
         <section className="ax-card event-card">

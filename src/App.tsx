@@ -8,6 +8,7 @@ import AppLayout from './components/shell/AppLayout.jsx'
 import { DatasetProvider } from './context/DatasetContext.jsx'
 import { ShareGate, ShareProvider } from './context/ShareContext.jsx'
 import { EventProvider } from './context/EventContext.jsx'
+import EventNotifier from './components/event/EventNotifier.jsx'
 import ReplyNotifier from './components/site/ReplyNotifier.jsx'
 import './App.css'
 import './styles/ui.css'
@@ -240,7 +241,10 @@ function App() {
         </AppLayout>
         </EventProvider>
         </ShareProvider>
-        <ReplyNotifier />
+        <div className="st-toasts">
+          <EventNotifier />
+          <ReplyNotifier />
+        </div>
       </BrowserRouter>
     </DatasetProvider>
   )

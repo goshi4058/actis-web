@@ -895,11 +895,19 @@ a.st-contact:hover {
 .st-followup-foot .lp-btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
 
 /* ---------- 返信のお知らせ（サイト全体のポップアップ） ---------- */
-.st-toast {
+/* 右下のお知らせ。いくつか出るときは縦に積む */
+.st-toasts {
   position: fixed;
   right: 20px;
   bottom: 20px;
   z-index: 1000;
+  display: grid;
+  gap: 10px;
+}
+.st-toasts:empty { display: none; }
+
+.st-toast {
+  position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 12px;

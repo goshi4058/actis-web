@@ -1,3 +1,4 @@
+import { takeReturnPath } from "../utils/returnPath"
 import DiscordSymbol from "../components/brand/DiscordSymbol.jsx"
 import {
   useEffect,
@@ -406,7 +407,7 @@ function Login() {
            */
 
           navigate(
-            "/dashboard",
+            takeReturnPath(),
             {
               replace:
                 true
@@ -515,7 +516,7 @@ function Login() {
         updatedAt: Date.now()
       })
 
-      navigate("/dashboard", { replace: true })
+      navigate(takeReturnPath(), { replace: true })
     } catch (err) {
       console.error("ACTIS email auth error:", err)
 

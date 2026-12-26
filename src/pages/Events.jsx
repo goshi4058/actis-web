@@ -7,6 +7,8 @@ import { eventPath } from "../context/ShareContext"
 import { readDatasetNode } from "../data/datasetStore"
 import PageHead from "../components/shell/PageHead.jsx"
 import ClockModeField from "../components/event/ClockModeField.jsx"
+import MethodsField from "../components/event/MethodsField.jsx"
+import { DEFAULT_METHODS } from "../event/assign"
 import Icon from "../components/shell/Icon.jsx"
 import { datasetLabel } from "../components/shell/navConfig.js"
 import { useAuthUser } from "../components/shell/useAuthUser.js"
@@ -23,6 +25,7 @@ function CreateForm({ user }) {
   const [title, setTitle] = useState("")
   const [planned, setPlanned] = useState("")
   const [clockMode, setClockMode] = useState("dia")
+  const [methods, setMethods] = useState(DEFAULT_METHODS)
   const [pickedId, setPickedId] = useState("")
   const [range, setRange] = useState({ id: "", full: null, start: "", end: "" })
   const [busy, setBusy] = useState(false)
@@ -71,6 +74,7 @@ function CreateForm({ user }) {
         diaStart: start,
         diaEnd: end,
         clockMode,
+        methods,
         dataset,
         datasetName: datasetLabel(dataset),
       })
@@ -121,6 +125,7 @@ function CreateForm({ user }) {
           開始予定が {planned.slice(11, 16)}、ダイヤの開始が {toTimeValue(start).slice(0, 5)} です。このままだと、始まる時刻がダイヤの開始と合いません。時刻を見直すか「ダイヤの時刻から始める」を選んでください。
         </p>
       )}
+      <MethodsField value={methods} onChange={setMethods} />
       {error && <p className="event-error wide" role="alert">{error}</p>}
       <div className="wide">
         <button type="submit" className="ax-btn primary" disabled={busy || !ready || !span || !title.trim()}>

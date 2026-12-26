@@ -32,6 +32,8 @@
 .event-form-field { display: grid; gap: 5px; min-width: 0; font-size: 13px; font-weight: 600; }
 .event-form-field input,
 .event-form-field select,
+.event-form-field textarea,
+.event-rosters select,
 .event-time input {
   box-sizing: border-box;
   width: 100%;
@@ -47,8 +49,39 @@
   font-weight: 400;
 }
 
-/* 時計の種類 */
+.event-form-field textarea { height: auto; padding: 8px 10px; resize: vertical; }
+.event-wishes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+
+/* 参加者と行路 */
+#join, #crew { scroll-margin-top: 70px; }
+.event-join-state { margin: 0 0 2px; font-size: 16px; font-weight: 650; }
+.event-mine { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border-radius: var(--ax-radius-sm); background: var(--ax-accent-weak); }
+.event-mine > span { flex: 1; min-width: 160px; }
+.event-mine .ax-btn { text-decoration: none; }
+.event-mine b, .event-rosters b { display: block; }
+.event-mine small, .event-rosters small, .event-people small { color: var(--ax-text-2); font-size: 12.5px; }
+.event-rosters { margin: 0; padding: 0; border: 1px solid var(--ax-line); border-radius: var(--ax-radius-sm); list-style: none; }
+.event-rosters li { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-top: 1px solid var(--ax-line); }
+.event-rosters li:first-child { border-top: 0; }
+.event-rosters li > span:first-child { flex: 1; min-width: 0; }
+.event-rosters li.is-changed { background: #fff8e6; }
+.event-rosters select { flex: 0 1 300px; width: auto; }
+.event-rosters em { color: var(--ax-red); font-style: normal; }
+.event-holder { display: flex; align-items: center; gap: 10px; }
+.event-check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 600; }
+.event-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--ax-accent); }
+.event-close-at { margin-left: 14px; font-size: 13px; font-weight: 600; }
+.event-time.event-close-at input { width: 210px; }
+.event-people { border-top: 1px solid var(--ax-line); }
+.event-people li > div { flex: 1; min-width: 0; }
+.event-people small { display: block; margin-top: 3px; line-height: 1.55; }
+.event-people p { margin: 4px 0 0; font-size: 13px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.event-people .event-state { background: #e9eef2; color: var(--ax-text-2); }
+.event-people li.is-off { opacity: .6; }
+
+/* 時計の種類・行路の決め方 */
 .event-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.event-modes.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .event-modes legend { margin-bottom: 5px; padding: 0; font-size: 13px; font-weight: 600; }
 .event-modes label { display: flex; align-items: flex-start; gap: 9px; padding: 11px 13px; border: 1px solid var(--ax-line-strong); border-radius: var(--ax-radius-sm); cursor: pointer; }
 .event-modes label:has(input:checked) { border-color: var(--ax-accent); background: var(--ax-accent-weak); }
@@ -84,6 +117,10 @@
 .ax-btn.event-danger { color: var(--ax-red); }
 
 @media (max-width: 640px) {
-  .event-form, .event-modes { grid-template-columns: minmax(0, 1fr); }
+  .event-form, .event-modes, .event-modes.three, .event-wishes { grid-template-columns: minmax(0, 1fr); }
   .event-row-label { flex-basis: 100%; }
+  .event-close-at { margin-left: 0; }
+  .event-rosters li { flex-wrap: wrap; }
+  .event-rosters li > span:first-child { flex-basis: 60%; }
+  .event-rosters select { flex: 1 1 100%; }
 }

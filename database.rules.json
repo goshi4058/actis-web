@@ -45,7 +45,13 @@
           "title": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60" },
           "diaStart": { ".validate": "newData.isNumber()" },
           "diaEnd": { ".validate": "newData.isNumber()" },
-          "clockMode": { ".validate": "newData.isString() && newData.val().matches(/^(dia|real)$/)" }
+          "clockMode": { ".validate": "newData.isString() && newData.val().matches(/^(dia|real)$/)" },
+          "methods": { "$method": { ".validate": "$method.matches(/^(apply|choose|assign)$/) && newData.isBoolean()" } },
+          "recruit": {
+            "open": { ".validate": "newData.isBoolean()" },
+            "closeAt": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
         },
         "clock": {
           ".read": true,
@@ -62,6 +68,38 @@
           "$uid": {
             ".read": "auth != null && auth.uid === $uid",
             ".validate": "newData.val() === true"
+          }
+        },
+        "applications": {
+          ".read": "auth != null && (data.parent().child('meta/ownerUid').val() === auth.uid || data.parent().child('dispatchers/' + auth.uid).val() === true)",
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid && newData.exists() && ((root.child('sessions/' + $eventId).child('meta/recruit/open').val() === true && (!root.child('sessions/' + $eventId).child('meta/recruit/closeAt').exists() || now < root.child('sessions/' + $eventId).child('meta/recruit/closeAt').val())) || (data.exists() && newData.child('withdrawn').val() === true))",
+            ".validate": "newData.hasChildren(['name', 'at', 'updatedAt']) && (newData.child('withdrawn').val() === true || newData.child('role').exists())",
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 30" },
+            "role": { ".validate": "newData.isString() && newData.val().matches(/^(crew|dispatcher|either)$/)" },
+            "from": { ".validate": "newData.isNumber()" },
+            "until": { ".validate": "newData.isNumber()" },
+            "wishes": { "$index": { ".validate": "$index.matches(/^[0-2]$/) && newData.isString() && newData.val().length <= 100" } },
+            "roblox": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "discord": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "note": { ".validate": "newData.isString() && newData.val().length <= 300" },
+            "withdrawn": { ".validate": "newData.val() === true" },
+            "at": { ".validate": "newData.val() === now || (newData.val() === data.val() && data.exists())" },
+            "updatedAt": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        },
+        "assignments": {
+          ".read": "auth != null && ((root.child('sessions/' + $eventId).child('meta/ownerUid').val() === auth.uid || root.child('sessions/' + $eventId).child('dispatchers/' + auth.uid).val() === true) || (root.child('sessions/' + $eventId).child('applications/' + auth.uid).exists() && root.child('sessions/' + $eventId).child('applications/' + auth.uid + '/withdrawn').val() !== true))",
+          "$rosterId": {
+            ".write": "auth != null && ((root.child('sessions/' + $eventId).child('meta/ownerUid').val() === auth.uid || root.child('sessions/' + $eventId).child('dispatchers/' + auth.uid).val() === true) || (!newData.exists() && data.child('uid').val() === auth.uid) || (!data.exists() && newData.child('uid').val() === auth.uid && root.child('sessions/' + $eventId).child('meta/methods/choose').val() === true && root.child('sessions/' + $eventId).child('meta/recruit/open').val() === true && (!root.child('sessions/' + $eventId).child('meta/recruit/closeAt').exists() || now < root.child('sessions/' + $eventId).child('meta/recruit/closeAt').val()) && (root.child('sessions/' + $eventId).child('applications/' + auth.uid).exists() && root.child('sessions/' + $eventId).child('applications/' + auth.uid + '/withdrawn').val() !== true)))",
+            ".validate": "newData.hasChildren(['uid', 'name', 'rosterName', 'at'])",
+            "uid": { ".validate": "newData.isString()" },
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 30" },
+            "rosterName": { ".validate": "newData.isString() && newData.val().length <= 100" },
+            "at": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
           }
         },
         "$other": { ".validate": false },
