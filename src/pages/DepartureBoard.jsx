@@ -211,6 +211,16 @@ function Ticker({ticker}){
   </div>
 }
 
+// 方面ごとに出す列車の数。画面の大きさは見る人ごとに違うので、端末に覚えておく
+const ROW_COUNT_KEY="actis.board.rows"
+const ROW_COUNT_MAX=10
+const savedRowCount=()=>{
+  try{
+    const n=Number(localStorage.getItem(ROW_COUNT_KEY))
+    return Number.isInteger(n)&&n>=1&&n<=ROW_COUNT_MAX?n:3
+  }catch{return 3}
+}
+
 export default function DepartureBoard(){
   const {selectedDatasetId,selectedDataset}=useDataset()
   const tpl=useMemo(()=>templatesOf(selectedDataset?.boardSettings),[selectedDataset])
@@ -227,6 +237,11 @@ export default function DepartureBoard(){
   // 音はパタパタを出しているあいだだけ
   useEffect(()=>{setFlapSound(sound&&flapMode);return()=>setFlapSound(false)},[sound,flapMode])
   const [cars,setCars]=useState(true)
+  const [rowCount,setRowCountValue]=useState(savedRowCount)
+  const setRowCount=value=>{
+    setRowCountValue(value)
+    try{localStorage.setItem(ROW_COUNT_KEY,String(value))}catch{/* 保存できない環境では、このページの間だけ効く */}
+  }
   // 仮想時刻: 入れた時刻で止まり、「再生」でそこから実際と同じ速さで進む。playingFrom は再生を始めた時刻（止まっているときは 0）
   const [virtual,setVirtualValue]=useState("")
   const [playingFrom,setPlayingFrom]=useState(0)
@@ -410,11 +425,11 @@ export default function DepartureBoard(){
     return map.get(key)
   }
 
-  // 表示している列車（各方面の先頭3本）。これが変わったらご案内を流すかどうかを測り直す
+  // 表示している列車（各方面の先頭 rowCount 本）。これが変わったらご案内を流すかどうかを測り直す
   const shownKey=useMemo(()=>{
     const keys=byHeading?headings.map(h=>h.key):["Nobori","Kudari"]
-    return keys.map(key=>upcoming.filter(x=>byHeading?x.heading===key:x.t.direction===key).slice(0,3).map(x=>x.id+"@"+x.rowIndex).join(",")).join("|")
-  },[upcoming,byHeading,headings])
+    return keys.map(key=>upcoming.filter(x=>byHeading?x.heading===key:x.t.direction===key).slice(0,rowCount).map(x=>x.id+"@"+x.rowIndex).join(",")).join("|")
+  },[upcoming,byHeading,headings,rowCount])
 
   useEffect(()=>{
     const update=()=>{
@@ -548,6 +563,7 @@ export default function DepartureBoard(){
           {[["full","フルカラー"],["3color","3色LED"],["flap","パタパタ"]].map(([v,l])=><button type="button" key={v} className={led===v?"on":""} onClick={()=>setLed(v)}>{l}</button>)}
         </div>
         {flapMode&&<button type="button" className="ax-btn sm" aria-pressed={sound} onClick={()=>setSound(!sound)}>めくれる音: {sound?"入":"切"}</button>}
+        <label>列車の数 <select className="ax-select" value={rowCount} onChange={e=>setRowCount(Number(e.target.value))}>{Array.from({length:ROW_COUNT_MAX},(_,i)=><option key={i} value={i+1}>{i+1}本</option>)}</select></label>
         <label><input type="checkbox" checked={cars} onChange={e=>setCars(e.target.checked)}/> 両数</label>
         <label style={{marginLeft:"auto"}}>仮想時刻 <input type="time" step="1" value={virtual} onChange={e=>setVirtual(e.target.value)}/></label>
         {virtual&&<button type="button" className="ax-btn sm" onClick={playingFrom?pauseVirtual:playVirtual}>{playingFrom?"⏸ 一時停止":"▶ 再生"}</button>}
@@ -560,7 +576,7 @@ export default function DepartureBoard(){
         {hms(clockSec)}
       </div>
       {groups.map(([key,title,route])=>{
-        const rows=rowsOf(key).slice(0,3).map(x=>({...x,...guideOf(x)}))
+        const rows=rowsOf(key).slice(0,rowCount).map(x=>({...x,...guideOf(x)}))
         const heading=[route,dir==="ALL"||byHeading?title:""].filter(Boolean).join("　")
         if(flapMode)return<section key={key}>
           <h2>{heading}</h2>
@@ -568,7 +584,7 @@ export default function DepartureBoard(){
             <span>種別</span><span>発時刻</span><span>行先</span>{cars&&<span>両数</span>}<span>のりば</span>
           </div>
           {/* 札は段ごとに置いたまま、列車が繰り上がると中身だけめくれる */}
-          {[0,1,2].map(i=>{
+          {Array.from({length:rowCount},(_,i)=>{
             const x=rows[i]
             const digits=x?x.time.replace(":",""):""
             return<div className="flap-row" key={i}>
@@ -608,7 +624,7 @@ export default function DepartureBoard(){
               </span>
             </span>
           </div>)}
-          {Array.from({length:3-rows.length},(_,i)=><div className={"departure-row blank "+(cars?"cars":"")} key={i}/>)}
+          {Array.from({length:rowCount-rows.length},(_,i)=><div className={"departure-row blank "+(cars?"cars":"")} key={i}/>)}
         </section>
       })}
       <Ticker ticker={ticker}/>
