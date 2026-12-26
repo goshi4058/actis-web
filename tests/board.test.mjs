@@ -3,6 +3,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { getWaitAndConnectionRelations } from "../src/utils/trainRelations.js"
 import { terminalTransfers } from "../src/utils/boardRoutes.js"
+import { flapDeck, flapFramesOf, withMissing } from "../src/utils/flapFrames.js"
 import { deckOf, flipPath } from "../src/utils/flapDeck.js"
 import { hiddenStations, isOperationalName, passengerTrain, setStationHidden } from "../src/utils/passengerStations.js"
 
@@ -96,4 +97,23 @@ test("パタパタ: 札は順番にめくり、一周し、多すぎるときは
   const path = flipPath(long, "", "駅39")
   assert.equal(path.length, 12)
   assert.equal(path.at(-1), "駅39")
+})
+
+test("パタパタのコマ: 設定なしはその駅の札だけ、設定ありは設定の順・文字・色、増えた行先は最後、壊れた値は捨てる", () => {
+  assert.deepEqual(flapDeck([], ["甲", "乙", "甲"]).deck, ["", "甲", "乙"])
+  const { dest } = flapFramesOf({ flap: { dest: { 0: { key: "乙", label: "乙方面", bg: "#112233" }, 1: { key: "extra:1", label: "団体", extra: true }, 2: { key: "乙" }, 3: { label: "名前なし" }, 4: { key: "甲", fg: "red" }, 5: { key: "extra:2", label: " ", extra: true } } } })
+  assert.deepEqual(dest.map(frame => frame.key), ["乙", "extra:1", "甲", "extra:2"])
+  const result = flapDeck(dest, ["甲", "丙"], { 甲: { color: "#ffffff", backgroundColor: "#ff0000" } })
+  assert.deepEqual(result.deck, ["", "乙", "extra:1", "甲", "丙"])
+  assert.equal(result.labels["乙"], "乙方面")
+  assert.equal(result.labels["extra:1"], "団体")
+  assert.equal(result.styles["乙"].backgroundColor, "#112233")
+  assert.equal(result.styles["甲"].backgroundColor, "#ff0000")
+  assert.deepEqual(withMissing([{ key: "乙" }], ["甲", "乙"]).map(frame => frame.key), ["乙", "甲"])
+})
+
+test("パタパタのコマ: 文字を空にした種別・行先は元の名前で出す", () => {
+  const result = flapDeck([{ key: "甲", label: "" }], ["甲"])
+  assert.deepEqual(result.deck, ["", "甲"])
+  assert.equal(result.labels["甲"], "甲")
 })

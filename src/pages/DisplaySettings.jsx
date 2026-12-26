@@ -9,6 +9,9 @@ import { DEFAULT_GUIDE, DEFAULT_TEMPLATES, GUIDE_PARTS, GUIDE_SPEED_MAX, GUIDE_S
 import { buildSegments, lineOfTrain } from "../utils/branchLines"
 import { pathBetween, routesOf } from "../utils/boardRoutes"
 import { hiddenStations, isHiddenStation, isOperationalName, passengerTrain, setStationHidden, stationSettingsOf } from "../utils/passengerStations"
+import FlapFrames from "../components/board/FlapFrames.jsx"
+import { flapFramesOf, frameLabel } from "../utils/flapFrames"
+import { destination, flapTypeStyles, isNonRevenue } from "../utils/boardColor"
 import { useDataSource } from "../data/dataSource"
 import { STAFF_DEFAULTS, STAFF_PRESETS, fillStaffText, staffSettingsOf } from "../utils/staffText"
 import "./DisplaySettings.css"
@@ -136,7 +139,19 @@ function BoardTab({ dataset, onSave }) {
   const [guide, setGuide] = useState(() => guideOf(dataset?.boardSettings))
   const [stations, setStations] = useState(() => stationSettingsOf(dataset?.boardSettings))
   const [routes, setRoutes] = useState(() => routesOf(dataset?.boardSettings))
+  const [flap, setFlap] = useState(() => flapFramesOf(dataset?.boardSettings))
   const lineData = useLineData(dataset?.id)
+  // パタパタのコマの元（ダイヤの種別と行先。行先は駅の並び順）
+  const flapAuto = useMemo(() => {
+    if (!lineData) return null
+    const names = lineData.lines.flatMap(line => (line.stations || []).map(station => station?.name || ""))
+    const hidden = hiddenStations(names, stations)
+    const goals = new Set(lineData.trains.filter(train => !isNonRevenue(train)).map(train => destination(passengerTrain(train, hidden))))
+    return {
+      type: { keys: lineData.trains.map(train => train.type || train.typeShort || "普通"), styles: flapTypeStyles(lineData.trains) },
+      dest: { keys: [...names.filter(name => goals.has(name)), ...goals], styles: {} },
+    }
+  }, [lineData, stations])
   const moveGuide = (index, delta) => setGuide(current => {
     const order = [...current.order]
     const target = index + delta
@@ -179,8 +194,9 @@ function BoardTab({ dataset, onSave }) {
       guide: { order: guide.order, stopsOnlyAlone: guide.stopsOnlyAlone, joiner: guide.joiner, speed: guide.speed, terminalMinutes: guide.terminalMinutes },
       routes: completeRoutes.length ? completeRoutes : null,
       stations: stations.hide.length || stations.show.length ? stations : null,
+      flap: flap.type.length || flap.dest.length ? { type: flap.type.filter(frame => !frame.extra || frameLabel(frame)), dest: flap.dest.filter(frame => !frame.extra || frameLabel(frame)) } : null,
     }
-  }, [templates, ticker, guide, stations, routes])
+  }, [templates, ticker, guide, stations, routes, flap])
 
   const preview = ticker.messages.filter(item => item.on && item.text.trim()).map(item => item.text.trim()).join("　　　　")
 
@@ -315,6 +331,8 @@ function BoardTab({ dataset, onSave }) {
           })}
         </div>
       </section>
+
+      <FlapFrames auto={flapAuto} value={flap} onChange={setFlap} />
 
       <RouteSection data={lineData} stationSettings={stations} value={routes} onChange={setRoutes} />
 
