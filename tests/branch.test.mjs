@@ -84,3 +84,19 @@ test("路線の区間は自由に選べる: 本線の途中で分ける・支線
   assert.equal(pathBetween(line.stations, segments, "織本", "織本"), null)
   assert.equal(pathBetween(line.stations, segments, "織本", "ない駅"), null)
 })
+
+test("分岐用の行が空欄で、本線の行から支線へ直接飛ぶ列車でも、本線と支線を分ける", () => {
+  // 分岐用の行（2 磯名・8 織本）を列車から除く＝本線の行から支線の次の駅へ続く書き方
+  const direct = trains
+    .filter(train => train.stations.some(row => row.stationIndex === 4) || train.stations.some(row => row.stationIndex === 6))
+    .map(train => ({ ...train, stations: train.stations.filter(row => row.stationIndex !== 2 && row.stationIndex !== 8) }))
+  const result = buildSegments(line, direct)
+  assert.deepEqual(result.ranges, [{ lo: 0, hi: 2 }, { lo: 3, hi: 7 }, { lo: 8, hi: 9 }])
+  const train = direct.find(item => item.stations[0].name === "神塚市" && item.stations.at(-1).name === "宮之橋")
+  const at = name => departureRowIndex(train, row => row.name === name)
+  assert.equal(headingOf(train, at("織本"), line, result).label, "宮之橋方面")
+  assert.equal(headingOf(train, at("神塚市"), line, result).label, "久野山方面")
+  const map = routeMapOf([{ from: "神塚市", to: "久野山", name: "本線" }, { from: "織本", to: "宮之橋", name: "宮之橋線" }], line, result)
+  assert.deepEqual(routeInfo(train, at("神塚市"), line, result, map), { route: "本線", through: ["宮之橋線"] })
+  assert.equal(routeInfo(train, at("織本"), line, result, map).route, "宮之橋線")
+})
