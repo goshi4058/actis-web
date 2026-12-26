@@ -3,6 +3,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { getWaitAndConnectionRelations } from "../src/utils/trainRelations.js"
 import { terminalTransfers } from "../src/utils/boardRoutes.js"
+import { deckOf, flipPath } from "../src/utils/flapDeck.js"
 import { hiddenStations, isOperationalName, passengerTrain, setStationHidden } from "../src/utils/passengerStations.js"
 
 const row = (name, arrival, departure, rawIndex = 0, stopType = "1") => ({ name, arrival, departure, single: "", rawIndex, stopType, isPass: stopType === "2" })
@@ -81,4 +82,18 @@ test("終点での乗り換え: 始発だけ・折返しは除く・時間内・
   ]
   assert.deepEqual(terminalTransfers(arriving, list, () => null, 15).map(item => item.train.id), ["支線"])
   assert.deepEqual(terminalTransfers(arriving, list, () => null, 60).map(item => item.train.id), ["支線", "遅い"])
+})
+
+test("パタパタ: 札は順番にめくり、一周し、多すぎるときは飛ばし、必ず目的の札で止まる", () => {
+  const deck = deckOf(["普通", "急行", "普通", "", "特急"])
+  assert.deepEqual(deck, ["", "普通", "急行", "特急"])
+  assert.deepEqual(flipPath(deck, "", "急行"), ["普通", "急行"])
+  assert.deepEqual(flipPath(deck, "急行", "普通"), ["特急", "", "普通"])
+  assert.deepEqual(flipPath(deck, "急行", "急行"), [])
+  assert.deepEqual(flipPath(deck, "前の駅の札", "普通"), ["", "普通"])
+  assert.deepEqual(flipPath(deck, "急行", "札にない"), ["札にない"])
+  const long = deckOf(Array.from({ length: 40 }, (_, i) => `駅${i}`))
+  const path = flipPath(long, "", "駅39")
+  assert.equal(path.length, 12)
+  assert.equal(path.at(-1), "駅39")
 })

@@ -3,6 +3,9 @@ import {useDataset} from "../context/DatasetContext"
 import {useDataSource} from "../data/dataSource"
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
+import Flap from "../components/board/Flap.jsx"
+import { setFlapSound } from "../components/board/flapSound"
+import { deckOf, DIGIT_DECK } from "../utils/flapDeck"
 import "./DepartureBoard.css"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
 import { buildSegments, departureRowIndex, headingOf, lineOfTrain } from "../utils/branchLines"
@@ -239,6 +242,10 @@ export default function DepartureBoard(){
   const [station,setStation]=useState("")
   const [dir,setDir]=useState("ALL")
   const [led,setLed]=useState("full")
+  const flapMode=led==="flap"
+  const [sound,setSound]=useState(false)
+  // 音はパタパタを出しているあいだだけ
+  useEffect(()=>{setFlapSound(sound&&flapMode);return()=>setFlapSound(false)},[sound,flapMode])
   const [cars,setCars]=useState(true)
   const [virtual,setVirtualValue]=useState("")
   // 仮想時刻は、入れた時刻から実際の時間と同じ速さで進める（以前は入れた時刻で止まっていた）
@@ -460,6 +467,81 @@ export default function DepartureBoard(){
     }
   },[shownKey,cars,station,dir,led,tpl,guide])
 
+  const guideText=x=>{
+    // ご案内の文を、表示の設定の順番で並べる
+    const hasRelation = x.relations.waitParts.length > 0 || x.relations.connectionParts.length > 0
+    const parts = guide.order.filter(item => item.on).map(item => {
+      if (item.key === "stops") return x.msg && (!guide.stopsOnlyAlone || !hasRelation) ? <span key="stops">{x.msg}</span> : null
+      if (item.key === "through") return x.through.length > 0 ? <span key="through">{fillText(tpl.through, { 路線: x.through.join("・") })}</span> : null
+      if (item.key === "wait") return x.relations.waitParts.length > 0 ? (
+        <span key="wait" className="departure-relation-text">
+      {x.relations.waitParts.map((item, i) => (
+        <span key={`wait-${i}`}>
+          {i > 0 ? tpl.separator : ""}
+          <TemplateLine
+            template={item.pass ? tpl.waitPass : tpl.waitStop}
+            vars={{ 駅: item.station === station ? tpl.here : item.station, 種別: item.type, 行先: item.dest }}
+            typeColor={guideColor(item.color)}
+          />
+        </span>
+      ))}
+      <span>{tpl.waitEnd}</span>
+    </span>
+      ) : null
+      if (item.key === "connection") return x.relations.connectionParts.length > 0 ? (
+        <span key="connection" className="departure-relation-text">
+      {x.relations.connectionParts.map((item, i) => (
+        <span key={`connection-${i}`}>
+          {i > 0 ? tpl.separator : ""}
+          <TemplateLine
+            template={tpl.connection}
+            vars={{ 駅: item.station === station ? tpl.here : item.station, 路線: item.route ? `${item.route} ` : "", 種別: item.type, 行先: item.dest }}
+            typeColor={guideColor(item.color)}
+          />
+        </span>
+      ))}
+      <span>{tpl.connectionEnd}</span>
+    </span>
+      ) : null
+      if (item.key === "terminal") return x.terminalParts.length > 0 ? (
+        <span key="terminal" className="departure-relation-text">
+          <TemplateLine template={tpl.terminalStart} vars={{ 駅: x.terminalParts[0].station }} />
+          {x.terminalParts.map((item, i) => (
+            <span key={`terminal-${i}`}>
+              {i > 0 ? tpl.separator : ""}
+              <TemplateLine
+                template={tpl.terminal}
+                vars={{ 路線: item.route ? `${item.route} ` : "", 種別: item.type, 行先: item.dest, 時刻: item.time }}
+                typeColor={guideColor(item.color)}
+              />
+            </span>
+          ))}
+          <span>{tpl.terminalEnd}</span>
+        </span>
+      ) : null
+      return null
+    }).filter(Boolean)
+    return parts.flatMap((part, i) => (i > 0 ? [<span key={`j${i}`}>{guide.joiner}</span>, part] : [part]))
+  }
+
+  // パタパタの札の並び。その駅を出る列車の種別・行先・のりば・両数から作る
+  const decks=useMemo(()=>{
+    const types=departures.map(({t})=>t.type||t.typeShort||"普通")
+    const typeStyles={}
+    departures.forEach(({t},i)=>{
+      const fill=typeColor(t,false)
+      // 黒に近い色は、無地の札と同じ黒地に白い文字のまま
+      if(badgeLuminance(fill)>=BADGE_NEAR_BLACK)typeStyles[types[i]]={color:badgeText(fill),backgroundColor:fill}
+    })
+    return{
+      type:deckOf(types),
+      typeStyles,
+      dest:deckOf(departures.filter(({t})=>!isNonRevenue(t)).map(({t})=>destination(t))),
+      track:deckOf(departures.map(({s})=>s.track||s.trackName||"")),
+      cars:deckOf(departures.map(({t})=>t.cars||t.carCount||""))
+    }
+  },[departures])
+
   const allGroups=byHeading
     ?headings.map(h=>[h.key,h.label,h.route])
     :[["Nobori","上り"],["Kudari","下り"]].map(([key,label])=>{
@@ -488,22 +570,51 @@ export default function DepartureBoard(){
           {[["ALL","すべて"],...(byHeading?headings.map(h=>[h.key,h.label]):[["Kudari","下り"],["Nobori","上り"]])].map(([v,l])=><button type="button" key={v} className={dir===v?"on":""} onClick={()=>setDir(v)}>{l}</button>)}
         </div>
         <div className="ax-seg" role="group" aria-label="表示">
-          {[["full","フルカラー"],["3color","3色LED"]].map(([v,l])=><button type="button" key={v} className={led===v?"on":""} onClick={()=>setLed(v)}>{l}</button>)}
+          {[["full","フルカラー"],["3color","3色LED"],["flap","パタパタ"]].map(([v,l])=><button type="button" key={v} className={led===v?"on":""} onClick={()=>setLed(v)}>{l}</button>)}
         </div>
+        {flapMode&&<button type="button" className="ax-btn sm" aria-pressed={sound} onClick={()=>setSound(!sound)}>めくれる音: {sound?"入":"切"}</button>}
         <label><input type="checkbox" checked={cars} onChange={e=>setCars(e.target.checked)}/> 両数</label>
         <label style={{marginLeft:"auto"}}>仮想時刻 <input type="time" step="1" value={virtual} onChange={e=>setVirtual(e.target.value)}/></label>
         {virtual&&<button type="button" className="ax-btn sm" onClick={()=>setVirtual("")}>解除</button>}
       </div>
     </div>
 
-    <div className="departure-board">
+    <div className={"departure-board"+(flapMode?" flap-board":"")}>
       <div className="departure-clock">
         {String(time.getHours()).padStart(2,"0")}:{String(time.getMinutes()).padStart(2,"0")}:{String(time.getSeconds()).padStart(2,"0")}
       </div>
       {groups.map(([key,title,route])=>{
         const rows=rowsOf(key).slice(0,3).map(x=>({...x,...guideOf(x)}))
+        const heading=[route,dir==="ALL"||byHeading?title:""].filter(Boolean).join("　")
+        if(flapMode)return<section key={key}>
+          <h2>{heading}</h2>
+          <div className={"flap-line flap-head"+(cars?" cars":"")}>
+            <span>種別</span><span>発時刻</span><span>行先</span>{cars&&<span>両数</span>}<span>のりば</span>
+          </div>
+          {/* 札は段ごとに置いたまま、列車が繰り上がると中身だけめくれる */}
+          {[0,1,2].map(i=>{
+            const x=rows[i]
+            const digits=x?x.time.replace(":",""):""
+            return<div className="flap-row" key={i}>
+              <div className={"flap-line"+(cars?" cars":"")}>
+                <Flap value={x?.type} deck={decks.type} styles={decks.typeStyles}/>
+                <span className="flap-time">
+                  <Flap value={digits[0]} deck={DIGIT_DECK}/><Flap value={digits[1]} deck={DIGIT_DECK}/>
+                  <span>:</span>
+                  <Flap value={digits[2]} deck={DIGIT_DECK}/><Flap value={digits[3]} deck={DIGIT_DECK}/>
+                </span>
+                <Flap value={!x||x.nonRevenue?"":x.dest} deck={decks.dest}/>
+                {cars&&<Flap value={!x||x.nonRevenue?"":x.t.cars||x.t.carCount} deck={decks.cars}/>}
+                <Flap value={x?.track} deck={decks.track}/>
+              </div>
+              <div className="flap-guide">
+                <span className="departure-message"><span className="departure-message-track">{x?guideText(x):""}</span></span>
+              </div>
+            </div>
+          })}
+        </section>
         return<section key={key}>
-          <h2>{[route,dir==="ALL"||byHeading?title:""].filter(Boolean).join("　")}</h2>
+          <h2>{heading}</h2>
           <div className={"departure-head "+(cars?"cars":"")}>
             <span>種別</span><span>発時刻</span><span>行先</span>
             {cars&&<span>両数</span>}
@@ -517,62 +628,7 @@ export default function DepartureBoard(){
             <span>{x.track||"—"}</span>
             <span className="departure-message">
               <span className="departure-message-track">
-                {(() => {
-                  // ご案内の文を、表示の設定の順番で並べる
-                  const hasRelation = x.relations.waitParts.length > 0 || x.relations.connectionParts.length > 0
-                  const parts = guide.order.filter(item => item.on).map(item => {
-                    if (item.key === "stops") return x.msg && (!guide.stopsOnlyAlone || !hasRelation) ? <span key="stops">{x.msg}</span> : null
-                    if (item.key === "through") return x.through.length > 0 ? <span key="through">{fillText(tpl.through, { 路線: x.through.join("・") })}</span> : null
-                    if (item.key === "wait") return x.relations.waitParts.length > 0 ? (
-                      <span key="wait" className="departure-relation-text">
-                    {x.relations.waitParts.map((item, i) => (
-                      <span key={`wait-${i}`}>
-                        {i > 0 ? tpl.separator : ""}
-                        <TemplateLine
-                          template={item.pass ? tpl.waitPass : tpl.waitStop}
-                          vars={{ 駅: item.station === station ? tpl.here : item.station, 種別: item.type, 行先: item.dest }}
-                          typeColor={guideColor(item.color)}
-                        />
-                      </span>
-                    ))}
-                    <span>{tpl.waitEnd}</span>
-                  </span>
-                    ) : null
-                    if (item.key === "connection") return x.relations.connectionParts.length > 0 ? (
-                      <span key="connection" className="departure-relation-text">
-                    {x.relations.connectionParts.map((item, i) => (
-                      <span key={`connection-${i}`}>
-                        {i > 0 ? tpl.separator : ""}
-                        <TemplateLine
-                          template={tpl.connection}
-                          vars={{ 駅: item.station === station ? tpl.here : item.station, 路線: item.route ? `${item.route} ` : "", 種別: item.type, 行先: item.dest }}
-                          typeColor={guideColor(item.color)}
-                        />
-                      </span>
-                    ))}
-                    <span>{tpl.connectionEnd}</span>
-                  </span>
-                    ) : null
-                    if (item.key === "terminal") return x.terminalParts.length > 0 ? (
-                      <span key="terminal" className="departure-relation-text">
-                        <TemplateLine template={tpl.terminalStart} vars={{ 駅: x.terminalParts[0].station }} />
-                        {x.terminalParts.map((item, i) => (
-                          <span key={`terminal-${i}`}>
-                            {i > 0 ? tpl.separator : ""}
-                            <TemplateLine
-                              template={tpl.terminal}
-                              vars={{ 路線: item.route ? `${item.route} ` : "", 種別: item.type, 行先: item.dest, 時刻: item.time }}
-                              typeColor={guideColor(item.color)}
-                            />
-                          </span>
-                        ))}
-                        <span>{tpl.terminalEnd}</span>
-                      </span>
-                    ) : null
-                    return null
-                  }).filter(Boolean)
-                  return parts.flatMap((part, i) => (i > 0 ? [<span key={`j${i}`}>{guide.joiner}</span>, part] : [part]))
-                })()}
+                {guideText(x)}
               </span>
             </span>
           </div>)}
