@@ -34,7 +34,7 @@ async function snapshotDataset(uid, datasetId) {
   return { dataset, trains, lines, crewRosters: source.crewRosters || null }
 }
 
-export async function createEvent({ user, title, plannedAt, diaStart, diaEnd, dataset, datasetName }) {
+export async function createEvent({ user, title, plannedAt, diaStart, diaEnd, clockMode, dataset, datasetName }) {
   const id = newEventId()
   const data = await snapshotDataset(user.uid, dataset.id)
   const summary = { title, plannedAt: plannedAt || null, datasetName }
@@ -43,6 +43,7 @@ export async function createEvent({ user, title, plannedAt, diaStart, diaEnd, da
       ...summary,
       diaStart: clampDia(diaStart),
       diaEnd: clampDia(diaEnd),
+      clockMode,
       ownerUid: user.uid,
       sourceDatasetId: dataset.id,
       createdAt: serverTimestamp(),
@@ -61,6 +62,11 @@ export function writeClock(eventId, state, diaSec) {
     diaSec: clampDia(diaSec),
     at: serverTimestamp(),
   })
+}
+
+// 時計の種類（"dia" ダイヤの時刻から始める / "real" 現実の時刻）。変えられるのは主催者だけ
+export function writeClockMode(eventId, clockMode) {
+  return set(ref(database, `sessions/${eventId}/meta/clockMode`), clockMode)
 }
 
 export async function refreshEventData(eventId, meta) {

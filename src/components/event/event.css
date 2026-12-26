@@ -14,6 +14,8 @@
 }
 .event-bar-title { min-width: 0; overflow: hidden; color: var(--ax-text); font-weight: 650; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .event-bar-title:hover { text-decoration: underline; }
+.event-bar-mode { flex: none; margin-left: auto; color: var(--ax-text-2); font-size: 12px; }
+.event-bar-mode + .event-bar-clock { margin-left: 0; }
 .event-bar-clock { margin-left: auto; font-size: 22px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 
 .event-state { flex: none; padding: 2px 9px; border-radius: 5px; background: #e9eef2; color: var(--ax-text-2); font-size: 12px; font-weight: 700; }
@@ -45,6 +47,16 @@
   font-weight: 400;
 }
 
+/* 時計の種類 */
+.event-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.event-modes legend { margin-bottom: 5px; padding: 0; font-size: 13px; font-weight: 600; }
+.event-modes label { display: flex; align-items: flex-start; gap: 9px; padding: 11px 13px; border: 1px solid var(--ax-line-strong); border-radius: var(--ax-radius-sm); cursor: pointer; }
+.event-modes label:has(input:checked) { border-color: var(--ax-accent); background: var(--ax-accent-weak); }
+.event-modes label:has(input:focus-visible) { outline: 2px solid var(--ax-accent); outline-offset: 2px; }
+.event-modes input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--ax-accent); }
+.event-modes b { display: block; font-size: 13.5px; }
+.event-modes small { color: var(--ax-text-2); font-size: 12.5px; line-height: 1.5; }
+
 /* 一覧 */
 .event-list { margin: 0; padding: 0; list-style: none; }
 .event-list li { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--ax-line); }
@@ -72,6 +84,6 @@
 .ax-btn.event-danger { color: var(--ax-red); }
 
 @media (max-width: 640px) {
-  .event-form { grid-template-columns: minmax(0, 1fr); }
+  .event-form, .event-modes { grid-template-columns: minmax(0, 1fr); }
   .event-row-label { flex-basis: 100%; }
 }

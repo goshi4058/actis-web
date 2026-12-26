@@ -6,6 +6,7 @@ import { useDataset } from "../context/DatasetContext"
 import { eventPath } from "../context/ShareContext"
 import { readDatasetNode } from "../data/datasetStore"
 import PageHead from "../components/shell/PageHead.jsx"
+import ClockModeField from "../components/event/ClockModeField.jsx"
 import Icon from "../components/shell/Icon.jsx"
 import { datasetLabel } from "../components/shell/navConfig.js"
 import { useAuthUser } from "../components/shell/useAuthUser.js"
@@ -21,6 +22,7 @@ function CreateForm({ user }) {
   const { datasets, selectedDatasetId } = useDataset()
   const [title, setTitle] = useState("")
   const [planned, setPlanned] = useState("")
+  const [clockMode, setClockMode] = useState("dia")
   const [pickedId, setPickedId] = useState("")
   const [range, setRange] = useState({ id: "", full: null, start: "", end: "" })
   const [busy, setBusy] = useState(false)
@@ -51,6 +53,11 @@ function CreateForm({ user }) {
   if (start >= 0 && end >= 0 && end <= start) end += DAY_LENGTH
   const span = start >= 0 && end >= 0 ? end - start : 0
 
+  // 現実の時刻で動かすのに、開始予定とダイヤの開始時刻が30分より離れている
+  const plannedSec = planned ? daySec(planned.slice(11, 16)) : -1
+  const gap = Math.abs(plannedSec - start) % DAY_LENGTH
+  const mismatch = clockMode === "real" && plannedSec >= 0 && start >= 0 && Math.min(gap, DAY_LENGTH - gap) > 1800
+
   const submit = async event => {
     event.preventDefault()
     if (!dataset || !ready || !span) return
@@ -63,6 +70,7 @@ function CreateForm({ user }) {
         plannedAt: planned ? new Date(planned).getTime() : null,
         diaStart: start,
         diaEnd: end,
+        clockMode,
         dataset,
         datasetName: datasetLabel(dataset),
       })
@@ -94,6 +102,7 @@ function CreateForm({ user }) {
           {datasets.map(item => <option key={item.id} value={item.id}>{datasetLabel(item)}</option>)}
         </select>
       </label>
+      <ClockModeField value={clockMode} onChange={setClockMode} />
       <label className="event-form-field">
         ダイヤの開始時刻
         <input type="time" step="1" required value={ready ? range.start : ""} onChange={event => setRange({ ...range, start: event.target.value })} />
@@ -107,6 +116,11 @@ function CreateForm({ user }) {
           : !range.full ? "このダイヤには時刻のある列車がありません。"
             : `${formatSpan(span)}の運転会になります。${span > LONG_SPAN ? "1日分のダイヤのようです。使う時間帯だけに縮められます。" : ""}`}
       </p>
+      {mismatch && (
+        <p className="event-hint wide" role="status">
+          開始予定が {planned.slice(11, 16)}、ダイヤの開始が {toTimeValue(start).slice(0, 5)} です。このままだと、始まる時刻がダイヤの開始と合いません。時刻を見直すか「ダイヤの時刻から始める」を選んでください。
+        </p>
+      )}
       {error && <p className="event-error wide" role="alert">{error}</p>}
       <div className="wide">
         <button type="submit" className="ax-btn primary" disabled={busy || !ready || !span || !title.trim()}>

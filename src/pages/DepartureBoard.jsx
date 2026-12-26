@@ -2,7 +2,7 @@ import {useEffect,useMemo,useState} from "react"
 import {useDataset} from "../context/DatasetContext"
 import {useDataSource} from "../data/dataSource"
 import {useDiaSec,useEvent} from "../context/EventContext"
-import {daySec,formatDia} from "../event/eventClock"
+import {alignToWindow,daySec,formatDia} from "../event/eventClock"
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
 import "./DepartureBoard.css"
@@ -354,7 +354,7 @@ export default function DepartureBoard(){
       let actual=n
       if(eventId){
         // 運転会は1回きりなので、発車した列車を翌日の分として出し直さない
-        actual=daySec(raw)
+        actual=alignToWindow(daySec(raw),meta)
         if(boardOff||actual-nowSec<-5||actual>eventEnd)return null
       }else while(actual-nowSec<-5)actual+=86400
       return{
@@ -375,7 +375,7 @@ export default function DepartureBoard(){
     })
     .filter(Boolean)
     .sort((a,b)=>a.actual-b.actual),
-    [departures,dir,byHeading,nowSec,led,eventId,eventEnd,boardOff]
+    [departures,dir,byHeading,nowSec,led,eventId,eventEnd,boardOff,meta]
   )
 
   // ご案内（停車駅・待ち合わせ・乗り換え）は重いので、表示する列車の分だけ求めて使い回す

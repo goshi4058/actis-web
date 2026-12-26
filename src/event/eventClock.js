@@ -3,6 +3,7 @@
 // clock = { state: "ready" | "running" | "ended", diaSec, at }
 // - diaSec: at（サーバーの時刻、ミリ秒）の時点のダイヤ時刻（秒）
 // - running のときだけ、at からの経過を足して進む。時刻合わせは diaSec と at を書き直すだけ
+// - 時計の種類は meta.clockMode。"real" は現実の時刻（日本時間）そのもの、それ以外は上のダイヤ時刻
 // - 1日の区切りは 4:00（0:00〜3:59 は 24:00〜27:59 として持つ）
 import { DAY_LENGTH, DAY_START, timeToSec } from "../utils/diagramCalc.js"
 
@@ -15,8 +16,30 @@ export function daySec(value) {
   return sec < DAY_START ? sec + DAY_LENGTH : sec
 }
 
-// 今のダイヤ時刻（秒）。時計がなければ null
-export function diaSecAt(clock, serverNow) {
+// 運転会の時間帯（start〜end）に近いほうの日として数える（23:00〜5:00 の運転会の 4:30 は 28:30）
+export function alignToWindow(sec, window) {
+  const start = Number(window?.diaStart)
+  const end = Number(window?.diaEnd)
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return sec
+  const distance = value => Math.max(start - value, value - end, 0)
+  return distance(sec + DAY_LENGTH) < distance(sec) ? sec + DAY_LENGTH : sec
+}
+
+const JST_OFFSET = 9 * 3600
+
+// 現実の時刻（日本時間）。端末のタイムゾーンには左右されない
+function realSecAt(serverNow, meta) {
+  const sec = (serverNow / 1000 + JST_OFFSET) % DAY_LENGTH
+  return alignToWindow(sec < DAY_START ? sec + DAY_LENGTH : sec, meta)
+}
+
+export function isRealClock(meta) {
+  return meta?.clockMode === "real"
+}
+
+// 今の運転会の時刻（秒）。時計がなければ null
+export function diaSecAt(clock, serverNow, meta = null) {
+  if (clock && isRealClock(meta)) return realSecAt(serverNow, meta)
   const base = Number(clock?.diaSec)
   if (!clock || !Number.isFinite(base)) return null
   if (clock.state !== "running") return base

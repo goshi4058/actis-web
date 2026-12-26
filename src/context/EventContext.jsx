@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { onValue, ref } from "firebase/database"
 import { database } from "../firebase/config"
 import { useAuthUser } from "../components/shell/useAuthUser.js"
-import { diaSecAt } from "../event/eventClock"
+import { diaSecAt, isRealClock } from "../event/eventClock"
 import { eventIdOf, useShare } from "./ShareContext"
 
 // 運転会（/event/:eventId 以下）を見ているあいだの、開催の内容と共通の時計。
@@ -77,20 +77,21 @@ export function useEvent() {
 
 // 今のダイヤ時刻（秒、整数）。運転会でない・まだ読めていないときは null
 export function useDiaSec() {
-  const { clock, offset } = useEvent()
+  const { meta, clock, offset } = useEvent()
   const [sec, setSec] = useState(null)
 
   useEffect(() => {
     const tick = () => {
-      const value = diaSecAt(clock, Date.now() + offset)
+      const value = diaSecAt(clock, Date.now() + offset, meta)
       setSec(value === null ? null : Math.floor(value))
     }
     tick()
-    if (clock?.state !== "running") return undefined
+    // 現実の時刻は、開始前や終了後も進む
+    if (clock?.state !== "running" && !(clock && isRealClock(meta))) return undefined
     // 秒の変わり目に遅れないよう細かく見る（値が同じなら描き直されない）
     const timer = setInterval(tick, 200)
     return () => clearInterval(timer)
-  }, [clock, offset])
+  }, [clock, meta, offset])
 
   return sec
 }

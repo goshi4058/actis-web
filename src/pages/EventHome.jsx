@@ -3,11 +3,12 @@ import { Link, useNavigate } from "react-router-dom"
 import { eventPath } from "../context/ShareContext"
 import { useDiaSec, useEvent } from "../context/EventContext"
 import PageHead from "../components/shell/PageHead.jsx"
+import ClockModeField from "../components/event/ClockModeField.jsx"
 import Icon from "../components/shell/Icon.jsx"
 import { SHARE_NAV_ITEMS } from "../components/shell/navConfig.js"
-import { daySec, diaSecAt, formatDia, formatPlanned, formatSpan, toTimeValue } from "../event/eventClock"
+import { daySec, diaSecAt, formatDia, formatPlanned, formatSpan, isRealClock, toTimeValue } from "../event/eventClock"
 import { DAY_LENGTH } from "../utils/diagramCalc"
-import { deleteEvent, refreshEventData, writeClock } from "../event/eventStore"
+import { deleteEvent, refreshEventData, writeClock, writeClockMode } from "../event/eventStore"
 
 const SHIFTS = [[-300, "−5分"], [-60, "−1分"], [60, "＋1分"], [300, "＋5分"]]
 
@@ -26,6 +27,7 @@ function statusText(meta, clock, sec, minutes) {
   if (clock.state === "ended") return "本日の運転は終了しました"
   if (clock.state === "running") {
     if (sec === null) return "運転中"
+    if (sec < meta.diaStart) return `ダイヤの開始まで あと${formatSpan(meta.diaStart - sec)}`
     return sec > meta.diaEnd ? "ダイヤの終了時刻を過ぎています" : `終了まで あと${formatSpan(meta.diaEnd - sec)}`
   }
   if (minutes === null) return "運転開始前"
@@ -44,6 +46,7 @@ function EventHome() {
 
   if (!meta || !clock) return <div className="ax-empty">読み込み中…</div>
 
+  const real = isRealClock(meta)
   const url = `${window.location.origin}${eventPath(eventId)}`
   const run = async (action, done = "") => {
     setBusy(true)
@@ -60,7 +63,7 @@ function EventHome() {
     }
   }
   // 押した時点のダイヤ時刻（画面の秒ではなく、計算し直した値を使う）
-  const current = () => diaSecAt(clock, Date.now() + offset)
+  const current = () => diaSecAt(clock, Date.now() + offset, meta)
   const setState = state => run(() => writeClock(eventId, state, current()))
   const shift = amount => run(() => writeClock(eventId, clock.state, current() + amount), `全員の時計を${amount > 0 ? "進め" : "戻し"}ました`)
   const jump = event => {
@@ -124,7 +127,7 @@ function EventHome() {
                   type="button"
                   className="ax-btn event-danger"
                   disabled={busy}
-                  onClick={() => { if (window.confirm("運転会を終了しますか？\n全員の時計が止まり、発車標は終了の表示になります。")) setState("ended") }}
+                  onClick={() => { if (window.confirm(`運転会を終了しますか？\n${real ? "" : "全員の時計が止まり、"}発車標は終了の表示になります。`)) setState("ended") }}
                 >
                   運転会を終了
                 </button>
@@ -133,7 +136,17 @@ function EventHome() {
                 <button type="button" className="ax-btn" disabled={busy} onClick={() => setState("running")}>終了を取り消して続ける</button>
               )}
             </div>
-            {clock.state !== "ended" && (
+            {isOwner && clock.state === "ready" && (
+              <ClockModeField
+                value={real ? "real" : "dia"}
+                disabled={busy}
+                onChange={mode => run(() => writeClockMode(eventId, mode), "時計の種類を変えました")}
+              />
+            )}
+            {real && clock.state !== "ended" && (
+              <p className="event-hint">今の日本時間で動くので、時刻の変更はできません。</p>
+            )}
+            {!real && clock.state !== "ended" && (
               <>
                 <div className="event-row">
                   <span className="event-row-label">進める・戻す</span>

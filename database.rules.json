@@ -44,7 +44,8 @@
           ".validate": "newData.hasChildren(['title', 'ownerUid', 'diaStart', 'diaEnd', 'createdAt']) && (!data.exists() || newData.child('ownerUid').val() === data.child('ownerUid').val())",
           "title": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60" },
           "diaStart": { ".validate": "newData.isNumber()" },
-          "diaEnd": { ".validate": "newData.isNumber()" }
+          "diaEnd": { ".validate": "newData.isNumber()" },
+          "clockMode": { ".validate": "newData.isString() && newData.val().matches(/^(dia|real)$/)" }
         },
         "clock": {
           ".read": true,
