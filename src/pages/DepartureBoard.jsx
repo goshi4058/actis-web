@@ -19,6 +19,7 @@ const sec=v=>{
   return Number(s.slice(0,-4)||0)*3600+Number(s.slice(-4,-2))*60+Number(s.slice(-2))
 }
 const fmt=v=>{const n=sec(v);if(n<0)return"--:--";return String(Math.floor(n/3600)).padStart(2,"0")+":"+String(Math.floor(n%3600/60)).padStart(2,"0")}
+const hms=n=>[Math.floor(n/3600),Math.floor(n%3600/60),n%60].map(v=>String(v).padStart(2,"0")).join(":")
 const color=v=>{const s=String(v??"").trim().replace(/^0x/i,"");if(/^#[0-9a-f]{6}$/i.test(s))return s;if(/^#[0-9a-f]{3}$/i.test(s))return"#"+[...s.slice(1)].map(c=>c+c).join("");if(/^[0-9a-f]{8}$/i.test(s))return"#"+s.slice(6,8)+s.slice(4,6)+s.slice(2,4);if(/^[0-9a-f]{6}$/i.test(s))return"#"+s;return"#fff"}
 const match=(s,n)=>[s?.name,s?.shortName,s?.timeName,s?.EkimeiJikokuRyaku].filter(Boolean).map(x=>String(x).replace(/\s/g,"")).includes(String(n).replace(/\s/g,""))
 const destination=t=>t?.destination||t?.finalDest||t?.stations?.at(-1)?.name||"—"
@@ -247,10 +248,10 @@ export default function DepartureBoard(){
   // 音はパタパタを出しているあいだだけ
   useEffect(()=>{setFlapSound(sound&&flapMode);return()=>setFlapSound(false)},[sound,flapMode])
   const [cars,setCars]=useState(true)
+  // 仮想時刻: 入れた時刻で止まり、「再生」でそこから実際と同じ速さで進む。playingFrom は再生を始めた時刻（止まっているときは 0）
   const [virtual,setVirtualValue]=useState("")
-  // 仮想時刻は、入れた時刻から実際の時間と同じ速さで進める（以前は入れた時刻で止まっていた）
-  const [virtualAt,setVirtualAt]=useState(0)
-  const setVirtual=value=>{setVirtualValue(value);setVirtualAt(Date.now())}
+  const [playingFrom,setPlayingFrom]=useState(0)
+  const setVirtual=value=>{setVirtualValue(value);setPlayingFrom(0)}
   const [now,setNow]=useState(new Date())
   const [loading,setLoading]=useState(true)
   const [error,setError]=useState("")
@@ -283,15 +284,16 @@ export default function DepartureBoard(){
     return()=>clearInterval(i)
   },[])
 
-  const time=useMemo(()=>{
-    if(!virtual)return now
-    const parts=virtual.split(":").map(Number)
-    const d=new Date(virtualAt||now)
-    d.setHours(parts[0]||0,parts[1]||0,parts[2]||0,0)
-    return new Date(d.getTime()+Math.max(0,now.getTime()-(virtualAt||now.getTime())))
-  },[now,virtual,virtualAt])
-
-  const nowSec=time.getHours()*3600+time.getMinutes()*60+time.getSeconds()
+  const clockSec=useMemo(()=>{
+    if(!virtual)return now.getHours()*3600+now.getMinutes()*60+now.getSeconds()
+    const [h=0,m=0,x=0]=virtual.split(":").map(Number)
+    const passed=playingFrom?Math.max(0,Math.floor((now.getTime()-playingFrom)/1000)):0
+    return(h*3600+m*60+x+passed)%86400
+  },[now,virtual,playingFrom])
+  const playVirtual=()=>{const at=new Date();setNow(at);setPlayingFrom(at.getTime())}
+  // 止めた時刻を入力欄に入れておき、次の再生はそこから続ける
+  const pauseVirtual=()=>setVirtual(hms(clockSec))
+  const nowSec=clockSec
 
   // 信号場・車庫など、旅客案内に使わない駅（駅名からの推定＋表示の設定）
   const hidden=useMemo(()=>hiddenStations(
@@ -575,13 +577,14 @@ export default function DepartureBoard(){
         {flapMode&&<button type="button" className="ax-btn sm" aria-pressed={sound} onClick={()=>setSound(!sound)}>めくれる音: {sound?"入":"切"}</button>}
         <label><input type="checkbox" checked={cars} onChange={e=>setCars(e.target.checked)}/> 両数</label>
         <label style={{marginLeft:"auto"}}>仮想時刻 <input type="time" step="1" value={virtual} onChange={e=>setVirtual(e.target.value)}/></label>
+        {virtual&&<button type="button" className="ax-btn sm" onClick={playingFrom?pauseVirtual:playVirtual}>{playingFrom?"⏸ 一時停止":"▶ 再生"}</button>}
         {virtual&&<button type="button" className="ax-btn sm" onClick={()=>setVirtual("")}>解除</button>}
       </div>
     </div>
 
     <div className={"departure-board"+(flapMode?" flap-board":"")}>
       <div className="departure-clock">
-        {String(time.getHours()).padStart(2,"0")}:{String(time.getMinutes()).padStart(2,"0")}:{String(time.getSeconds()).padStart(2,"0")}
+        {hms(clockSec)}
       </div>
       {groups.map(([key,title,route])=>{
         const rows=rowsOf(key).slice(0,3).map(x=>({...x,...guideOf(x)}))
