@@ -94,16 +94,39 @@ function getTypeColor(train) {
   return ""
 }
 
+const DAY = 86400
+// これより長く停まっている列車は、夜間の留置などで「列車として待っている」のではないとみなす
+const LONG_STOP = 2 * 3600
+
 function relationStationTime(station) {
   if (!station) return null
 
-  const arrival = parseSeconds(station.arrival ?? station.arr)
-  const departure = parseSeconds(station.departure ?? station.dep ?? station.single)
+  let arrival = parseSeconds(station.arrival ?? station.arr)
+  let departure = parseSeconds(station.departure ?? station.dep ?? station.single)
+  if (arrival >= 0 && departure >= 0) {
+    // 0時をまたいで停車（23:58 着・0:02 発など）
+    if (departure < arrival) departure += DAY
+    // 夜をまたいで停まっていた列車は、ここから始発したものとして扱う
+    if (departure - arrival > LONG_STOP) arrival = -1
+  }
 
   return {
     arrival,
     departure,
     pass: station.isPass === true || String(station.stopType ?? "") === "2"
+  }
+}
+
+// 相手の時刻を、自列車の発車に近い方の日にそろえる（終電の 0:02 発を、朝の列車より前と数えないように）
+function alignDay(other, base) {
+  const time = other.departure >= 0 ? other.departure : other.arrival
+  if (time < 0) return other
+  const shift = Math.round((base - time) / DAY) * DAY
+  if (!shift) return other
+  return {
+    ...other,
+    arrival: other.arrival >= 0 ? other.arrival + shift : -1,
+    departure: other.departure >= 0 ? other.departure + shift : -1
   }
 }
 
@@ -160,16 +183,19 @@ export function getWaitAndConnectionRelations(currentTrain, trains = []) {
       const otherStation = stationAt(otherTrain, stationName)
       if (!otherStation) continue
 
-      const other = relationStationTime(otherStation)
-      if (!other) continue
+      const otherRaw = relationStationTime(otherStation)
+      if (!otherRaw) continue
+      const other = alignDay(otherRaw, current.departure)
+      const hasArrival = otherRaw.arrival >= 0
+      const hasDeparture = otherRaw.departure >= 0
 
       const otherTime = other.pass
         ? other.departure
-        : other.arrival >= 0
+        : hasArrival
           ? other.arrival
           : other.departure
 
-      if (otherTime < 0) continue
+      if (other.pass ? !hasDeparture : !hasArrival && !hasDeparture) continue
 
       // 待避:
       // 自列車が先に駅へ着き、相手列車が先に発車する場合。
@@ -177,7 +203,7 @@ export function getWaitAndConnectionRelations(currentTrain, trains = []) {
       if (
         current.arrival >= 0 &&
         current.arrival <= otherTime &&
-        other.departure >= 0 &&
+        hasDeparture &&
         other.departure < current.departure
       ) {
         relations.push(
@@ -195,8 +221,8 @@ export function getWaitAndConnectionRelations(currentTrain, trains = []) {
       // 自列車の発車時刻が含まれる場合。
       if (
         !other.pass &&
-        other.arrival >= 0 &&
-        other.departure >= 0 &&
+        hasArrival &&
+        hasDeparture &&
         other.arrival <= current.departure &&
         current.departure <= other.departure
       ) {
