@@ -104,7 +104,7 @@ test("パタパタのコマ: 設定なしはその駅の札だけ、設定あり
   const { dest } = flapFramesOf({ flap: { dest: { 0: { key: "乙", label: "乙方面", bg: "#112233" }, 1: { key: "extra:1", label: "団体", extra: true }, 2: { key: "乙" }, 3: { label: "名前なし" }, 4: { key: "甲", fg: "red" }, 5: { key: "extra:2", label: " ", extra: true } } } })
   assert.deepEqual(dest.map(frame => frame.key), ["乙", "extra:1", "甲", "extra:2"])
   const result = flapDeck(dest, ["甲", "丙"], { 甲: { color: "#ffffff", backgroundColor: "#ff0000" } })
-  assert.deepEqual(result.deck, ["", "乙", "extra:1", "甲", "丙"])
+  assert.deepEqual(result.deck, ["", "乙", "extra:1", "甲", "extra:2", "丙"])
   assert.equal(result.labels["乙"], "乙方面")
   assert.equal(result.labels["extra:1"], "団体")
   assert.equal(result.styles["乙"].backgroundColor, "#112233")
@@ -112,8 +112,10 @@ test("パタパタのコマ: 設定なしはその駅の札だけ、設定あり
   assert.deepEqual(withMissing([{ key: "乙" }], ["甲", "乙"]).map(frame => frame.key), ["乙", "甲"])
 })
 
-test("パタパタのコマ: 文字を空にした種別・行先は元の名前で出す", () => {
-  const result = flapDeck([{ key: "甲", label: "" }], ["甲"])
-  assert.deepEqual(result.deck, ["", "甲"])
-  assert.equal(result.labels["甲"], "甲")
+test("パタパタのコマ: 空白のコマを足せて、文字を空にした種別・行先も空白の札になる", () => {
+  const { dest } = flapFramesOf({ flap: { dest: [{ key: "甲", label: "" }, { key: "extra:1", label: "", extra: true, bg: "#ffffff" }] } })
+  const result = flapDeck(dest, ["甲", "乙"])
+  assert.deepEqual(result.deck, ["", "甲", "extra:1", "乙"])
+  assert.deepEqual(result.labels, { 甲: "", "extra:1": "", 乙: "乙" })
+  assert.equal(result.styles["extra:1"].backgroundColor, "#ffffff")
 })

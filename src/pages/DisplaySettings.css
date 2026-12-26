@@ -4,6 +4,10 @@
 .ds-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ds-tabs > button { min-height: 34px; padding: 0 16px; border: 1px solid var(--ax-line-strong); border-radius: 999px; background: var(--ax-surface); color: var(--ax-text-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .ds-tabs > button.on { border-color: var(--ax-accent); background: var(--ax-accent-weak); color: var(--ax-accent-text); }
+.ds-categories { display: flex; flex-wrap: wrap; gap: 4px 20px; border-bottom: 1px solid var(--ax-line); }
+.ds-categories > button { min-height: 36px; margin-bottom: -1px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ax-text-2); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.ds-categories > button.on { border-bottom-color: var(--ax-accent); color: var(--ax-accent-text); }
+.ds-page .ds-tabs > button, .ds-page .ds-categories > button { width: auto; }
 .ds-all { margin-left: auto; }
 .ds-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 16px 18px; }
 .ds-section h2 { margin: 0; font-size: 15px; }

@@ -1,6 +1,6 @@
 // 表示の設定: 発車標の文面（最下段の案内・ご案内のテンプレート）とスタフの文面（待避などの書き方・特記事項）
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Link } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import PageHead from "../components/shell/PageHead.jsx"
 import { useDataset } from "../context/DatasetContext"
 import { datasetSiblings } from "../components/shell/navConfig"
@@ -10,7 +10,7 @@ import { buildSegments, lineOfTrain } from "../utils/branchLines"
 import { pathBetween, routesOf } from "../utils/boardRoutes"
 import { hiddenStations, isHiddenStation, isOperationalName, passengerTrain, setStationHidden, stationSettingsOf } from "../utils/passengerStations"
 import FlapFrames from "../components/board/FlapFrames.jsx"
-import { flapFramesOf, frameLabel } from "../utils/flapFrames"
+import { flapFramesOf } from "../utils/flapFrames"
 import { destination, flapTypeStyles, isNonRevenue } from "../utils/boardColor"
 import { useDataSource } from "../data/dataSource"
 import { STAFF_DEFAULTS, STAFF_PRESETS, fillStaffText, staffSettingsOf } from "../utils/staffText"
@@ -132,7 +132,16 @@ function StationSection({ data, value, onChange }) {
   )
 }
 
-function BoardTab({ dataset, onSave }) {
+// 発車標の設定のカテゴリ
+const BOARD_CATEGORIES = [
+  { key: "guide", label: "ご案内" },
+  { key: "places", label: "路線・駅" },
+  { key: "flap", label: "パタパタ" },
+  { key: "ticker", label: "最下段に流す案内" },
+]
+
+// 書きかけの内容と自動保存はカテゴリを切り替えても続くよう、ここで全カテゴリ分を持つ
+function BoardTab({ dataset, onSave, category }) {
   const [templates, setTemplates] = useState(() => templatesOf(dataset?.boardSettings))
   const [ticker, setTicker] = useState(() => tickerOf(dataset?.boardSettings))
   const [newText, setNewText] = useState("")
@@ -194,7 +203,7 @@ function BoardTab({ dataset, onSave }) {
       guide: { order: guide.order, stopsOnlyAlone: guide.stopsOnlyAlone, joiner: guide.joiner, speed: guide.speed, terminalMinutes: guide.terminalMinutes },
       routes: completeRoutes.length ? completeRoutes : null,
       stations: stations.hide.length || stations.show.length ? stations : null,
-      flap: flap.type.length || flap.dest.length ? { type: flap.type.filter(frame => !frame.extra || frameLabel(frame)), dest: flap.dest.filter(frame => !frame.extra || frameLabel(frame)) } : null,
+      flap: flap.type.length || flap.dest.length ? flap : null,
     }
   }, [templates, ticker, guide, stations, routes, flap])
 
@@ -202,6 +211,7 @@ function BoardTab({ dataset, onSave }) {
 
   return (
     <>
+      {category === "ticker" && (
       <section className="ax-card ds-section">
         <div className="ds-section-head">
           <h2>最下段に流す案内</h2>
@@ -245,7 +255,9 @@ function BoardTab({ dataset, onSave }) {
           </div>
         )}
       </section>
+      )}
 
+      {category === "guide" && (<>
       <section className="ax-card ds-section">
         <div className="ds-section-head">
           <h2>ご案内の順番</h2>
@@ -331,12 +343,13 @@ function BoardTab({ dataset, onSave }) {
           })}
         </div>
       </section>
+      </>)}
 
-      <FlapFrames auto={flapAuto} value={flap} onChange={setFlap} />
+      {category === "flap" && <FlapFrames auto={flapAuto} value={flap} onChange={setFlap} />}
 
-      <RouteSection data={lineData} stationSettings={stations} value={routes} onChange={setRoutes} />
+      {category === "places" && <RouteSection data={lineData} stationSettings={stations} value={routes} onChange={setRoutes} />}
 
-      <StationSection data={lineData} value={stations} onChange={setStations} />
+      {category === "places" && <StationSection data={lineData} value={stations} onChange={setStations} />}
 
       <AutoSave field="boardSettings" payload={payload} onSave={onSave} />
     </>
@@ -470,7 +483,11 @@ function AutoSave({ field, payload, onSave }) {
 export default function DisplaySettings() {
   const { datasets, selectedDataset, reloadDatasets } = useDataset()
   const siblings = useMemo(() => datasetSiblings(datasets, selectedDataset), [datasets, selectedDataset])
-  const [tab, setTab] = useState("board")
+  // 開いているところは URL に残す（再読み込みしても同じ画面になる）
+  const [params, setParams] = useSearchParams()
+  const tab = params.get("tab") === "staff" ? "staff" : "board"
+  const category = BOARD_CATEGORIES.find(item => item.key === params.get("category"))?.key || BOARD_CATEGORIES[0].key
+  const open = next => setParams(next, { replace: true })
   const [all, setAll] = useState(true)
   const [version, setVersion] = useState(0)
   useEffect(() => { setVersion(value => value + 1) }, [selectedDataset?.id])
@@ -499,8 +516,8 @@ export default function DisplaySettings() {
         description="発車標とスタフに出す文を、ダイヤごとに変えられます。共有URLから見る人にも同じ文で表示されます。"
       />
       <div className="ds-tabs" role="tablist">
-        <button type="button" role="tab" aria-selected={tab === "board"} className={tab === "board" ? "on" : ""} onClick={() => setTab("board")}>発車標</button>
-        <button type="button" role="tab" aria-selected={tab === "staff"} className={tab === "staff" ? "on" : ""} onClick={() => setTab("staff")}>スタフ</button>
+        <button type="button" role="tab" aria-selected={tab === "board"} className={tab === "board" ? "on" : ""} onClick={() => open({ tab: "board", category })}>発車標</button>
+        <button type="button" role="tab" aria-selected={tab === "staff"} className={tab === "staff" ? "on" : ""} onClick={() => open({ tab: "staff" })}>スタフ</button>
         {siblings.length > 1 && (
           <label className="ds-check ds-all">
             <input type="checkbox" checked={all} onChange={event => setAll(event.target.checked)} />
@@ -508,8 +525,15 @@ export default function DisplaySettings() {
           </label>
         )}
       </div>
+      {tab === "board" && (
+        <div className="ds-categories" role="tablist" aria-label="発車標の設定">
+          {BOARD_CATEGORIES.map(item => (
+            <button type="button" role="tab" key={item.key} aria-selected={category === item.key} className={category === item.key ? "on" : ""} onClick={() => open({ tab: "board", category: item.key })}>{item.label}</button>
+          ))}
+        </div>
+      )}
       {tab === "board"
-        ? <BoardTab key={`board-${version}`} dataset={selectedDataset} onSave={onSave} />
+        ? <BoardTab key={`board-${version}`} dataset={selectedDataset} onSave={onSave} category={category} />
         : <StaffTab key={`staff-${version}`} dataset={selectedDataset} onSave={onSave} />}
     </div>
   )
