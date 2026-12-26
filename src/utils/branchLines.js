@@ -102,5 +102,5 @@ export function headingOf(train, rowIndex, line, segments) {
   const forward = inside ? to > from : to - range.lo < range.hi - to ? true : false
   const end = forward ? range.hi : range.lo
   const name = stations[end]?.name || next.name
-  return { key: `${segment}:${forward ? "+" : "-"}`, label: `${name}方面`, segment, forward }
+  return { key: `${segment}:${forward ? "+" : "-"}`, label: `${name}方面`, end: name, segment, forward }
 }
