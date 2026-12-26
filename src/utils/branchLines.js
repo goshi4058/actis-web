@@ -2,7 +2,8 @@
 //
 // OuDiaSecond では、支線の駅も1本の駅の並びに入れ、分岐駅は「分岐用の行」としてもう1行持つ
 // （例: 0〜5 空港支線（5 は磯名の分岐用の行）、6〜31 本線、32〜36 宮之橋支線（32 は織本の分岐用の行））。
-// 支線と本線を行き来する列車は、分岐用の行と本線の行の両方に時刻が入る。
+// 支線と本線を行き来する列車は、分岐用の行と本線の行の両方に時刻が入っていることもあれば、
+// 分岐用の行が空欄で、本線の行から支線の次の駅へ直接飛んでいることもある（hopBetween で補う）。
 //
 // ここでは列車の走り方から「どの行どうしが線路でつながっているか」を調べ、
 // つながっていない所で駅の並びを区切って「区間」（本線・各支線）にする。
@@ -18,6 +19,38 @@ export function rowStationIndex(train, row, stationCount) {
 
 function sameName(a, b) {
   return String(a || "").replace(/\s/g, "") === String(b || "").replace(/\s/g, "")
+}
+
+// 駅名 → その名前の行の番号（分岐駅は2行以上）。駅の並びごとに1回だけ作る
+const rowsByNameCache = new WeakMap()
+function rowsByName(stations) {
+  let map = rowsByNameCache.get(stations)
+  if (!map) {
+    map = new Map()
+    stations.forEach((station, index) => {
+      const name = String(station?.name || "").replace(/\s/g, "")
+      map.set(name, [...(map.get(name) || []), index])
+    })
+    rowsByNameCache.set(stations, map)
+  }
+  return map
+}
+
+/**
+ * 隣り合う停車・通過の行 a → b が、駅の並びのどの行からどの行へ走ったものか。
+ * 分岐駅は同じ名前の行が2つ以上あるので、いちばん近い組にする
+ * （本線の黒崎市 → 支線の久畑公園前 は、支線側の分岐用の行の黒崎市から数える。間に並ぶ本線の駅は通らない）。
+ */
+export function hopBetween(stations, a, b) {
+  const rows = rowsByName(stations)
+  const sameAs = index => rows.get(String(stations[index]?.name || "").replace(/\s/g, "")) || [index]
+  let best = { from: a, to: b }
+  for (const from of sameAs(a)) {
+    for (const to of sameAs(b)) {
+      if (Math.abs(from - to) < Math.abs(best.from - best.to)) best = { from, to }
+    }
+  }
+  return best
 }
 
 // 列車がどの路線（ファイル）のものか。駅名が並びと合う路線を選ぶ
@@ -51,7 +84,8 @@ export function buildSegments(line, trains) {
       const a = rowStationIndex(train, rows[i - 1], count)
       const b = rowStationIndex(train, rows[i], count)
       if (a < 0 || b < 0) continue
-      for (let k = Math.min(a, b); k < Math.max(a, b); k++) linked[k] = true
+      const { from, to } = hopBetween(stations, a, b)
+      for (let k = Math.min(from, to); k < Math.max(from, to); k++) linked[k] = true
       any = true
     }
   }
@@ -92,8 +126,7 @@ export function headingOf(train, rowIndex, line, segments) {
   if (!here || !segments) return null
   const next = rows.slice(rowIndex + 1).find(row => !sameName(row.name, here.name))
   if (!next) return null
-  const from = rowStationIndex(train, here, stations.length)
-  const to = rowStationIndex(train, next, stations.length)
+  const { from, to } = hopBetween(stations, rowStationIndex(train, here, stations.length), rowStationIndex(train, next, stations.length))
   const segment = segments.segmentOf[to]
   const range = segments.ranges[segment]
   if (!range) return null

@@ -3,7 +3,7 @@
 // 路線名は、始点と終点の駅を選んだ区間に付ける。区間は駅の並び（branchLines.js が分けた本線・各支線）を
 // たどった道のりなので、本線の途中で分けても、支線へまたがってもよい。
 // 保存先: datasets/{datasetId}/boardSettings/routes = [{ from, to, name }]
-import { headingOf, rowStationIndex } from "./branchLines.js"
+import { headingOf, hopBetween, rowStationIndex } from "./branchLines.js"
 
 const normalize = value => String(value ?? "").replace(/\s/g, "")
 const DAY = 86400
@@ -61,22 +61,14 @@ export function routeMapOf(routes, line, segments) {
 }
 
 // その駅（rowIndex の行）を出てから終着までに通る、駅間ごとの路線名（名前がなければ空）
-function routesAhead(train, rowIndex, line, segments, routeMap) {
+function routesAhead(train, rowIndex, line, routeMap) {
   const rows = Array.isArray(train?.stations) ? train.stations : []
   const stations = Array.isArray(line?.stations) ? line.stations : []
   const names = []
   for (let i = Math.max(0, rowIndex) + 1; i < rows.length; i++) {
     // 分岐駅の2行（同じ駅）の乗り移りは、走った区間に数えない
     if (normalize(rows[i].name) === normalize(rows[i - 1].name)) continue
-    const to = rowStationIndex(train, rows[i], stations.length)
-    const range = segments.ranges[segments.segmentOf[to]]
-    if (!range) continue
-    let from = rowStationIndex(train, rows[i - 1], stations.length)
-    // 分岐駅の本線側の行からそのまま支線の駅へ続く列車は、支線側の行から数える
-    if (from < range.lo || from > range.hi) {
-      from = stations.findIndex((station, index) => index >= range.lo && index <= range.hi && normalize(station.name) === normalize(rows[i - 1].name))
-      if (from < 0) continue
-    }
+    const { from, to } = hopBetween(stations, rowStationIndex(train, rows[i - 1], stations.length), rowStationIndex(train, rows[i], stations.length))
     if (from < to) for (let edge = from; edge < to; edge++) names.push(routeMap.get(edge) || "")
     else for (let edge = from - 1; edge >= to; edge--) names.push(routeMap.get(edge) || "")
   }
@@ -86,7 +78,7 @@ function routesAhead(train, rowIndex, line, segments, routeMap) {
 /** その駅を出てすぐ走る路線の名前（route）と、そのあとに入る別の路線の名前（through＝直通先） */
 export function routeInfo(train, rowIndex, line, segments, routeMap) {
   if (!line || !segments || !routeMap?.size) return { route: "", through: [] }
-  const names = routesAhead(train, rowIndex, line, segments, routeMap)
+  const names = routesAhead(train, rowIndex, line, routeMap)
   const route = names[0] || ""
   return { route, through: [...new Set(names)].filter(name => name && name !== route) }
 }
