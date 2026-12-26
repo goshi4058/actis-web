@@ -21,7 +21,7 @@ import {
 } from "../firebase/config"
 
 
-import { ensureSlimDatasets } from "../data/datasetStore"
+import { clearDatasetCache, ensureSlimDatasets } from "../data/datasetStore"
 
 
 const STORAGE_KEY =
@@ -193,6 +193,9 @@ export function DatasetProvider({ children }) {
         ? snapshot.val()
         : {}
 
+    // 読んでいるあいだにログアウト・別の人へ切り替わったら捨てる
+    if (auth.currentUser?.uid !== user.uid) return []
+
     const list =
       Object.entries(value)
         .map(
@@ -251,55 +254,42 @@ export function DatasetProvider({ children }) {
   }
 
 
+  // ログイン中の人が変わるたびに読み直す。
+  // 以前は最初に開いたときの1回だけだったので、ログインした直後は「ダイヤなし」のまま、
+  // ログアウトしたあとは前の人のダイヤが（再読み込みするまで）残っていた
   useEffect(() => {
-
     let cancelled = false
+    let lastUid
 
-    const load = async () => {
+    const unsubscribe = onAuthStateChanged(auth, async user => {
+      const uid = user?.uid || ""
+      if (uid === lastUid) return
+      const switched = lastUid !== undefined
+      lastUid = uid
 
+      if (switched) {
+        setDatasets([])
+        setSelectedDatasetIdState("")
+        clearDatasetCache()
+      }
+      setError("")
+      setLoading(true)
       try {
-
-        setLoading(true)
-        setError("")
-
-        const list =
-          await reloadDatasets()
-
-        if (cancelled) {
-          return
-        }
-
-        setDatasets(list)
-
+        await reloadDatasets()
       }
       catch (err) {
-
-        console.error(
-          "Dataset load error:",
-          err
-        )
-
-        if (!cancelled) {
-          setError(err.message)
-        }
-
+        console.error("Dataset load error:", err)
+        if (!cancelled && lastUid === uid) setError(err.message)
       }
       finally {
-
-        if (!cancelled) {
-          setLoading(false)
-        }
-
+        if (!cancelled && lastUid === uid) setLoading(false)
       }
-
-    }
-
-    load()
+    })
 
     return () => {
       cancelled = true
+      unsubscribe()
     }
-
   }, [])
 
 

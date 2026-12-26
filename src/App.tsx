@@ -26,7 +26,6 @@ const Staff = lazy(() => import('./pages/Staff.jsx'))
 const StaffRoster = lazy(() => import('./pages/StaffRoster.jsx'))
 const StaffOperation = lazy(() => import('./pages/StaffOperation.jsx'))
 const Roster = lazy(() => import('./pages/Roster.jsx'))
-const TestFirebase = lazy(() => import('./pages/TestFirebase.jsx'))
 const Timetable = lazy(() => import('./pages/Timetable.jsx'))
 const DepartureBoard = lazy(() => import('./pages/DepartureBoard.jsx'))
 const Trains = lazy(() => import('./pages/trains.jsx'))
@@ -216,14 +215,6 @@ function App() {
                   element={
                     <AuthGuard>
                       <Admin />
-                    </AuthGuard>
-                  }
-                />
-                <Route
-                  path="/test"
-                  element={
-                    <AuthGuard>
-                      <TestFirebase />
                     </AuthGuard>
                   }
                 />
