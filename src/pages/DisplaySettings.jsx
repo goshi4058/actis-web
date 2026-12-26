@@ -6,14 +6,62 @@ import { useDataset } from "../context/DatasetContext"
 import { datasetSiblings } from "../components/shell/navConfig"
 import { saveDatasetField } from "../utils/displaySettings"
 import { DEFAULT_GUIDE, DEFAULT_TEMPLATES, GUIDE_PARTS, GUIDE_SPEED_MAX, GUIDE_SPEED_MIN, PRESET_MESSAGES, TEMPLATE_FIELDS, fillText, guideOf, templatesOf, tickerOf } from "../utils/boardText"
+import { hiddenStations, isHiddenStation, isOperationalName, setStationHidden, stationSettingsOf } from "../utils/passengerStations"
+import { useDataSource } from "../data/dataSource"
 import { STAFF_DEFAULTS, STAFF_PRESETS, fillStaffText, staffSettingsOf } from "../utils/staffText"
 import "./DisplaySettings.css"
+
+// 信号場・車庫など、発車標の案内に使わない駅を選ぶ
+function StationSection({ dataset, value, onChange }) {
+  const source = useDataSource()
+  const datasetId = dataset?.id
+  const [names, setNames] = useState(null)
+  useEffect(() => {
+    let stop = false
+    source.read("lines").then(snapshot => {
+      if (stop) return
+      const lines = Object.values((snapshot?.exists() && snapshot.val()) || {}).filter(line => String(line.datasetId) === String(datasetId))
+      setNames([...new Set(lines.flatMap(line => (line.stations || []).map(station => station?.name)).filter(Boolean))])
+    }).catch(() => { if (!stop) setNames([]) })
+    return () => { stop = true }
+  }, [source, datasetId])
+
+  const hidden = hiddenStations(names || [], value)
+  const hiddenNames = (names || []).filter(name => isHiddenStation(hidden, name))
+  const otherNames = (names || []).filter(name => !isHiddenStation(hidden, name))
+
+  return (
+    <section className="ax-card ds-section">
+      <h2>案内に使わない駅</h2>
+      <p className="ds-sub">信号場や車庫など、お客さまが乗り降りしない駅です。発車標の停車駅・行先・待ち合わせの案内から除き、駅の選択にも出しません。「〇〇信号場」「〇〇車庫」のような名前の駅は自動で入ります。スタフや行路には、これまでどおり出ます。</p>
+      <div className="ds-presets">
+        {names === null && <span className="ds-sub">駅を読み込み中…</span>}
+        {names && !hiddenNames.length && <span className="ds-sub">ありません（すべての駅を案内に使います）</span>}
+        {hiddenNames.map(name => (
+          <button type="button" key={name} className="ds-chip" title="案内に使う駅に戻す" aria-label={`${name}を案内に使う駅に戻す`} onClick={() => onChange(setStationHidden(value, name, false))}>
+            {name}{isOperationalName(name) ? "（自動）" : ""} ×
+          </button>
+        ))}
+      </div>
+      {otherNames.length > 0 && (
+        <label className="ds-row">
+          <span>駅を追加</span>
+          <select className="ds-input" style={{ width: "auto" }} value="" onChange={event => { if (event.target.value) onChange(setStationHidden(value, event.target.value, true)) }}>
+            <option value="">駅を選ぶ</option>
+            {otherNames.map(name => <option key={name} value={name}>{name}</option>)}
+          </select>
+        </label>
+      )}
+    </section>
+  )
+}
 
 function BoardTab({ dataset, onSave }) {
   const [templates, setTemplates] = useState(() => templatesOf(dataset?.boardSettings))
   const [ticker, setTicker] = useState(() => tickerOf(dataset?.boardSettings))
   const [newText, setNewText] = useState("")
   const [guide, setGuide] = useState(() => guideOf(dataset?.boardSettings))
+  const [stations, setStations] = useState(() => stationSettingsOf(dataset?.boardSettings))
   const moveGuide = (index, delta) => setGuide(current => {
     const order = [...current.order]
     const target = index + delta
@@ -52,8 +100,9 @@ function BoardTab({ dataset, onSave }) {
       templates: Object.keys(changed).length ? changed : null,
       ticker: { enabled: ticker.enabled, speed: ticker.speed, messages: ticker.messages.filter(item => item.text.trim()) },
       guide: { order: guide.order, stopsOnlyAlone: guide.stopsOnlyAlone, joiner: guide.joiner, speed: guide.speed },
+      stations: stations.hide.length || stations.show.length ? stations : null,
     }
-  }, [templates, ticker, guide])
+  }, [templates, ticker, guide, stations])
 
   const preview = ticker.messages.filter(item => item.on && item.text.trim()).map(item => item.text.trim()).join("　　　　")
 
@@ -181,6 +230,8 @@ function BoardTab({ dataset, onSave }) {
           })}
         </div>
       </section>
+
+      <StationSection dataset={dataset} value={stations} onChange={setStations} />
 
       <AutoSave field="boardSettings" payload={payload} onSave={onSave} />
     </>

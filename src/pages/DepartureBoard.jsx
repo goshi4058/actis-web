@@ -8,6 +8,7 @@ import PageHead from "../components/shell/PageHead.jsx"
 import "./DepartureBoard.css"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
 import { buildSegments, departureRowIndex, headingOf, lineOfTrain } from "../utils/branchLines"
+import { hiddenStations, isHiddenStation, passengerTrain, stationSettingsOf } from "../utils/passengerStations"
 import { DEFAULT_TEMPLATES, fillText, guideOf as guideSettingsOf, templateParts, templatesOf, tickerOf } from "../utils/boardText"
 
 const sec=v=>{
@@ -83,7 +84,8 @@ const relationMessage=(train,trains,fromIndex=0)=>{
   const ahead=new Set((Array.isArray(train?.stations)?train.stations:[]).slice(Math.max(0,fromIndex)).map(s=>String(s?.name||"").trim()))
   const all=Object.entries(relations).filter(([name])=>ahead.has(String(name).trim())).flatMap(([,items])=>items)
   const waits=all.filter(x=>x.kind==="wait"||x.kind==="wait-pass")
-  const connections=all.filter(x=>x.kind==="connection")
+  // 回送など乗れない列車への乗り換えは案内しない
+  const connections=all.filter(x=>x.kind==="connection"&&!NON_REVENUE.test(x.trainType))
   const makeWait=(items)=>items.map(x=>({
     station:x.stationName,
     type:x.trainType||"普通",
@@ -291,25 +293,36 @@ export default function DepartureBoard(){
   // 運転会の時計を読み込むまでと、終了したあとは列車を出さない
   const boardOff=Boolean(eventId)&&(eventSec===null||clock?.state==="ended")
 
+  // 信号場・車庫など、旅客案内に使わない駅（駅名からの推定＋表示の設定）
+  const hidden=useMemo(()=>hiddenStations(
+    lines.flatMap(l=>(l.stations||[]).map(s=>s?.name||"")),
+    stationSettingsOf(selectedDataset?.boardSettings)
+  ),[lines,selectedDataset])
+
   const stations=useMemo(()=>{
     const result=[],seen=new Set()
     lines.forEach(l=>(l.stations||[]).forEach(s=>{
       const n=s?.name
-      if(n&&!seen.has(n)){
+      if(n&&!seen.has(n)&&!isHiddenStation(hidden,n)){
         seen.add(n)
         result.push(n)
       }
     }))
     return result
-  },[lines])
+  },[lines,hidden])
+
+  // passenger: 案内に使わない駅を除いた列車（停車駅・行先・待ち合わせ・方面の計算用）
+  // board: 発車標に並べる列車。回送などは行先を出さないので、車庫への発車も元のまま並べる
+  const passenger=useMemo(()=>trains.map(t=>passengerTrain(t,hidden)),[trains,hidden])
+  const board=useMemo(()=>trains.map((t,i)=>isNonRevenue(t)?t:passenger[i]),[trains,passenger])
 
   // 支線（分岐駅）: 路線ごとに区間（本線・各支線）を求めておく
   const lineInfo=useMemo(()=>{
     const byTrain=new Map(),segments=new Map()
-    trains.forEach(t=>{const l=lineOfTrain(t,lines);if(l)byTrain.set(t,l)})
-    lines.forEach(l=>segments.set(l,buildSegments(l,trains.filter(t=>byTrain.get(t)===l))))
+    trains.forEach((t,i)=>{const l=lineOfTrain(t,lines);if(l){byTrain.set(board[i],l);byTrain.set(passenger[i],l)}})
+    lines.forEach(l=>segments.set(l,buildSegments(l,passenger.filter(t=>byTrain.get(t)===l))))
     return{byTrain,segments}
-  },[trains,lines])
+  },[trains,board,passenger,lines])
 
   useEffect(()=>{
     if(!station&&stations[0])setStation(stations[0])
@@ -317,14 +330,17 @@ export default function DepartureBoard(){
   },[stations,station])
 
   // その駅から出る列車（方面つき）。時刻に関係なく1日分
-  const departures=useMemo(()=>trains.map(t=>{
+  const departures=useMemo(()=>board.map(t=>{
     const rowIndex=departureRowIndex(t,s=>match(s,station))
     const s=t.stations?.[rowIndex]
     if(!s||s.isPass||String(s.stopType??"1")==="2")return null
+    // 終着駅（車庫まで走る列車の最後の旅客駅も）は発車ではない
+    if(rowIndex===t.stations.length-1)return null
     const line=lineInfo.byTrain.get(t)
     const heading=line?headingOf(t,rowIndex,line,lineInfo.segments.get(line)):null
-    return{t,s,rowIndex,heading}
-  }).filter(Boolean),[trains,station,lineInfo])
+    // 車庫へ向かう回送は「〇〇車庫方面」を作らず、下の upcoming で同じ向きの方面に入れる
+    return{t,s,rowIndex,heading:heading&&isHiddenStation(hidden,heading.end)?null:heading}
+  }).filter(Boolean),[board,station,lineInfo,hidden])
 
   // 方面が3つ以上ある駅（分岐駅）は、上り・下りではなく方面ごとに分けて出す
   const headings=useMemo(()=>{
@@ -346,6 +362,7 @@ export default function DepartureBoard(){
   },[headings,dir])
 
   const upcoming=useMemo(()=>departures
+    .map(item=>item.heading?item:{...item,heading:headings.find(h=>(h.down*2>=h.count)===(item.t.direction==="Kudari"))||null})
     .filter(({t,heading})=>dir==="ALL"||(byHeading?heading?.key===dir:t.direction===dir))
     .map(({t,s,rowIndex,heading})=>{
       const raw=s.departure||s.single
@@ -375,11 +392,11 @@ export default function DepartureBoard(){
     })
     .filter(Boolean)
     .sort((a,b)=>a.actual-b.actual),
-    [departures,dir,byHeading,nowSec,led,eventId,eventEnd,boardOff,meta]
+    [departures,headings,dir,byHeading,nowSec,led,eventId,eventEnd,boardOff,meta]
   )
 
   // ご案内（停車駅・待ち合わせ・乗り換え）は重いので、表示する列車の分だけ求めて使い回す
-  const guideCache=useMemo(()=>({trains,station,tpl,map:new Map()}),[trains,station,tpl])
+  const guideCache=useMemo(()=>({trains:passenger,station,tpl,map:new Map()}),[passenger,station,tpl])
   const guideOf=x=>{
     if(x.nonRevenue)return{msg:"",relations:{waitParts:[],connectionParts:[]}}
     const key=(x.t.id||x.t.trainNo)+"@"+x.rowIndex
