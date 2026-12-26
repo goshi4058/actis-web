@@ -10,9 +10,9 @@ const betaFile = (name: string) => fileURLToPath(new URL(`./src/beta/${name}`, i
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
-  // β版（テスト用）: `npm run dev:beta` / `npm run build:beta`、または Cloudflare Pages の beta ブランチ。
+  // β版（テスト用）: `npm run dev:beta` / `npm run build:beta`、または Cloudflare Pages の beta・beta-* ブランチ（beta-v0.3.2 など）。
   // Firebase をブラウザ内の偽サーバー（src/beta/）に差し替え、本番のサーバーには一切つながない。
-  const isBeta = mode === 'beta' || process.env.CF_PAGES_BRANCH === 'beta'
+  const isBeta = mode === 'beta' || /^beta(-|$)/.test(process.env.CF_PAGES_BRANCH || '')
 
   return {
     plugins: [react()],
