@@ -56,7 +56,7 @@ export default function FlapFrames({ auto, value, onChange }) {
       {auto && (
         <>
           <div className="ds-flap-preview">
-            <div><Flap value={deck.includes(shown) ? shown : deck[1]} deck={deck} labels={labels} styles={painted} /></div>
+            <div><Flap value={shown && deck.includes(shown) ? shown : deck[1]} deck={deck} labels={labels} styles={painted} /></div>
             <button type="button" className="ax-btn sm" onClick={() => setTurning(!turning)}>{turning ? "止める" : "めくってみる"}</button>
           </div>
           <ul className="ds-messages">
