@@ -8,6 +8,8 @@ import PageHead from "../components/shell/PageHead.jsx"
 import Flap from "../components/board/Flap.jsx"
 import { setFlapSound } from "../components/board/flapSound"
 import { deckOf, DIGIT_DECK } from "../utils/flapDeck"
+import { flapDeck, flapFramesOf } from "../utils/flapFrames"
+import { BADGE_NEAR_BLACK, NON_REVENUE, badgeLuminance, badgeText, color, destination, flapTypeStyles, isNonRevenue, typeColor } from "../utils/boardColor"
 import "./DepartureBoard.css"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
 import { buildSegments, departureRowIndex, headingOf, lineOfTrain } from "../utils/branchLines"
@@ -21,10 +23,7 @@ const sec=v=>{
   return Number(s.slice(0,-4)||0)*3600+Number(s.slice(-4,-2))*60+Number(s.slice(-2))
 }
 const fmt=v=>{const n=sec(v);if(n<0)return"--:--";return String(Math.floor(n/3600)).padStart(2,"0")+":"+String(Math.floor(n%3600/60)).padStart(2,"0")}
-const color=v=>{const s=String(v??"").trim().replace(/^0x/i,"");if(/^#[0-9a-f]{6}$/i.test(s))return s;if(/^#[0-9a-f]{3}$/i.test(s))return"#"+[...s.slice(1)].map(c=>c+c).join("");if(/^[0-9a-f]{8}$/i.test(s))return"#"+s.slice(6,8)+s.slice(4,6)+s.slice(2,4);if(/^[0-9a-f]{6}$/i.test(s))return"#"+s;return"#fff"}
 const match=(s,n)=>[s?.name,s?.shortName,s?.timeName,s?.EkimeiJikokuRyaku].filter(Boolean).map(x=>String(x).replace(/\s/g,"")).includes(String(n).replace(/\s/g,""))
-const destination=t=>t?.destination||t?.finalDest||t?.stations?.at(-1)?.name||"—"
-const typeColor=(t,three)=>{if(three){const n=String(t?.type||"普通");if(/特急|快急|急行/.test(n))return"#f00";if(/快速|準急|通急/.test(n))return"#0f0";return"#f90"}return color(t?.trainTypeColor||t?.JikokuhyouMojiColor||t?.typeColor)}
 
 // 待ち合わせ・乗り換えのご案内。発車する駅（fromIndex の行）から先の駅だけにする
 // （もう通り過ぎた駅での待ち合わせは案内しない）
@@ -46,24 +45,8 @@ const guideColor=value=>{
   return hex
 }
 
-// 種別の札の文字色（札の色が明るいと白い文字が読めないので黒に）
-const badgeText=value=>{
-  const hex=color(value).replace(/^#([0-9a-f])([0-9a-f])([0-9a-f])$/i,"#$1$1$2$2$3$3")
-  const m=/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
-  if(!m)return"#fff"
-  const lin=c=>{c=parseInt(c,16)/255;return c<=0.03928?c/12.92:((c+0.055)/1.055)**2.4}
-  return 0.2126*lin(m[1])+0.7152*lin(m[2])+0.0722*lin(m[3])>0.45?"#000":"#fff"
-}
-
 // 種別の札の見た目。札は OUD2 の文字色でそのまま塗る（青・灰色・濃い緑なども色を捨てない）。
 // 黒に近い色（普通によくある）だけは黒地に溶けて札の形が見えないので、明るい枠線を足す
-const badgeLuminance=value=>{
-  const m=/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color(value))
-  if(!m)return 1
-  const lin=c=>{c=parseInt(c,16)/255;return c<=0.03928?c/12.92:((c+0.055)/1.055)**2.4}
-  return 0.2126*lin(m[1])+0.7152*lin(m[2])+0.0722*lin(m[3])
-}
-const BADGE_NEAR_BLACK=0.03
 const badgeStyle=value=>{
   const fill=color(value)
   return{color:badgeText(value),backgroundColor:fill,borderColor:badgeLuminance(value)<BADGE_NEAR_BLACK?"#bbb":fill}
@@ -78,10 +61,6 @@ function TypeName({text}){
   if(chars.length<=TYPE_WIDTH_CHARS)return<span className="type-name spread">{chars.map((c,i)=><span key={i}>{c}</span>)}</span>
   return<span className="type-name squeeze"><span style={{transform:`scaleX(${TYPE_WIDTH_CHARS/chars.length})`}}>{chars.join("")}</span></span>
 }
-
-// お客さまが乗れない種別（回送・試運転など）。発車標では種別・時刻・のりばだけを出す
-const NON_REVENUE=/回送|試運転|試単|試験|入換|入替|配給|甲種|乙種|救援|事業用|単機|送込|送り込み|返却|保守|工臨|検測/
-const isNonRevenue=t=>NON_REVENUE.test(String(t?.type||"")+String(t?.typeShort||""))
 
 const relationMessage=(train,trains,fromIndex=0)=>{
   const relations=getWaitAndConnectionRelations(train,trains)
@@ -538,22 +517,16 @@ export default function DepartureBoard(){
   }
 
   // パタパタの札の並び。その駅を出る列車の種別・行先・のりば・両数から作る
+  const frames=useMemo(()=>flapFramesOf(selectedDataset?.boardSettings),[selectedDataset])
   const decks=useMemo(()=>{
     const types=departures.map(({t})=>t.type||t.typeShort||"普通")
-    const typeStyles={}
-    departures.forEach(({t},i)=>{
-      const fill=typeColor(t,false)
-      // 黒に近い色は、無地の札と同じ黒地に白い文字のまま
-      if(badgeLuminance(fill)>=BADGE_NEAR_BLACK)typeStyles[types[i]]={color:badgeText(fill),backgroundColor:fill}
-    })
     return{
-      type:deckOf(types),
-      typeStyles,
-      dest:deckOf(departures.filter(({t})=>!isNonRevenue(t)).map(({t})=>destination(t))),
+      type:flapDeck(frames.type,types,flapTypeStyles(departures.map(({t})=>t))),
+      dest:flapDeck(frames.dest,departures.filter(({t})=>!isNonRevenue(t)).map(({t})=>destination(t))),
       track:deckOf(departures.map(({s})=>s.track||s.trackName||"")),
       cars:deckOf(departures.map(({t})=>t.cars||t.carCount||""))
     }
-  },[departures])
+  },[departures,frames])
 
   const allGroups=byHeading
     ?headings.map(h=>[h.key,h.label,h.route])
@@ -613,13 +586,13 @@ export default function DepartureBoard(){
             const digits=x?x.time.replace(":",""):""
             return<div className="flap-row" key={i}>
               <div className={"flap-line"+(cars?" cars":"")}>
-                <Flap value={x?.type} deck={decks.type} styles={decks.typeStyles}/>
+                <Flap value={x?.type} {...decks.type}/>
                 <span className="flap-time">
                   <Flap value={digits[0]} deck={DIGIT_DECK}/><Flap value={digits[1]} deck={DIGIT_DECK}/>
                   <span>:</span>
                   <Flap value={digits[2]} deck={DIGIT_DECK}/><Flap value={digits[3]} deck={DIGIT_DECK}/>
                 </span>
-                <Flap value={!x||x.nonRevenue?"":x.dest} deck={decks.dest}/>
+                <Flap value={!x||x.nonRevenue?"":x.dest} {...decks.dest}/>
                 {cars&&<Flap value={!x||x.nonRevenue?"":x.t.cars||x.t.carCount} deck={decks.cars}/>}
                 <Flap value={x?.track} deck={decks.track}/>
               </div>

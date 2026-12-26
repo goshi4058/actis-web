@@ -25,9 +25,10 @@ function fitText(half, box) {
 
 /**
  * パタパタの札1つ。value が変わると、deck の順に札をめくって value で止まる。
+ * labels: 札に書く文字 { [札]: 文字 }（なければ札の名前のまま）
  * styles: 札ごとの色 { [札]: { color, backgroundColor } }
  */
-export default function Flap({ value, deck, styles, className = "" }) {
+export default function Flap({ value, deck, labels, styles, className = "" }) {
   const root = useRef(null)
   const state = useRef(null)
   const text = String(value ?? "")
@@ -58,7 +59,7 @@ export default function Flap({ value, deck, styles, className = "" }) {
     const run = ++current.run
     const paint = (half, label) => {
       const inner = half.firstChild
-      inner.textContent = label
+      inner.textContent = labels?.[label] ?? label
       half.style.color = styles?.[label]?.color || ""
       half.style.backgroundColor = styles?.[label]?.backgroundColor || ""
       fitText(half, box)
@@ -94,7 +95,7 @@ export default function Flap({ value, deck, styles, className = "" }) {
       }
     }
     turn().catch(() => { if (current.run === run) settle(text) })
-  }, [text, deck, styles])
+  }, [text, deck, labels, styles])
 
-  return <span ref={root} className={`flap ${className}`} role="img" aria-label={text || "空欄"} />
+  return <span ref={root} className={`flap ${className}`} role="img" aria-label={labels?.[text] || text || "空欄"} />
 }

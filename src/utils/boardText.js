@@ -3,6 +3,7 @@
 // 保存先: users/{uid}/datasets/{datasetId}/boardSettings（共有中のダイヤは sharedDatasets/{shareId}/dataset/boardSettings にも写す）
 //   templates: { [キー]: 文 }  変えたものだけ。無いキーは既定の文
 //   routes: [{ from, to, name }]  始点〜終点の区間に付けた路線名（boardRoutes.js）
+//   flap: { type, dest }  パタパタのコマ（flapFrames.js）
 //   stations: { hide, show }  案内に使わない駅（passengerStations.js）
 //   ticker: { enabled, speed, messages: [{ text, on }] }
 
