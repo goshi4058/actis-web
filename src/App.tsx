@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import Landing from './pages/Landing.jsx'
 import AuthGuard from './components/AuthGuard.jsx'
 import AdminGuard from './components/AdminGuard.jsx'
@@ -141,14 +141,9 @@ function App() {
                     </AdminGuard>
                   }
                 />
-                <Route
-                  path="/dev/tractis"
-                  element={
-                    <AdminGuard>
-                      <TractisDev />
-                    </AdminGuard>
-                  }
-                />
+                {/* TrACTIS 本体（0.3 で一般公開。サインインなしで手元で作業でき、ACTIS へのアップロードだけサインインが要る） */}
+                <Route path="/tractis" element={<TractisDev />} />
+                <Route path="/dev/tractis" element={<Navigate to="/tractis" replace />} />
                 <Route
                   path="/dev/coupling-experiment"
                   element={
@@ -168,25 +163,25 @@ function App() {
                 <Route
                   path="/roster"
                   element={
-                    <BetaGuard>
+                    <AuthGuard>
                       <Roster />
-                    </BetaGuard>
+                    </AuthGuard>
                   }
                 />
                 <Route
                   path="/staff"
                   element={
-                    <BetaGuard>
+                    <AuthGuard>
                       <StaffRoster />
-                    </BetaGuard>
+                    </AuthGuard>
                   }
                 />
                 <Route
                   path="/staff/train/:trainNo"
                   element={
-                    <BetaGuard>
+                    <AuthGuard>
                       <Staff />
-                    </BetaGuard>
+                    </AuthGuard>
                   }
                 />
                 <Route
@@ -200,9 +195,9 @@ function App() {
                 <Route
                   path="/staff/operation/:operationName"
                   element={
-                    <BetaGuard>
+                    <AuthGuard>
                       <StaffOperation />
-                    </BetaGuard>
+                    </AuthGuard>
                   }
                 />
                 <Route

@@ -1,9 +1,9 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import Icon from "../../components/shell/Icon.jsx"
-import ToolsChrome, { DiscordLink, usePageTitle } from "./ToolsChrome.jsx"
+import ToolsChrome, { usePageTitle } from "./ToolsChrome.jsx"
 
-// TrACTIS（Transfer for ACTIS）の紹介ページ。ツール本体は開発中
+// TrACTIS（Transfer for ACTIS）の紹介ページ。ツール本体は /tractis
 const FLOW = [
   { label: ".oud", sub: "旧 OuDia のダイヤ" },
   { label: "TrACTIS", sub: "秒・番線・運用を補う", main: true },
@@ -52,16 +52,15 @@ function TrActis() {
               <div className="lp-tractis-brand">
                 <h1 className="tl-visually-hidden">TrACTIS — Transfer for ACTIS</h1>
                 <img src="/brand/tractis-logo.png" alt="TrACTIS — Transfer for ACTIS" width="1200" height="254" />
-                <span className="lp-tractis-badge">開発中</span>
               </div>
               <p>
                 TrACTIS（Transfer for ACTIS）は、旧 OuDia の .oud ファイルを ACTIS で使えるようにする補完ツールです。旧 OuDia にない秒・駅の配線・番線・運用・入換を補って、発車標やスタフまでそのまま使えるようにします。
               </p>
               <p className="tl-note">
-                いまは開発中です。公開までもう少しお待ちください。進み具合は公式Discordでお知らせします。
+                サインインしなくても、ブラウザの中だけで作業できます。ACTIS にアップロードするときだけサインインが必要です。
               </p>
               <div className="lp-cta">
-                <DiscordLink className="lp-btn discord" label="Discordで進み具合を見る" color="white" />
+                <Link className="lp-btn primary" to="/tractis">TrACTIS を使う</Link>
                 <Link className="lp-btn" to="/tools">ツール一覧へ</Link>
               </div>
             </div>

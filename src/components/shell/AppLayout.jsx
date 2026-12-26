@@ -11,7 +11,7 @@ import { sharePath, useShare } from "../../context/ShareContext"
 
 const STORAGE_NAV = "actis.navCollapsed"
 
-const SITE_PAGES = new Set(["/", "/tools", "/dev/tractis", "/privacy", "/terms", "/contact", "/updates"])
+const SITE_PAGES = new Set(["/", "/tools", "/tractis", "/dev/tractis", "/privacy", "/terms", "/contact", "/updates"])
 
 function readStorage(key, fallback) {
   try {

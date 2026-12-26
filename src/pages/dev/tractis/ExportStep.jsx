@@ -1,7 +1,7 @@
 // TrACTIS 手順5: 確認して書き出す（ACTIS へのアップロード・設定ファイル）
 
 import { useEffect, useMemo, useState } from "react"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { auth } from "../../../firebase/config"
 import { useDataset } from "../../../context/DatasetContext"
 import { TRACK_KIND } from "../../../tractis/trackProposal.js"
@@ -175,7 +175,7 @@ export default function ExportStep({ file, model, stations, work, analysis, onEx
       <aside className="tr-work-side">
         <section className="tr-card tr-panel">
           <h2>ACTIS にアップロード</h2>
-          {!user && <p className="tr-note">サインインすると ACTIS にアップロードできます。</p>}
+          {!user && <p className="tr-note">ACTIS にアップロードするにはサインインが必要です。<Link to="/login">サインインする</Link>（ここまでの作業はこのブラウザに残ります）</p>}
           <label className="tr-radio">
             <input type="radio" name="tr-target" checked={!candidate} onChange={() => setTarget("")} disabled={busy} />
             <span><b>新しいダイヤとして追加</b><small className="tr-sub">今あるダイヤはそのまま残ります</small></span>

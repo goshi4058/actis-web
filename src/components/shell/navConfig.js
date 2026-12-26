@@ -26,8 +26,8 @@ export const NAV_GROUPS = [
   {
     label: "乗務",
     items: [
-      { path: "/staff", label: "スタフ", icon: "staff", tag: "β", beta: true, end: true },
-      { path: "/roster", label: "行路組み立て", icon: "users", tag: "β", beta: true },
+      { path: "/staff", label: "スタフ", icon: "staff", end: true },
+      { path: "/roster", label: "行路組み立て", icon: "users" },
     ],
   },
   {
@@ -44,6 +44,7 @@ export const NAV_GROUPS = [
       { path: "/fleet", label: "編成表", icon: "train", key: "f" },
       { path: "/display-settings", label: "表示の設定", icon: "edit" },
       { path: "/upload", label: "OUD2アップロード", icon: "upload", key: "u" },
+      { path: "/tractis", label: "TrACTIS（.oud）", icon: "flask" },
     ],
   },
   {
@@ -53,7 +54,6 @@ export const NAV_GROUPS = [
       { path: "/admin", label: "管理センター", icon: "shield", tag: "管理", admin: true },
       { path: "/dev/crew-route", label: "行路自動生成", icon: "flask", tag: "実験", admin: true },
       { path: "/dev/coupling-experiment", label: "増解結解析", icon: "flask", tag: "実験", admin: true },
-      { path: "/dev/tractis", label: "TrACTIS（テスト版）", icon: "flask", tag: "実験", admin: true },
     ],
   },
 ]
