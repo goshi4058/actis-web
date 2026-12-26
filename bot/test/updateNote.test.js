@@ -3,9 +3,11 @@ import assert from 'node:assert/strict';
 import {
   buildUpdateMessage,
   compareVersions,
+  imagePathsFor,
   isQuietHour,
   SUPPRESS_NOTIFICATIONS,
   versionFromPath,
+  withImages,
 } from '../src/lib/updateNote.js';
 
 const jst = (h) => new Date(Date.UTC(2026, 11, 1, (h - 9 + 24) % 24, 30));
@@ -56,4 +58,19 @@ test('同じ番号の小さな修正（-fix・-fix2）', async () => {
   assert.deepEqual(list, ['v0.2.3.md', 'v0.2.3-fix.md', 'v0.2.3-fix2.md', 'v0.2.4.md']);
   const m = buildUpdateMessage({ version: '0.2.3', fix: 2, text: 'x' });
   assert.equal(m.embeds[0].title, '🚆 ACTIS Web アップデート v0.2.3（修正2）');
+});
+
+test('お知らせの画像: 番号つきの png を4枚まで、最初の枠の下に並べる', () => {
+  assert.deepEqual(imagePathsFor('.github/update-notes/v0.3.1.md')[0], '.github/update-notes/v0.3.1-1.png');
+  assert.deepEqual(imagePathsFor('.github/update-notes/v0.3.1-fix2.md').at(-1), '.github/update-notes/v0.3.1-fix2-4.png');
+  assert.deepEqual(imagePathsFor('README.md'), []);
+  const message = buildUpdateMessage({ version: '0.3.1', text: '本文', mentionRoleId: '1' });
+  assert.equal(withImages(message, []), message);
+  const sent = withImages(message, ['a.png', 'b.png']);
+  assert.equal(sent.embeds.length, 2);
+  assert.equal(sent.embeds[0].description, '本文');
+  assert.equal(sent.embeds[1].url, sent.embeds[0].url); // リンクが同じ枠はまとめて表示される
+  assert.deepEqual(sent.attachments, [{ id: 0, filename: 'a.png' }, { id: 1, filename: 'b.png' }]);
+  assert.equal(sent.content, message.content);
+  assert.equal(message.embeds.length, 1);
 });
