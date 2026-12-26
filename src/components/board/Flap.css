@@ -1,0 +1,29 @@
+/* パタパタ（反転フラップ式）の札 */
+.flap{--flap-h:52px;position:relative;display:block;height:var(--flap-h);min-width:0;perspective:300px;font-family:"Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo","Noto Sans JP",sans-serif;font-size:27px;font-weight:bold}
+.flap-half{position:absolute;left:0;right:0;height:calc(var(--flap-h) / 2 - .5px);overflow:hidden;background-color:#0c0e0f;color:#f3f3ec;backface-visibility:hidden}
+.flap-half.up{top:0;border-radius:4px 4px 0 0;transform-origin:50% 100%}
+.flap-half.down{bottom:0;border-radius:0 0 4px 4px;transform-origin:50% 0}
+.flap-text{position:absolute;left:50%;transform:translateX(-50%);height:var(--flap-h);line-height:var(--flap-h);white-space:nowrap}
+.flap-half.up .flap-text{top:0}
+.flap-half.down .flap-text{bottom:0}
+
+/* 発車標のパタパタ表示。札の段の下に、ご案内の LED */
+.departure-board.flap-board{background:#23292d;border-color:#15191b}
+.flap-board section{border-top-color:#3b444a}
+.flap-board h2{color:#d5dadd;border-bottom:0}
+.flap-line{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.9fr) minmax(0,3fr) minmax(0,.9fr);gap:8px;align-items:center}
+.flap-line.cars{grid-template-columns:minmax(0,1.5fr) minmax(0,1.9fr) minmax(0,3fr) minmax(0,.8fr) minmax(0,.9fr)}
+.flap-head{color:#aeb7bc;text-align:center;font-size:14px;padding:2px 0 4px}
+.flap-row{margin-bottom:12px}
+.flap-time{display:grid;grid-template-columns:1fr 1fr 10px 1fr 1fr;gap:2px;align-items:center;text-align:center;font-size:24px;font-weight:bold}
+.flap-guide{height:32px;margin-top:4px;background:#050505;border-radius:3px;display:flex;align-items:center;overflow:hidden}
+.flap-guide .departure-message{font-size:18px;font-weight:bold}
+.flap-board .departure-ticker{background:#050505;border-top:0;border-radius:3px;padding:6px 0}
+@media(max-width:900px){
+  .flap{--flap-h:36px;font-size:16px}
+  .flap-line,.flap-line.cars{gap:4px}
+  .flap-head{font-size:11px}
+  .flap-time{grid-template-columns:1fr 1fr 6px 1fr 1fr;gap:1px;font-size:15px}
+  .flap-guide{height:26px}
+  .flap-guide .departure-message{font-size:14px}
+}
