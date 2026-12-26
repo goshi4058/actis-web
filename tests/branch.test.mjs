@@ -4,6 +4,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import parseOud2 from "../src/parser/oud2Parser.js"
+import { throughRoutes } from "../src/utils/boardRoutes.js"
 import { buildSegments, departureRowIndex, headingOf } from "../src/utils/branchLines.js"
 
 const parsed = parseOud2(readFileSync(new URL("./fixtures/branch.oud2", import.meta.url), "utf8"), "branch.oud2")
@@ -57,4 +58,18 @@ test("分岐のない駅は2方面のまま（発車標は上り・下りで出�
 
 test("列車がないときは区切らない", () => {
   assert.deepEqual(buildSegments(line, []).ranges, [{ lo: 0, hi: 9 }])
+})
+
+test("別の路線に入る列車は直通先の路線名を出す（入ったあと・同じ路線の中・名前なしでは出さない）", () => {
+  const routes = [{ from: "神塚空港", to: "磯名", name: "空港線" }, { from: "神塚市", to: "久野山", name: "本線" }, { from: "織本", to: "宮之橋", name: "宮之橋線" }]
+  const through = (no, name, list = routes) => {
+    const train = trains.find(item => item.trainNo === no)
+    return throughRoutes(train, departureRowIndex(train, row => row.name === name), line, segments, list)
+  }
+  const toBranch = trains.find(item => item.stations[0].name === "神塚市" && item.stations.at(-1).name === "宮之橋").trainNo
+  assert.deepEqual(through(toBranch, "神塚市"), ["宮之橋線"])
+  assert.deepEqual(through(toBranch, "織本"), [])
+  assert.deepEqual(through(toBranch, "神塚市", []), [])
+  const main = trains.find(item => item.stations[0].name === "神塚市" && item.stations.at(-1).name === "久野山").trainNo
+  assert.deepEqual(through(main, "神塚市"), [])
 })

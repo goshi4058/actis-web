@@ -2,6 +2,7 @@
 //
 // 保存先: users/{uid}/datasets/{datasetId}/boardSettings（共有中のダイヤは sharedDatasets/{shareId}/dataset/boardSettings にも写す）
 //   templates: { [キー]: 文 }  変えたものだけ。無いキーは既定の文
+//   routes: [{ from, to, name }]  区間ごとの路線名（boardRoutes.js）
 //   stations: { hide, show }  案内に使わない駅（passengerStations.js）
 //   ticker: { enabled, speed, messages: [{ text, on }] }
 
@@ -17,8 +18,12 @@ export const TEMPLATE_FIELDS = [
   { key: "waitPass", label: "通過待ち（1件分）", vars: ["駅", "種別", "行先"], sample: { 駅: "中町", 種別: "快速", 行先: "久野山" } },
   { key: "waitStop", label: "待ち合わせ（1件分）", vars: ["駅", "種別", "行先"], sample: { 駅: "磯名", 種別: "区快", 行先: "久野山" } },
   { key: "waitEnd", label: "待ち合わせの結び", vars: [], sample: {} },
-  { key: "connection", label: "乗り換え（1件分）", vars: ["駅", "種別", "行先"], sample: { 駅: "織本", 種別: "普通", 行先: "宮之橋" } },
+  { key: "connection", label: "乗り換え（1件分）", vars: ["駅", "路線", "種別", "行先"], sample: { 駅: "織本", 路線: "宮之橋線 ", 種別: "普通", 行先: "宮之橋" } },
   { key: "connectionEnd", label: "乗り換えの結び", vars: [], sample: {} },
+  { key: "terminalStart", label: "終点での乗り換え（はじめ）", vars: ["駅"], sample: { 駅: "織本" } },
+  { key: "terminal", label: "終点での乗り換え（1件分）", vars: ["路線", "種別", "行先", "時刻"], sample: { 路線: "宮之橋線 ", 種別: "普通", 行先: "宮之橋", 時刻: "06:47" } },
+  { key: "terminalEnd", label: "終点での乗り換えの結び", vars: [], sample: {} },
+  { key: "through", label: "ほかの路線への直通", vars: ["路線"], sample: { 路線: "宮之橋線" } },
   { key: "here", label: "この駅のことを指す言葉", vars: [], sample: {} },
 ]
 
@@ -35,6 +40,10 @@ export const DEFAULT_TEMPLATES = {
   waitEnd: "をいたします。",
   connection: "{駅}で{種別} {行先}行き",
   connectionEnd: "にお乗り換えができます。",
+  terminalStart: "終点{駅}で",
+  terminal: "{路線}{種別} {行先}行き",
+  terminalEnd: "にお乗り換えができます。",
+  through: "{路線}直通",
   here: "当駅",
 }
 
@@ -55,18 +64,22 @@ export const DEFAULT_TICKER = {
 
 // ご案内に出す文の順番。stops=停車駅、wait=待ち合わせ・通過待ち、connection=乗り換え
 export const GUIDE_PARTS = [
+  { key: "through", label: "ほかの路線への直通（路線名を付けた区間だけ）", sample: "宮之橋線直通" },
   { key: "wait", label: "待ち合わせ・通過待ち", sample: "中町で快速 久野山行きの通過待ちをいたします。" },
   { key: "connection", label: "乗り換え", sample: "織本で普通 宮之橋行きにお乗り換えができます。" },
   { key: "stops", label: "停車駅", sample: "停車駅は、織本までの各駅と、久野山です" },
+  { key: "terminal", label: "終点での乗り換え（その駅始発の列車）", sample: "終点織本で宮之橋線 普通 宮之橋行きにお乗り換えができます。" },
 ]
 
 export const DEFAULT_GUIDE = {
-  order: [{ key: "wait", on: true }, { key: "connection", on: true }, { key: "stops", on: true }],
+  order: [{ key: "through", on: true }, { key: "wait", on: true }, { key: "connection", on: true }, { key: "stops", on: true }, { key: "terminal", on: true }],
   // 停車駅は、待ち合わせ・乗り換えの案内がないときだけ出す（これまでの出し方）
   stopsOnlyAlone: true,
   joiner: "　",
   // 欄に入りきらないときに流れる速さ（1秒あたりの画素。これまでは 55 固定）
   speed: 55,
+  // 終点での乗り換え: 着いてから何分以内に出る列車を案内するか
+  terminalMinutes: 15,
 }
 export const GUIDE_SPEED_MIN = 20
 export const GUIDE_SPEED_MAX = 150
@@ -77,13 +90,14 @@ export function guideOf(settings) {
   const order = savedOrder
     .filter(item => item && GUIDE_PARTS.some(part => part.key === item.key))
     .map(item => ({ key: item.key, on: item.on !== false }))
-  // 足りないもの（あとで増えた項目など）は後ろに足す
-  DEFAULT_GUIDE.order.forEach(item => { if (!order.some(entry => entry.key === item.key)) order.push({ ...item }) })
+  // 足りないもの（あとで増えた項目など）は後ろに足す。直通は先頭に
+  DEFAULT_GUIDE.order.forEach(item => { if (!order.some(entry => entry.key === item.key)) order[item.key === "through" ? "unshift" : "push"]({ ...item }) })
   return {
     order,
     stopsOnlyAlone: saved.stopsOnlyAlone !== undefined ? saved.stopsOnlyAlone !== false : DEFAULT_GUIDE.stopsOnlyAlone,
     joiner: typeof saved.joiner === "string" ? saved.joiner : DEFAULT_GUIDE.joiner,
     speed: Math.min(GUIDE_SPEED_MAX, Math.max(GUIDE_SPEED_MIN, Number(saved.speed) || DEFAULT_GUIDE.speed)),
+    terminalMinutes: Math.min(60, Math.max(1, Number(saved.terminalMinutes) || DEFAULT_GUIDE.terminalMinutes)),
   }
 }
 
