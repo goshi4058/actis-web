@@ -3,7 +3,7 @@ import { useDataset } from "../../context/DatasetContext"
 import { datasetSiblings } from "./navConfig.js"
 
 // ダイヤの選択や管理をするページではタブを出さない
-const HIDDEN_PATHS = ["/upload", "/datasets", "/account", "/login", "/admin", "/test"]
+const HIDDEN_PATHS = ["/upload", "/datasets", "/account", "/login", "/admin"]
 
 // 1つの OUD2 から複数のダイヤを取り込んだとき、ダイヤを切り替えるタブ
 function DiaTabs() {
