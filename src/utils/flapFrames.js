@@ -2,7 +2,7 @@
 //
 // 保存先: datasets/{datasetId}/boardSettings/flap = { type: [コマ], dest: [コマ] }（並び順どおり。変えていなければなし）
 //   コマ: { key, label?, bg?, fg?, extra? }
-//   key は種別名・行先の駅名。label は札に書く文字（なければ key）。
+//   key は種別名・行先の駅名。label は札に書く文字（なければ key、空文字なら空白の札）。
 //   extra は、どの列車も使わない飾りのコマ（めくれる途中にだけ出る）
 import { deckOf } from "./flapDeck.js"
 
@@ -36,7 +36,8 @@ export function withMissing(frames, keys) {
   return [...frames, ...deckOf(keys).slice(1).filter(key => !known.has(key)).map(key => ({ key }))]
 }
 
-export const frameLabel = frame => (frame.label?.trim() ? frame.label : frame.extra ? "" : frame.key)
+// 文字を空にしたコマは、空白の札になる
+export const frameLabel = frame => frame.label ?? (frame.extra ? "" : frame.key)
 
 /**
  * 発車標で使う札の並びと見た目。
@@ -44,7 +45,7 @@ export const frameLabel = frame => (frame.label?.trim() ? frame.label : frame.ex
  * コマの設定がなければその駅で使う札だけ、あれば設定した全部のコマを、設定した順に入れる
  */
 export function flapDeck(frames, stationKeys, autoStyles = {}) {
-  const list = withMissing(frames.filter(frame => frameLabel(frame)), stationKeys)
+  const list = withMissing(frames, stationKeys)
   const labels = {}
   const styles = { ...autoStyles }
   for (const frame of list) {

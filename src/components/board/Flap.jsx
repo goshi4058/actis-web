@@ -97,5 +97,5 @@ export default function Flap({ value, deck, labels, styles, className = "" }) {
     turn().catch(() => { if (current.run === run) settle(text) })
   }, [text, deck, labels, styles])
 
-  return <span ref={root} className={`flap ${className}`} role="img" aria-label={labels?.[text] || text || "空欄"} />
+  return <span ref={root} className={`flap ${className}`} role="img" aria-label={(labels?.[text] ?? text) || "空欄"} />
 }
