@@ -1,5 +1,7 @@
 import { equalTo, get, orderByChild, query, ref, update } from "firebase/database"
 import { database } from "../firebase/config"
+import { dropUnused, isPacked, unpackTrain, unpackTrains } from "./trainCodec"
+import { isValidKey } from "../utils/trainId"
 
 // ダイヤ（データセット）単位の読み込みと、通信量を減らすための仕組み
 //
@@ -17,9 +19,8 @@ function clone(value) {
   return typeof structuredClone === "function" ? structuredClone(value) : JSON.parse(JSON.stringify(value))
 }
 
-// node: "trains" | "lines"。返り値は { [id]: value }（呼び出し側で書き換えても大丈夫なように毎回コピー）
-export async function readDatasetNode(uid, node, datasetId) {
-  if (!uid || !datasetId) return {}
+// サーバーにある形のまま読む（使い回しの元。書き換えないこと）
+async function readRaw(uid, node, datasetId) {
   const key = `${uid}|${node}|${datasetId}`
   if (!cache.has(key)) {
     const promise = get(query(ref(database, `users/${uid}/${node}`), orderByChild("datasetId"), equalTo(datasetId)))
@@ -30,7 +31,44 @@ export async function readDatasetNode(uid, node, datasetId) {
       })
     cache.set(key, promise)
   }
-  return clone(await cache.get(key))
+  return cache.get(key)
+}
+
+const hasPacked = trains => Object.values(trains || {}).some(isPacked)
+
+// node: "trains" | "lines"。返り値は { [id]: value }（呼び出し側で書き換えても大丈夫なように毎回コピー）
+// 短い形で保存した列車は、路線と合わせて画面で使う形に戻す（trainCodec.js）
+export async function readDatasetNode(uid, node, datasetId) {
+  if (!uid || !datasetId) return {}
+  const value = clone(await readRaw(uid, node, datasetId))
+  if (node !== "trains" || !hasPacked(value)) return value
+  return unpackTrains(value, clone(await readRaw(uid, "lines", datasetId)))
+}
+
+// 共有の写しを作るときなど、保存する形のまま欲しいとき（使わない項目だけ除く）
+export async function readTrainsForCopy(uid, datasetId) {
+  if (!uid || !datasetId) return {}
+  const value = clone(await readRaw(uid, "trains", datasetId))
+  return Object.fromEntries(Object.entries(value).map(([id, train]) => [id, dropUnused(train)]))
+}
+
+// 列車1本を読む。なければ null
+export async function readTrain(uid, trainId) {
+  if (!uid || !isValidKey(trainId)) return null
+  const snapshot = await get(ref(database, `users/${uid}/trains/${trainId}`))
+  const train = snapshot.exists() ? snapshot.val() : null
+  if (!isPacked(train)) return train
+  const line = await get(ref(database, `users/${uid}/lines/${train.line}`))
+  return unpackTrain(train, { [train.line]: line.val() })
+}
+
+// ダイヤが選ばれていないとき: 列車（路線）を全部読む
+async function readAll(uid, node) {
+  const snapshot = await get(ref(database, `users/${uid}/${node}`))
+  const value = snapshot.exists() ? snapshot.val() : null
+  if (node !== "trains" || !hasPacked(value)) return value
+  const lines = await get(ref(database, `users/${uid}/lines`))
+  return unpackTrains(value, lines.val())
 }
 
 // datasetId を省くとすべて消す
@@ -106,8 +144,7 @@ async function runSlimMigration(uid) {
 
 // get() の代わりに使える形（exists()・val()）。datasetId が無いときは従来どおり全部読む
 export async function readDatasetSnapshot(uid, node, datasetId) {
-  if (!datasetId) return get(ref(database, `users/${uid}/${node}`))
-  const value = await readDatasetNode(uid, node, datasetId)
+  const value = (datasetId ? await readDatasetNode(uid, node, datasetId) : await readAll(uid, node)) || {}
   const exists = Object.keys(value).length > 0
   return { exists: () => exists, val: () => (exists ? value : null) }
 }

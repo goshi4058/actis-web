@@ -1,3 +1,4 @@
+import { getTrackDisplay } from "../utils/trackDisplay.js"
 /* ACTIS OUD2 Parser
  *
  * OUD2 -> ACTIS JSON
@@ -225,19 +226,6 @@ function parseEkiJikoku(text) {
     } else stopType = temp
     return { arrival, departure, single, trackIdx, isPass: stopType === "2", stopType, typeChangeRef: null }
   })
-}
-function getTrackDisplay(station, trackIdx) {
-  if (trackIdx === "" || trackIdx === null || trackIdx === undefined) return ""
-  const tracks = Array.isArray(station?.tracks) ? station.tracks : []; if (!tracks.length) return ""
-  const raw = String(trackIdx).trim(); if (!raw) return ""
-  const numeric = /^-?\d+$/.test(raw) ? Number(raw) : NaN
-  if (Number.isInteger(numeric)) {
-    if (numeric >= 0 && numeric < tracks.length && String(tracks[numeric] ?? "").trim() !== "") return String(tracks[numeric]).trim()
-    const oneBased = numeric - 1
-    if (oneBased >= 0 && oneBased < tracks.length && String(tracks[oneBased] ?? "").trim() !== "") return String(tracks[oneBased]).trim()
-  }
-  const exact = tracks.find(value => String(value ?? "").trim() === raw)
-  return exact !== undefined ? String(exact).trim() : ""
 }
 function createStationTimes(stations, ekiJikoku, direction, operationRemarks = []) {
   const result = [], count = Math.min(stations.length, ekiJikoku.length)

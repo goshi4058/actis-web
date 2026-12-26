@@ -21,7 +21,7 @@ import {
 import {
   useDataset
 } from "../context/DatasetContext"
-import { clearDatasetCache, ensureSlimDatasets, readDatasetNode, slimFiles } from "../data/datasetStore"
+import { clearDatasetCache, ensureSlimDatasets, readDatasetNode, readTrainsForCopy, slimFiles } from "../data/datasetStore"
 
 
 
@@ -348,7 +348,7 @@ function Datasets() {
       const root = `users/${user.uid}`
       // このダイヤの列車・路線だけを読む
       const [trains, lines, crewRostersSnapshot] = await Promise.all([
-        readDatasetNode(user.uid, "trains", dataset.id),
+        readTrainsForCopy(user.uid, dataset.id),
         readDatasetNode(user.uid, "lines", dataset.id),
         get(ref(database, `${root}/datasets/${dataset.id}/crewRosters`)),
       ])

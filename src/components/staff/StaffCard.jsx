@@ -9,6 +9,8 @@ import { saveDatasetField } from "../../utils/displaySettings"
 import { datasetSiblings } from "../shell/navConfig"
 import { useFleet } from "../../fleet/useFleet"
 import { displayCars, formationList, opKey } from "../../fleet/fleetModel"
+import { useBizFont } from "../../utils/bizFont"
+import { trainIdOf } from "../../utils/trainId"
 import "./StaffSheet.css"
 
 function getOperationNumber(train) {
@@ -136,11 +138,12 @@ function StaffCard({
   previousRosterIndex = -1,
   dutyOnly = false
 }) {
+  useBizFont()
   const navigate = useNavigate()
   const source = useDataSource()
 
   // スタフの文面の設定と、この列車に自分で入れた記事・特記事項（ダイヤごと）
-  const { datasets, selectedDataset, reloadDatasets } = useDataset()
+  const { datasets, selectedDataset, patchDataset } = useDataset()
   const dataset = (datasets || []).find(item => String(item.id) === String(train?.datasetId)) || selectedDataset || null
   const staffSettings = staffSettingsOf(dataset)
   const savedNotes = trainNotesOf(dataset, train)
@@ -167,8 +170,9 @@ function StaffCard({
       const stationsNote = Object.fromEntries(Object.entries(draft.stations).map(([key, value]) => [key, String(value || "").trim()]).filter(([, value]) => value))
       const note = String(draft.note || "").trim()
       const value = note || Object.keys(stationsNote).length ? { note, stations: stationsNote } : null
-      await saveDatasetField([dataset], `staffNotes/${noteKey(train?.id || train?.trainNo || "")}`, value)
-      await reloadDatasets?.(dataset.id)
+      const field = `staffNotes/${noteKey(train?.id || train?.trainNo || "")}`
+      await saveDatasetField([dataset], field, value)
+      patchDataset?.([dataset.id], field, value)
       setEditing(false)
     } catch (error) {
       setSaveError(`保存できませんでした：${error.message}`)
@@ -259,9 +263,9 @@ function StaffCard({
         }
       }
 
-      const canonicalTrainId = `${datasetId}_${targetDirection}_${targetTrainNo}`
-      // datasetクエリは付けない。列車IDだけで対象データセットと方向を特定する。
-      navigate(source.to(`/staff/${encodeURIComponent(canonicalTrainId)}`))
+      const canonicalTrainId = trainIdOf(datasetId, targetDirection, targetTrainNo)
+      // 奇数・偶数で上り・下りを分けていないダイヤもあるので、その向きになければ反対の向きも探す（anydir）
+      navigate(source.to(`/staff/${encodeURIComponent(canonicalTrainId)}?anydir=1`))
       return
     }
 

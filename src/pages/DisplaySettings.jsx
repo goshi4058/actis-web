@@ -481,7 +481,7 @@ function AutoSave({ field, payload, onSave }) {
 }
 
 export default function DisplaySettings() {
-  const { datasets, selectedDataset, reloadDatasets } = useDataset()
+  const { datasets, selectedDataset, patchDataset } = useDataset()
   const siblings = useMemo(() => datasetSiblings(datasets, selectedDataset), [datasets, selectedDataset])
   // 開いているところは URL に残す（再読み込みしても同じ画面になる）
   const [params, setParams] = useSearchParams()
@@ -504,7 +504,7 @@ export default function DisplaySettings() {
   const targets = all && siblings.length > 1 ? siblings : [selectedDataset]
   const onSave = async (field, value) => {
     const result = await saveDatasetField(targets, field, value)
-    await reloadDatasets?.(selectedDataset.id)
+    patchDataset?.(targets.map(item => item.id), field, value)
     return result
   }
 

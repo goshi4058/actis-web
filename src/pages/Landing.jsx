@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import Icon from "../components/shell/Icon.jsx"
 import DiscordSymbol from "../components/brand/DiscordSymbol.jsx"
+import { useBizFont } from "../utils/bizFont"
 import { useAuthUser } from "../components/shell/useAuthUser.js"
 import "./Landing.css"
 
@@ -232,6 +233,7 @@ function DiscordLink({ className = "", label = "Discord", color = "blurple" }) {
 }
 
 function Landing() {
+  useBizFont()
   const rootRef = useRef(null)
   const { user, authChecked } = useAuthUser()
   const { phase: introPhase, skip: skipIntro } = useIntro()
