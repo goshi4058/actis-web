@@ -1,4 +1,4 @@
-// TrACTIS 本体（テスト版・管理者のみ）
+// TrACTIS 本体（/tractis。0.3 で一般公開）
 // 手順は「1. 読み込み」〜「5. 確認して書き出す」（3 は秒の調整と番線の割り当てを1画面にまとめた「時刻・番線」）。
 // 作業はブラウザの中だけで行い、「5. 確認して書き出す」で ACTIS にアップロードしたときだけサーバーへ送る。
 
@@ -271,7 +271,7 @@ export default function TractisDev() {
 
   useEffect(() => {
     const previous = document.title
-    document.title = "TrACTIS（テスト版） | ACTIS"
+    document.title = "TrACTIS | ACTIS"
     return () => { document.title = previous }
   }, [])
 
@@ -655,7 +655,6 @@ export default function TractisDev() {
       <header className="tr-top">
         <img className="tr-logo" src="/brand/tractis-logo.png" alt="TrACTIS" width="1200" height="254" />
         <Link to="/tools/tractis" className="tr-by"><img src="/brand/actis-mark.png" alt="" width="240" height="92" />ACTIS のツール</Link>
-        <span className="tr-badge">テスト版・管理者のみ</span>
         {file && <span className="tr-file"><b>{file.fileName}</b></span>}
         <span className="tr-local"><i />{file ? (savedAt ? `手元で作業中 · 自動保存 ${timeAgo(savedAt)}` : "手元で作業中") : "手元で作業（サーバーには送られません）"}</span>
         <span className="tr-spacer" />
@@ -682,7 +681,7 @@ export default function TractisDev() {
               className={`tr-step ${active ? "cur" : ""} ${done ? "done" : ""} ${item.todo ? "todo" : ""}`}
               disabled={!enabled}
               onClick={() => enabled && setStep(item.key)}
-              title={item.todo ? "テスト版ではまだ作っていません" : undefined}
+              title={item.todo ? "まだ作っていません" : undefined}
             >
               <span>{done && !active ? "✓" : i + 1}</span>{item.label}{item.todo && <em>未実装</em>}
             </button>
@@ -789,7 +788,7 @@ export default function TractisDev() {
               ))}
             </section>
             <section className="tr-card">
-              <h2>テスト版でできること</h2>
+              <h2>TrACTIS でできること</h2>
               <ul className="tr-list">
                 <li>旧 OuDia の .oud（Shift_JIS）を読み込む</li>
                 <li>着発に秒を足す（1か所ずつ・まとめて）</li>

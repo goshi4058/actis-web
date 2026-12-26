@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import UserMenu from "./usermenu.jsx"
 import Icon from "./shell/Icon.jsx"
+import { useEvent } from "../context/EventContext"
 import DatasetSwitch from "./shell/DatasetSwitch.jsx"
 
 // package.json の "version"（vite.config の define で埋め込む）
@@ -23,6 +24,7 @@ function Clock() {
 }
 
 function Header({ onToggleNav, onOpenSearch }) {
+  const { eventId } = useEvent()
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
 
   return (
@@ -54,7 +56,8 @@ function Header({ onToggleNav, onOpenSearch }) {
       </button>
 
       <div className="ax-top-right">
-        <Clock />
+        {/* 運転会では共通の時計（EventBar）だけを出す */}
+        {!eventId && <Clock />}
         <UserMenu />
       </div>
     </header>

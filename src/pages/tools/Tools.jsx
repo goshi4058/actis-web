@@ -10,7 +10,6 @@ const TOOLS = [
     logoHeight: 254,
     name: "TrACTIS",
     full: "Transfer for ACTIS",
-    status: "開発中",
     text: "旧 OuDia の .oud ファイルを ACTIS で使えるようにする補完ツール。秒・駅の配線・番線・運用・入換を補って、ACTIS にそのまま渡せます。",
     tags: [".oud 対応", "サインインなしで使える", "設定ファイルで続きから"],
   },

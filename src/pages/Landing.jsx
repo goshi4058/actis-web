@@ -28,7 +28,7 @@ const AUDIENCES = [
   { icon: "train", title: "ゲームで鉄道を運行している人", text: "Roblox などの運転会で、乗務員にスタフを共有URLで配れます。" },
 ]
 
-// TrACTIS（旧 OuDia の .oud を ACTIS で使えるようにする補完ツール。開発中）
+// TrACTIS（旧 OuDia の .oud を ACTIS で使えるようにする補完ツール）
 const TRACTIS_FLOW = [
   { label: ".oud", sub: "旧 OuDia のダイヤ" },
   { label: "TrACTIS", sub: "番線・運用を補う", main: true },
@@ -43,7 +43,7 @@ const TRACTIS_POINTS = [
 
 const FAQ = [
   { q: "サインインしないと使えませんか？", a: "自分のダイヤをアップロードして使うにはサインインが必要です。Discord・Google・メールアドレスでサインインできます。共有URLで送られてきたダイヤは、サインインしなくても見られます。" },
-  { q: "どのファイルに対応していますか？", a: "OuDiaSecond の .oud2 ファイルです。旧 OuDia の .oud には、開発中の TrACTIS で対応する予定です。" },
+  { q: "どのファイルに対応していますか？", a: "OuDiaSecond の .oud2 ファイルです。旧 OuDia の .oud は、TrACTIS で補ってから ACTIS に取り込めます。" },
   { q: "アップロードしたダイヤは公開されますか？", a: "されません。共有URLを発行したダイヤだけが、そのURLを知っている人に見えるようになります。" },
   { q: "質問や要望はどこに送ればいいですか？", a: "公式Discordサーバーで受け付けています。" },
 ]
@@ -378,7 +378,6 @@ function Landing() {
             <div className="lp-tractis-copy">
               <div className="lp-tractis-brand">
                 <img src="/brand/tractis-logo.png" alt="TrACTIS — Transfer for ACTIS" width="1200" height="254" />
-                <span className="lp-tractis-badge">開発中</span>
               </div>
               <p>
                 TrACTIS（Transfer for ACTIS）は、旧 OuDia の .oud ファイルを ACTIS で使えるようにする補完ツールです。旧 OuDia にない番線や運用のつながりを補って、発車標やスタフまでそのまま使えるようにします。

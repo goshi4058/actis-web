@@ -38,7 +38,39 @@ async function loadRoot() {
 export const ready = loadRoot().then(value => {
   root = value && typeof value === "object" ? value : {}
   seedRoles()
+  loaded = true
+  pending.splice(0).forEach(applyRemote)
 })
+
+// ---- 別のタブとの同期 ----
+// タブごとに全体の写しを持っているので、書き込みをほかのタブにも送って同じ内容に保つ
+// （送らないと、あとから保存したタブが、ほかのタブの書き込みを消してしまう）
+const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("actis-beta-store")
+const pending = []
+let loaded = false
+
+function applyRemote(message) {
+  if (message.type === "clear") {
+    root = {}
+    seedRoles()
+  } else {
+    message.writes.forEach(([parts, value]) => writeAt(parts, value))
+  }
+  changed()
+}
+
+if (channel) {
+  channel.onmessage = event => {
+    if (loaded) applyRemote(event.data)
+    else pending.push(event.data)
+  }
+}
+
+function commit(writes) {
+  writes.forEach(([parts, value]) => writeAt(parts, value))
+  channel?.postMessage({ type: "write", writes })
+  changed()
+}
 
 // β版の管理者・βユーザーの役割（本番の roles/admins・roles/beta と同じ形）
 function seedRoles() {
@@ -117,6 +149,8 @@ export function exportValue(value) {
 }
 
 export function readRaw(path) {
+  // 本物の Firebase が返す、端末とサーバーの時計のずれ（β版は同じ端末なので 0）
+  if (path === ".info/serverTimeOffset") return 0
   let node = root
   for (const part of splitPath(path)) {
     if (!node || typeof node !== "object" || !(part in node)) return null
@@ -155,21 +189,18 @@ function writeAt(parts, value) {
 // ---- 読み書き（呼ぶ側は await ready 済みであること） ----
 
 export function setValue(path, value) {
-  writeAt(splitPath(path), normalize(value))
-  changed()
+  commit([[splitPath(path), normalize(value)]])
 }
 
 export function updateValues(path, values) {
   const base = splitPath(path)
-  for (const [subpath, value] of Object.entries(values || {})) {
-    writeAt([...base, ...splitPath(subpath)], normalize(value))
-  }
-  changed()
+  commit(Object.entries(values || {}).map(([subpath, value]) => [[...base, ...splitPath(subpath)], normalize(value)]))
 }
 
 export function clearAll() {
   root = {}
   seedRoles()
+  channel?.postMessage({ type: "clear" })
   changed()
 }
 

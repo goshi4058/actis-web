@@ -5,8 +5,7 @@ import { useAuthUser } from "../shell/useAuthUser.js"
 import "../../pages/Landing.css"
 
 export const DISCORD_URL = "https://discord.gg/d6wh6KtYB4"
-// 問い合わせ先（Cloudflare Email Routing で actis254@gmail.com に転送する）
-export const CONTACT_EMAIL = "contact@actis-web.com"
+export const CONTACT_EMAIL = "actis254@gmail.com"
 
 export function DiscordLink({ className = "", label = "Discord", color = "blurple" }) {
   return (

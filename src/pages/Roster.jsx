@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { get, push, ref, remove, set, update } from "firebase/database"
 import { onAuthStateChanged } from "firebase/auth"
 import { auth, database } from "../firebase/config"
+import { isBetaUser } from "../utils/admin"
 import { useDataset } from "../context/DatasetContext"
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
@@ -268,6 +269,9 @@ function RosterTimeline({ entries, onSelect }) {
 // ---------------------------------------------------------
 
 function Roster() {
+  // 行路の自動生成はまだ一般公開しない（管理者・βユーザーだけ。ボタンも出さない）
+  const [canAuto, setCanAuto] = useState(false)
+  useEffect(() => onAuthStateChanged(auth, async user => setCanAuto(user ? await isBetaUser(user) : false)), [])
   const { selectedDatasetId, selectedDataset } = useDataset()
   const [rosters, setRosters] = useState([])
   const [trains, setTrains] = useState([])
@@ -745,9 +749,11 @@ function Roster() {
           <button type="button" className="ax-btn" onClick={() => setPrintTarget("all")} disabled={rosters.length === 0}>
             <Icon name="staff" size={16} />全行路を印刷
           </button>
-          <Link className="ax-btn" to="/roster/auto">
-            <Icon name="flask" size={16} />条件から自動で作る
-          </Link>
+          {canAuto && (
+            <Link className="ax-btn" to="/roster/auto">
+              <Icon name="flask" size={16} />条件から自動で作る
+            </Link>
+          )}
           <button type="button" className="ax-btn primary" onClick={createRoster} disabled={saving || !selectedDatasetId}>
             <Icon name="plus" size={16} />行路を作成
           </button>

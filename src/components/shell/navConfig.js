@@ -1,3 +1,5 @@
+import { eventIdOf, sharePath } from "../../context/ShareContext"
+
 // サイドバーとコマンドパレットで共有するナビゲーション定義
 // key: 「G → key」で移動するショートカット
 // admin: 管理者のみ表示
@@ -24,8 +26,15 @@ export const NAV_GROUPS = [
   {
     label: "乗務",
     items: [
-      { path: "/staff", label: "スタフ", icon: "staff", tag: "β", beta: true, end: true },
-      { path: "/roster", label: "行路組み立て", icon: "users", tag: "β", beta: true },
+      { path: "/staff", label: "スタフ", icon: "staff", end: true },
+      { path: "/roster", label: "行路組み立て", icon: "users" },
+    ],
+  },
+  {
+    label: "運転会",
+    beta: true,
+    items: [
+      { path: "/events", label: "運転会", icon: "flag", key: "e", tag: "β", beta: true },
     ],
   },
   {
@@ -35,6 +44,7 @@ export const NAV_GROUPS = [
       { path: "/fleet", label: "編成表", icon: "train", key: "f" },
       { path: "/display-settings", label: "表示の設定", icon: "edit" },
       { path: "/upload", label: "OUD2アップロード", icon: "upload", key: "u" },
+      { path: "/tractis", label: "TrACTIS（.oud）", icon: "flask" },
     ],
   },
   {
@@ -44,7 +54,6 @@ export const NAV_GROUPS = [
       { path: "/admin", label: "管理センター", icon: "shield", tag: "管理", admin: true },
       { path: "/dev/crew-route", label: "行路自動生成", icon: "flask", tag: "実験", admin: true },
       { path: "/dev/coupling-experiment", label: "増解結解析", icon: "flask", tag: "実験", admin: true },
-      { path: "/dev/tractis", label: "TrACTIS（テスト版）", icon: "flask", tag: "実験", admin: true },
     ],
   },
 ]
@@ -89,11 +98,16 @@ export const SHARE_NAV_ITEMS = [
 ]
 
 export function shareNavGroups(shareId) {
-  const base = `/share/${encodeURIComponent(shareId)}`
+  const base = sharePath(shareId)
+  const isEvent = Boolean(eventIdOf(shareId))
   return [
     {
-      label: "共有ダイヤ",
-      items: SHARE_NAV_ITEMS.map(item => ({ ...item, path: `${base}${item.path}` })),
+      label: isEvent ? "運転会" : "共有ダイヤ",
+      items: SHARE_NAV_ITEMS.map(item => ({
+        ...item,
+        path: `${base}${item.path}`,
+        label: isEvent && !item.path ? "運転会の概要" : item.label,
+      })),
     },
   ]
 }

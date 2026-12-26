@@ -292,7 +292,7 @@ function Diagram() {
   // ---------- 表示 ----------
   const head = (
     <PageHead
-      crumbs={[source.isShared ? "共有ダイヤ" : "閲覧"]}
+      crumbs={["閲覧"]}
       title="ダイヤグラム"
       description={
         loading || error || !line

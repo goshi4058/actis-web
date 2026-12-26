@@ -1,7 +1,7 @@
 import { Fragment } from "react"
 import { Link } from "react-router-dom"
 import Icon from "./Icon.jsx"
-import { sharePath, useShare } from "../../context/ShareContext"
+import { eventIdOf, sharePath, useShare } from "../../context/ShareContext"
 
 // ページ上部の見出し（パンくず・タイトル・説明・操作ボタン）
 function PageHead({ crumbs = [], title, description, actions }) {
@@ -11,7 +11,7 @@ function PageHead({ crumbs = [], title, description, actions }) {
       <div>
         <div className="ax-crumbs">
           {shareId
-            ? <Link to={sharePath(shareId)}>共有ダイヤ</Link>
+            ? <Link to={sharePath(shareId)}>{eventIdOf(shareId) ? "運転会" : "共有ダイヤ"}</Link>
             : <Link to="/dashboard">ACTIS</Link>}
           {crumbs.map(crumb => (
             <Fragment key={crumb}>

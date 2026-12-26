@@ -4,6 +4,7 @@ declare module "*.jsx" {
   export const DatasetProvider: any;
   export const ShareProvider: any;
   export const ShareGate: any;
+  export const EventProvider: any;
 }
 
 // package.json の "version"（vite.config の define）

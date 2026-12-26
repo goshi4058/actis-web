@@ -27,7 +27,8 @@ function makeUser(info) {
 
 function loadInitialUser() {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY)
+    // タブごとに別のアカウントで試せるように、このタブで選んだものを先に見る（指令と乗務員を並べるときなど）
+    const saved = sessionStorage.getItem(STORAGE_KEY) || localStorage.getItem(STORAGE_KEY)
     if (saved === "signed-out") return null
     if (saved) return makeUser(JSON.parse(saved))
   } catch {
@@ -45,7 +46,9 @@ const authInstance = {
 function setCurrentUser(info) {
   authInstance.currentUser = makeUser(info)
   try {
-    localStorage.setItem(STORAGE_KEY, info ? JSON.stringify(info) : "signed-out")
+    const value = info ? JSON.stringify(info) : "signed-out"
+    sessionStorage.setItem(STORAGE_KEY, value)
+    localStorage.setItem(STORAGE_KEY, value)
   } catch {
     // 保存できなくてもこのタブでは動く
   }

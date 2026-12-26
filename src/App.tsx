@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import Landing from './pages/Landing.jsx'
 import AuthGuard from './components/AuthGuard.jsx'
 import AdminGuard from './components/AdminGuard.jsx'
@@ -7,6 +7,7 @@ import BetaGuard from './components/BetaGuard.jsx'
 import AppLayout from './components/shell/AppLayout.jsx'
 import { DatasetProvider } from './context/DatasetContext.jsx'
 import { ShareGate, ShareProvider } from './context/ShareContext.jsx'
+import { EventProvider } from './context/EventContext.jsx'
 import ReplyNotifier from './components/site/ReplyNotifier.jsx'
 import './App.css'
 import './styles/ui.css'
@@ -35,6 +36,8 @@ const SharedDataset = lazy(() => import('./pages/SharedDataset.jsx'))
 const Privacy = lazy(() => import('./pages/Privacy.jsx'))
 const CrewRouteGenerator = lazy(() => import('./pages/CrewRouteGenerator.jsx'))
 const CouplingExperiment = lazy(() => import('./pages/CouplingExperiment.jsx'))
+const Events = lazy(() => import('./pages/Events.jsx'))
+const EventHome = lazy(() => import('./pages/EventHome.jsx'))
 const Terms = lazy(() => import('./pages/Terms.jsx'))
 const Contact = lazy(() => import('./pages/site/Contact.jsx'))
 const Updates = lazy(() => import('./pages/site/Updates.jsx'))
@@ -42,11 +45,27 @@ const Tools = lazy(() => import('./pages/tools/Tools.jsx'))
 const TrActis = lazy(() => import('./pages/tools/TrActis.jsx'))
 const TractisDev = lazy(() => import('./pages/dev/TractisDev.jsx'))
 
+// 共有ダイヤと運転会で共通の、閲覧だけのページ
+const SHARED_PAGES = [
+  ['trains', <Trains />],
+  ['timetable', <Timetable />],
+  ['board', <DepartureBoard />],
+  ['lines', <Lines />],
+  ['diagram', <Diagram />],
+  ['staff', <StaffRoster />],
+  ['staff/:trainId', <Staff />],
+] as const
+
+const sharedPageRoutes = (base: string) => SHARED_PAGES.map(([path, element]) => (
+  <Route key={`${base}/${path}`} path={`${base}/${path}`} element={<ShareGate>{element}</ShareGate>} />
+))
+
 function App() {
   return (
     <DatasetProvider>
       <BrowserRouter>
         <ShareProvider>
+        <EventProvider>
         <AppLayout>
               <Suspense fallback={<div className="ax-page-loading">読み込み中…</div>}>
               <Routes>
@@ -58,13 +77,11 @@ function App() {
                 <Route path="/tools/tractis" element={<TrActis />} />
                 {/* 共有ダイヤ: ログインなしで閲覧系のページを共有ダイヤのまま行き来できる。書き換える機能は置かない */}
                 <Route path="/share/:shareId" element={<ShareGate><SharedDataset /></ShareGate>} />
-                <Route path="/share/:shareId/trains" element={<ShareGate><Trains /></ShareGate>} />
-                <Route path="/share/:shareId/timetable" element={<ShareGate><Timetable /></ShareGate>} />
-                <Route path="/share/:shareId/board" element={<ShareGate><DepartureBoard /></ShareGate>} />
-                <Route path="/share/:shareId/lines" element={<ShareGate><Lines /></ShareGate>} />
-                <Route path="/share/:shareId/diagram" element={<ShareGate><Diagram /></ShareGate>} />
-                <Route path="/share/:shareId/staff" element={<ShareGate><StaffRoster /></ShareGate>} />
-                <Route path="/share/:shareId/staff/:trainId" element={<ShareGate><Staff /></ShareGate>} />
+                {sharedPageRoutes('/share/:shareId')}
+                {/* 運転会: 開催用に写したダイヤを、共有ダイヤと同じページで見る（ログインなしでも見学できる） */}
+                <Route path="/event/:eventId" element={<ShareGate><EventHome /></ShareGate>} />
+                {sharedPageRoutes('/event/:eventId')}
+                <Route path="/events" element={<BetaGuard><Events /></BetaGuard>} />
                 <Route path="/" element={<Landing />} />
                 <Route path="/dashboard" element={<Home />} />
                 <Route path="/login" element={<Login />} />
@@ -124,14 +141,9 @@ function App() {
                     </AdminGuard>
                   }
                 />
-                <Route
-                  path="/dev/tractis"
-                  element={
-                    <AdminGuard>
-                      <TractisDev />
-                    </AdminGuard>
-                  }
-                />
+                {/* TrACTIS 本体（0.3 で一般公開。サインインなしで手元で作業でき、ACTIS へのアップロードだけサインインが要る） */}
+                <Route path="/tractis" element={<TractisDev />} />
+                <Route path="/dev/tractis" element={<Navigate to="/tractis" replace />} />
                 <Route
                   path="/dev/coupling-experiment"
                   element={
@@ -151,25 +163,25 @@ function App() {
                 <Route
                   path="/roster"
                   element={
-                    <BetaGuard>
+                    <AuthGuard>
                       <Roster />
-                    </BetaGuard>
+                    </AuthGuard>
                   }
                 />
                 <Route
                   path="/staff"
                   element={
-                    <BetaGuard>
+                    <AuthGuard>
                       <StaffRoster />
-                    </BetaGuard>
+                    </AuthGuard>
                   }
                 />
                 <Route
                   path="/staff/train/:trainNo"
                   element={
-                    <BetaGuard>
+                    <AuthGuard>
                       <Staff />
-                    </BetaGuard>
+                    </AuthGuard>
                   }
                 />
                 <Route
@@ -183,9 +195,9 @@ function App() {
                 <Route
                   path="/staff/operation/:operationName"
                   element={
-                    <BetaGuard>
+                    <AuthGuard>
                       <StaffOperation />
-                    </BetaGuard>
+                    </AuthGuard>
                   }
                 />
                 <Route
@@ -235,6 +247,7 @@ function App() {
               </Routes>
               </Suspense>
         </AppLayout>
+        </EventProvider>
         </ShareProvider>
         <ReplyNotifier />
       </BrowserRouter>
