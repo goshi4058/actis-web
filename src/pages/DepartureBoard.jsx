@@ -252,10 +252,10 @@ export default function DepartureBoard(){
   // 音はパタパタを出しているあいだだけ
   useEffect(()=>{setFlapSound(sound&&flapMode);return()=>setFlapSound(false)},[sound,flapMode])
   const [cars,setCars]=useState(true)
+  // 仮想時刻: 入れた時刻で止まり、「再生」でそこから実際と同じ速さで進む。playingFrom は再生を始めた時刻（止まっているときは 0）
   const [virtual,setVirtualValue]=useState("")
-  // 仮想時刻は、入れた時刻から実際の時間と同じ速さで進める（以前は入れた時刻で止まっていた）
-  const [virtualAt,setVirtualAt]=useState(0)
-  const setVirtual=value=>{setVirtualValue(value);setVirtualAt(Date.now())}
+  const [playingFrom,setPlayingFrom]=useState(0)
+  const setVirtual=value=>{setVirtualValue(value);setPlayingFrom(0)}
   const [now,setNow]=useState(new Date())
   const [loading,setLoading]=useState(true)
   const [error,setError]=useState("")
@@ -288,15 +288,15 @@ export default function DepartureBoard(){
     return()=>clearInterval(i)
   },[])
 
-  const time=useMemo(()=>{
-    if(!virtual)return now
-    const parts=virtual.split(":").map(Number)
-    const d=new Date(virtualAt||now)
-    d.setHours(parts[0]||0,parts[1]||0,parts[2]||0,0)
-    return new Date(d.getTime()+Math.max(0,now.getTime()-(virtualAt||now.getTime())))
-  },[now,virtual,virtualAt])
-
-  const clockSec=time.getHours()*3600+time.getMinutes()*60+time.getSeconds()
+  const clockSec=useMemo(()=>{
+    if(!virtual)return now.getHours()*3600+now.getMinutes()*60+now.getSeconds()
+    const [h=0,m=0,x=0]=virtual.split(":").map(Number)
+    const passed=playingFrom?Math.max(0,Math.floor((now.getTime()-playingFrom)/1000)):0
+    return(h*3600+m*60+x+passed)%86400
+  },[now,virtual,playingFrom])
+  const playVirtual=()=>{const at=new Date();setNow(at);setPlayingFrom(at.getTime())}
+  // 止めた時刻を入力欄に入れておき、次の再生はそこから続ける
+  const pauseVirtual=()=>setVirtual(formatDia(clockSec).padStart(8,"0"))
   const nowSec=eventId?eventSec??0:clockSec
   const eventEnd=eventId?Number(meta?.diaEnd??Infinity):Infinity
   // 運転会の時計を読み込むまでと、終了したあとは列車を出さない
@@ -588,6 +588,7 @@ export default function DepartureBoard(){
         {flapMode&&<button type="button" className="ax-btn sm" aria-pressed={sound} onClick={()=>setSound(!sound)}>めくれる音: {sound?"入":"切"}</button>}
         <label><input type="checkbox" checked={cars} onChange={e=>setCars(e.target.checked)}/> 両数</label>
         {!eventId&&<label style={{marginLeft:"auto"}}>仮想時刻 <input type="time" step="1" value={virtual} onChange={e=>setVirtual(e.target.value)}/></label>}
+        {!eventId&&virtual&&<button type="button" className="ax-btn sm" onClick={playingFrom?pauseVirtual:playVirtual}>{playingFrom?"⏸ 一時停止":"▶ 再生"}</button>}
         {!eventId&&virtual&&<button type="button" className="ax-btn sm" onClick={()=>setVirtual("")}>解除</button>}
       </div>
     </div>
