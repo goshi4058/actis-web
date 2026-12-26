@@ -28,6 +28,31 @@ export function compareNotePaths(a, b) {
   return compareVersions(versionFromPath(a) || '0', versionFromPath(b) || '0') || fixFromPath(a) - fixFromPath(b);
 }
 
+// 1通に付ける画像の数。Discord は同じリンクの embed を4つまで、1つの枠に画像を並べて表示する
+export const MAX_IMAGES = 4;
+
+/** お知らせに付ける画像の候補: ".github/update-notes/v0.3.1.md" → [".github/update-notes/v0.3.1-1.png", …] */
+export function imagePathsFor(path) {
+  if (!NOTE_PATTERN.test(path)) return [];
+  const base = path.replace(/\.md$/, '');
+  return Array.from({ length: MAX_IMAGES }, (_, i) => `${base}-${i + 1}.png`);
+}
+
+/** 添付する画像を、お知らせの枠の下に並べて出す（names は添付ファイルの名前） */
+export function withImages(message, names) {
+  if (!names.length) return message;
+  const [embed, ...rest] = message.embeds;
+  return {
+    ...message,
+    embeds: [
+      { ...embed, image: { url: `attachment://${names[0]}` } },
+      ...names.slice(1, MAX_IMAGES).map((name) => ({ url: embed.url, image: { url: `attachment://${name}` } })),
+      ...rest,
+    ],
+    attachments: names.slice(0, MAX_IMAGES).map((filename, id) => ({ id, filename })),
+  };
+}
+
 function fixLabel(fix) {
   if (!fix) return '';
   return fix === 1 ? '（修正）' : `（修正${fix}）`;
