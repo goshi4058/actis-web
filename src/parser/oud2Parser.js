@@ -95,14 +95,23 @@ function parseCouplingOperation(value, rawIndex, keySide, childSide = "") {
 
 function parseOperationLine(train, line) {
   if (!train || !line) return
-  const match = String(line).match(/^Operation(\d+)([AB])(?:\.(\d+)([AB]))?=(.*)$/)
+  // その駅を出るときの編成の並び（OuDiaSecond が書き出すもの。例: OperationNumber11=04B;03B）
+  const lineup = String(line).match(/^OperationNumber(\d+)=(.*)$/)
+  if (lineup) {
+    const units = lineup[2].split(";").map(item => item.trim()).filter(Boolean)
+    if (units.length) (train.unitRows ||= {})[Number(lineup[1])] = units
+    return
+  }
+  // 解結した編成をさらに分けるときは、子の作業が重なる（Operation10B.0A.0A）
+  const match = String(line).match(/^Operation(\d+)([AB])((?:\.\d+[AB])*)=(.*)$/)
   if (!match) return
 
   const rawIndex = parseInt(match[1], 10)
   const side = match[2]
-  const childSide = match[4] || ""
-  const value = match[5] || ""
-  const isChildOperation = Boolean(match[3])
+  const path = match[3] || ""
+  const childSide = path.slice(-1)
+  const value = match[4] || ""
+  const isChildOperation = Boolean(path)
 
   // 増結・解結と、その編成の作業（子Operation）を、増結車の運用を組み立てるために控えておく
   if (!Array.isArray(train.couplingEvents)) train.couplingEvents = []
@@ -113,8 +122,7 @@ function parseOperationLine(train, line) {
       rawIndex,
       side,
       tokenIndex,
-      childIndex: match[3] === undefined ? null : Number(match[3]),
-      childSide,
+      path,
       type,
       value: String(token).trim()
     })
@@ -487,7 +495,7 @@ function parseOud2(text, fileName = "") {
     const match = matchCouplings(trains, { timeToSec, normalizeStation })
     analyzeOperations(trains, match)
     assignCoupledUnits(trains, match, { nextTrainOf, previousTrainOf, explicit })
-    trains.forEach(train => { delete train.couplingEvents })
+    trains.forEach(train => { delete train.couplingEvents; delete train.unitRows })
   }
   for (const diagram of result.diagrams) {
     const trains = trainsByDia.get(diagram.index) || []

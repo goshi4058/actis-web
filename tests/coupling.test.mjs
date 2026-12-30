@@ -4,7 +4,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import parseOud2 from "../src/parser/oud2Parser.js"
-import { carsAt, carsLookup, carsPlan, unitsAt } from "../src/fleet/trainCars.js"
+import { branchDestinations, passengerCouplings, carsAt, carsLookup, carsPlan, unitsAt } from "../src/fleet/trainCars.js"
 import { packTrain, unpackTrain } from "../src/data/trainCodec.js"
 
 const base = readFileSync(new URL("./fixtures/branch.oud2", import.meta.url), "utf8")
@@ -141,4 +141,43 @@ test("増結・解結のないダイヤの結果は変わらない", () => {
   assert.deepEqual(get("701").coupledUnits, [])
   assert.equal(get("701").couplings, undefined)
   assert.equal(get("701").unyoToIndex, undefined)
+})
+
+test("外した2編成を、さらに2本の列車に分ける（Operation6A.0A.0A）", () => {
+  const { find: get } = read(edit(base, [
+    ["701", ["Operation3B=3/650$/01;71;81", "Operation6A=2/0$2/714", "Operation6A.0A=2/0$1/715,5/$2", "Operation6A.0A.0A=5/$0"]],
+    ["731", ["Operation8B=5/$71"], row(",,,,,,,,1;716$1,1;724/$0")],
+    ["631", ["Operation8B=5/$81"], row(",,,,,,,,1;720$1,1;727/$0")],
+  ]))
+  assert.equal(get("731").unyo, "71")
+  assert.equal(get("631").unyo, "81")
+  assert.deepEqual(get("701").couplings.map(item => [item.trainNo, item.units]), [["731", ["71"]], ["631", ["81"]]])
+  assert.deepEqual(unitsAt(get("701"), 6), ["01"])
+})
+
+test("連携コードでつながる入区と出区は同じ編成", () => {
+  const { find: get } = read(edit(base, [
+    ["602", ["Operation2B=3/625$/01", "Operation6A=3/656$K1"]],
+    ["701", ["Operation3B=3/658$K1/"]],
+  ]))
+  assert.equal(get("701").unyo, "01")
+  // コード自体を運番にしない
+  assert.notEqual(get("602").unyo, "K1")
+})
+
+test("OperationNumber（ファイルに書いてある編成の並び）を優先する", () => {
+  const { find: get } = read(edit(base, [["701", ["Operation3B=5/$", "OperationNumber3=05;06"]]]))
+  assert.equal(get("701").unyo, "05")
+  assert.deepEqual(get("701").coupledUnits, [{ unyo: "06", fromIndex: null, toIndex: null }])
+  assert.equal(get("701").unitRows, undefined)
+})
+
+test("乗る人への案内: 折り返す分割先・終点での切り離し・始発駅での連結", () => {
+  const host = (extra = {}) => ({ direction: "Kudari", destination: "久野山", stations: [{ rawIndex: 3 }, { rawIndex: 6 }, { rawIndex: 7 }],
+    couplings: [{ kind: "split", rawIndex: 6, station: "織本", direction: "Kudari", end: "宮之橋", units: ["71"], ...extra }] })
+  assert.deepEqual(branchDestinations(host(), 3), ["宮之橋"])
+  assert.deepEqual(passengerCouplings(host({ direction: "Nobori", end: "神塚市" }), 3).map(item => item.mode), ["cut"])
+  assert.deepEqual(passengerCouplings(host({ rawIndex: 7 }), 3), [])
+  assert.deepEqual(passengerCouplings(host({ kind: "join", rawIndex: 3 }), 3), [])
+  assert.deepEqual(passengerCouplings(host(), 6), [])
 })

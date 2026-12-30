@@ -6,7 +6,9 @@
 //   Operation{駅順}{B|A}.{番号}A=…       {番号}番目の解結の、解結した編成の後作業
 //   1/{位置}$時刻        増結。位置 0=後ろ 1=前（運番の並び順での前後。実際の車両の向きではない）
 //   2/{位置}${数}/時刻   解結。0=後ろの{数}編成 1=前の{数}編成 2=前の{数}編成を残して後ろを全部
-//   3/時刻$コード/運番;… 出区・入区　4/… 路線外の始発・終着
+//   Operation{駅順}{B|A}.{番号}A.{番号}A=…  解結した編成をさらに分けた編成の後作業（何段でも重なる）
+//   OperationNumber{駅順}=運番;運番  その駅を出るときの編成の並び（あれば、たどった結果より優先する）
+//   3/時刻$コード/運番;… 出区・入区。コードが同じ入区と出区は同じ編成　4/… 路線外の始発・終着
 //   5/時刻$種類/仮運番   前後の列車への接続。増結の前作業なら併合元の列車から、解結の後作業なら分割先の列車へ
 //
 // 結果（列車に付ける項目）
@@ -30,11 +32,26 @@ function connection(value) {
   return { mode: Number(mode) || 0, units: units.split(";").map(item => item.trim()).filter(Boolean) }
 }
 
-const ownEvents = train => (train.couplingEvents || [])
-  .filter(event => !event.childSide)
-  .sort((a, b) => a.rawIndex - b.rawIndex || (a.side === b.side ? a.tokenIndex - b.tokenIndex : a.side === "B" ? -1 : 1))
-const childrenOf = (train, parent) => (train.couplingEvents || []).filter(event =>
-  event.childSide && event.side === parent.side && event.rawIndex === parent.rawIndex && event.childIndex === parent.tokenIndex)
+const bySequence = (a, b) =>
+  a.rawIndex - b.rawIndex || (a.side === b.side ? a.tokenIndex - b.tokenIndex : a.side === "B" ? -1 : 1)
+const ownEvents = train => (train.couplingEvents || []).filter(event => !event.path).sort(bySequence)
+// 増結する編成の前作業・解結した編成の後作業
+const childrenOf = (train, parent) => {
+  const path = `${parent.path}.${parent.tokenIndex}${parent.type === 1 ? "B" : "A"}`
+  return (train.couplingEvents || [])
+    .filter(event => event.path === path && event.side === parent.side && event.rawIndex === parent.rawIndex)
+    .sort(bySequence)
+}
+// 入区・出区の連携コード（3/2139$01K、3/2145$01K/）
+const linkCode = event => (event?.type === 3 ? String(event.value.split("$")[1] || "").split("/")[0].trim() : "")
+
+const lastOf = list => list[list.length - 1]
+const rowsBefore = (train, rawIndex) => {
+  const keys = Object.keys(train.unitRows || {}).map(Number).filter(key => key < rawIndex).sort((x, y) => x - y)
+  return keys.length ? train.unitRows[lastOf(keys)] : null
+}
+// 編成の並びが両方のファイルの記載からわかるときだけ、食い違う相手を外す
+const conflicts = (part, whole) => Boolean(part && whole && part.some(unyo => !whole.includes(unyo)))
 
 /** 併合・分割の相手の列車を決める。折返しのつながりを決める前に呼ぶ */
 export function matchCouplings(trains, { timeToSec, normalizeStation }) {
@@ -54,7 +71,7 @@ export function matchCouplings(trains, { timeToSec, normalizeStation }) {
 
   const joinEvents = [], splitEvents = []
   for (const host of trains) {
-    for (const event of ownEvents(host)) {
+    for (const event of host.couplingEvents || []) {
       if (event.type !== 1 && event.type !== 2) continue
       const children = childrenOf(host, event)
       const link = children.find(child => child.type === 5)
@@ -87,6 +104,7 @@ export function matchCouplings(trains, { timeToSec, normalizeStation }) {
       const arrive = timeToSec(last.arrival || last.single || last.departure)
       const diff = after(arrive, item.at)
       if (arrive < 0 || diff < -60 || diff > 3600) continue
+      if (conflicts(rowsBefore(train, Infinity), item.host.unitRows?.[item.event.rawIndex])) continue
       const sameTrack = trackOf(ends, last, false) === item.track
       // 種類が 2 以上（別列車でない）なら、つながる相手として作られている。そうでない列車は、番線が同じときだけ候補にする
       const marked = link && connection(link.value).mode >= 2
@@ -112,6 +130,9 @@ export function matchCouplings(trains, { timeToSec, normalizeStation }) {
       const depart = secOf(first)
       const diff = after(item.at, depart)
       if (depart < 0 || diff < -60 || diff > 7200) continue
+      // 分割先が、始発でほかの編成をつないでから出ることもある（そのときの並びは比べない）
+      const joinsHere = starts.some(event => event.type === 1)
+      if (!joinsHere && conflicts(train.unitRows?.[Number(first.rawIndex)], rowsBefore(item.host, item.event.rawIndex))) continue
       const sameTrack = trackOf(starts, first, true) === item.track
       // 「前列車接続」の書いていない列車は、番線が同じときだけ候補にする。
       // 分割先（種類が 2 以上＝別列車でない）は同じ向きに走るので、反対向きは書いてあるものだけ
@@ -138,7 +159,31 @@ export function matchCouplings(trains, { timeToSec, normalizeStation }) {
     joins.set(item.event, { release: loose[best] })
     loose[best] = null
   }
-  return { joins, mergedInto, splitFrom }
+
+  // 連携コードでつながる入区と出区（いったん車庫などに入った編成が、次の列車で出てくる）
+  const depotIns = []
+  for (const host of trains) for (const event of host.couplingEvents || []) {
+    const code = linkCode(event)
+    if (!code || event.side !== "A" || event.path.endsWith("B")) continue
+    const row = rowOf(host, event.rawIndex)
+    const at = timeToSec(event.value.match(/^3\/(\d{3,6})/)?.[1] || row?.arrival || row?.single || "")
+    if (!row || at < 0) continue
+    const parent = event.path
+      ? host.couplingEvents.find(item => item.type === 2 && item.side === "A" && item.rawIndex === event.rawIndex && `${item.path}.${item.tokenIndex}A` === event.path)
+      : null
+    depotIns.push({ host, parent, code, at, station: normalizeStation(row.name) })
+  }
+  const depotSource = (host, event) => {
+    const code = linkCode(event), row = rowOf(host, event.rawIndex)
+    if (!code || !row) return null
+    const at = timeToSec(event.value.match(/^3\/(\d{3,6})/)?.[1] || row.departure || row.single || "")
+    return depotIns
+      .filter(item => item.code === code && item.host !== host && item.station === normalizeStation(row.name))
+      .map(item => ({ ...item, diff: after(item.at, at) }))
+      .filter(item => item.diff >= -60)
+      .sort((x, y) => x.diff - y.diff)[0] || null
+  }
+  return { joins, mergedInto, splitFrom, depotSource }
 }
 
 /** 運用のつながりをたどって、どの編成がどの列車のどこからどこまで走るかを列車に付ける */
@@ -150,11 +195,23 @@ export function assignCoupledUnits(trains, match, { nextTrainOf, previousTrainOf
     const child = childrenOf(host, event).find(item => item.type === 5)
     return child ? connection(child.value).units : []
   }
+  // 出区の編成: 運番が書いてあればそれ、なければ連携コードで入区した編成
+  const depotUnits = (host, event) => {
+    const names = unitNumbers(event.value)
+    if (names.length) return names
+    const source = match.depotSource(host, event)
+    if (!source) return []
+    const result = compute(source.host)
+    return (source.parent ? result?.released.get(source.parent) : result?.end) || []
+  }
 
   const startUnits = train => {
     const first = Number(train.stations?.[0]?.rawIndex)
     const depot = ownEvents(train).find(event => event.side === "B" && isEnd(event) && event.rawIndex === first)
-    const numbers = depot ? unitNumbers(depot.value) : []
+    // 始発の駅で増結する列車の並びは増結したあとのものなので、使うのは増結がないときだけ
+    const listed = train.unitRows?.[first]
+    if (listed && !ownEvents(train).some(event => event.type === 1 && event.side === "B" && event.rawIndex === first)) return listed
+    const numbers = depot ? depotUnits(train, depot) : []
     if (numbers.length) return numbers
     const fromSplit = match.splitFrom.get(train)
     let units = []
@@ -175,28 +232,57 @@ export function assignCoupledUnits(trains, match, { nextTrainOf, previousTrainOf
     const list = start.map(unyo => ({ unyo, from: null, to: null }))
     let current = [...list]
     const released = new Map()
-    for (const event of ownEvents(train)) {
+    const cutFrom = (units, event) => {
+      const position = event.value.match(/^2\/(\d)/)?.[1] || "0"
+      const count = Math.max(1, Number(event.value.match(/\$(\d+)/)?.[1]) || 1)
+      // つながっている編成を全部は外せない（運番がそろっていないデータ）
+      const take = Math.max(0, Math.min(units.length - 1, position === "2" ? units.length - count : count))
+      return !take ? [] : position === "1" ? units.slice(0, take) : units.slice(-take)
+    }
+    const attach = (units, added, event) => (event.value.startsWith("1/1") ? [...added, ...units] : [...units, ...added])
+    // 外した編成・つなぐ編成の中で、さらに分けたりつないだりする
+    const rearrange = (names, event) => {
+      let rest = names
+      for (const child of childrenOf(train, event)) {
+        if (child.type === 1) rest = attach(rest, joinedUnits(child), child)
+        else if (child.type === 2) {
+          const cut = cutFrom(rest, child)
+          rest = rest.filter(name => !cut.includes(name))
+          released.set(child, rearrange(cut, child))
+        }
+      }
+      return rest
+    }
+    const joinedUnits = event => {
+      const partner = match.joins.get(event)
+      const depot = childrenOf(train, event).find(isEnd)
+      let names = depot ? depotUnits(train, depot) : []
+      if (!names.length && partner?.train) names = compute(partner.train)?.end || []
+      if (!names.length && partner?.release) names = compute(partner.release.host)?.released.get(partner.release.event) || []
+      if (!names.length) names = provisional(train, event)
+      return rearrange(names, event)
+    }
+    const events = ownEvents(train)
+    for (const event of events) {
       if (event.type === 1) {
-        const children = childrenOf(train, event)
-        const partner = match.joins.get(event)
-        const depot = children.find(isEnd)
-        let names = depot ? unitNumbers(depot.value) : []
-        if (!names.length && partner?.train) names = compute(partner.train)?.end || []
-        if (!names.length && partner?.release) names = compute(partner.release.host)?.released.get(partner.release.event) || []
-        if (!names.length) names = provisional(train, event)
+        let names = joinedUnits(event)
+        // ファイルに書いてある並びから、増えた編成がわかるとき
+        const listed = train.unitRows?.[event.rawIndex]
+        const only = events.filter(item => (item.type === 1 || item.type === 2) && item.rawIndex === event.rawIndex).length === 1
+        if (listed && only) {
+          const now = current.map(unit => unit.unyo)
+          const more = listed.filter(unyo => !now.includes(unyo))
+          if (more.length) names = more
+        }
         if (!names.length) names = ["増結"]
         const added = names.map(unyo => ({ unyo, from: event.rawIndex, to: null }))
         list.push(...added)
-        current = event.value.startsWith("1/1") ? [...added, ...current] : [...current, ...added]
+        current = attach(current, added, event)
       } else if (event.type === 2) {
-        const position = event.value.match(/^2\/(\d)/)?.[1] || "0"
-        const count = Math.max(1, Number(event.value.match(/\$(\d+)/)?.[1]) || 1)
-        // つながっている編成を全部は外せない（運番がそろっていないデータ）
-        const take = Math.max(0, Math.min(current.length - 1, position === "2" ? current.length - count : count))
-        const cut = !take ? [] : position === "1" ? current.slice(0, take) : current.slice(-take)
+        const cut = cutFrom(current, event)
         cut.forEach(unit => { unit.to = event.rawIndex })
         current = current.filter(unit => !cut.includes(unit))
-        released.set(event, cut.map(unit => unit.unyo))
+        released.set(event, rearrange(cut.map(unit => unit.unyo), event))
       }
     }
     working.delete(train)
