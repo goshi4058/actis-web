@@ -72,10 +72,27 @@ export function couplingsOf(train, fromIndex = null) {
     .map(item => ({ ...item, units: listOf(item.units) }))
 }
 
-// 分割先も含めた行先（久野山・宮之橋）。fromIndex より先で分かれる列車だけ（分かれる駅では、分割先は別の列車として出る）
+const lastIndexOf = train => Number(train?.stations?.[train.stations.length - 1]?.rawIndex)
+
+// fromIndex の駅から乗る人に関係のある分割・連結。
+//   branch: 分かれた列車が、違う行先へ同じ向きに走る ／ cut: 切り離すだけ（折り返す・行先が同じ） ／ join: 連結
+// 終点での切り離し・始発駅での連結は、乗る人には関係ないので除く
+export function passengerCouplings(train, fromIndex) {
+  const first = Number(train?.stations?.[0]?.rawIndex), last = lastIndexOf(train)
+  return couplingsOf(train, fromIndex).flatMap(item => {
+    const at = Number(item.rawIndex)
+    if (at >= last) return []
+    if (item.kind === "join") return at === first ? [] : [{ ...item, mode: "join" }]
+    // 分かれる駅からは、分割先は別の列車として出る
+    if (at === Number(fromIndex)) return []
+    const branch = item.end && item.direction === train.direction && item.end !== train.destination && item.end !== item.station
+    return [{ ...item, mode: branch ? "branch" : "cut" }]
+  })
+}
+
+// 分割先の行先（久野山行きの列車から宮之橋行きが分かれるなら ["宮之橋"]）
 export function branchDestinations(train, fromIndex) {
-  return [...new Set(couplingsOf(train, fromIndex)
-    .filter(item => item.kind === "split" && item.end && Number(item.rawIndex) > Number(fromIndex)).map(item => item.end))]
+  return [...new Set(passengerCouplings(train, fromIndex).filter(item => item.mode === "branch").map(item => item.end))]
 }
 
 // 編成（運番の一覧）の両数の合計。わからないものがあれば null

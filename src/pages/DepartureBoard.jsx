@@ -5,7 +5,7 @@ import {useDiaSec,useEvent} from "../context/EventContext"
 import {alignToWindow,daySec,formatDia} from "../event/eventClock"
 import {datasetSiblings} from "../components/shell/navConfig"
 import {useFleet} from "../fleet/useFleet"
-import {branchDestinations,carsAt,carsLookup,carsOfUnits,couplingsOf,unitsAt} from "../fleet/trainCars"
+import {branchDestinations,carsAt,carsLookup,carsOfUnits,passengerCouplings,unitsAt} from "../fleet/trainCars"
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
 import Flap from "../components/board/Flap.jsx"
@@ -492,18 +492,23 @@ export default function DepartureBoard(){
     const parts = guide.order.filter(item => item.on).map(item => {
       if (item.key === "stops") return x.msg && (!guide.stopsOnlyAlone || !hasRelation) ? <span key="stops">{x.msg}</span> : null
       if (item.key === "coupling") {
-        const changes = x.nonRevenue ? [] : couplingsOf(x.t, x.t.stations?.[x.rowIndex]?.rawIndex)
-          .filter(change => change.kind === "join" || change.station !== station)
-        const withCars = (end, units) => {
-          const count = cars ? carsOfUnits(units, carsOf) : null
-          return `${end}行き${count ? `（${count}両）` : ""}`
+        const changes = x.nonRevenue ? [] : passengerCouplings(x.t, x.t.stations?.[x.rowIndex]?.rawIndex)
+        const countOf = units => (cars ? carsOfUnits(units, carsOf) : null)
+        const withCars = (end, units) => `${end}行き${countOf(units) ? `（${countOf(units)}両）` : ""}`
+        // 同じ駅で3つ以上に分かれる・2本以上を連結するときは、1つの文にまとめる
+        const groups = []
+        for (const change of changes) {
+          const group = groups.find(entry => entry[0].mode === change.mode && entry[0].rawIndex === change.rawIndex)
+          if (group) group.push(change)
+          else groups.push([change])
         }
-        return changes.length > 0 ? (
-          <span key="coupling">{changes.map(change => fillText(change.kind === "split" ? tpl.split : tpl.join, {
-            駅: change.station === station ? tpl.here : change.station,
-            行先: withCars(x.dest, unitsAt(x.t, change.rawIndex)),
-            分割先: withCars(change.end, change.units),
-            始発: change.end,
+        return groups.length > 0 ? (
+          <span key="coupling">{groups.map(group => fillText({ branch: tpl.split, cut: tpl.cut, join: tpl.join }[group[0].mode], {
+            駅: group[0].station === station ? tpl.here : group[0].station,
+            行先: withCars(x.dest, unitsAt(x.t, group[0].rawIndex)),
+            分割先: group.map(change => withCars(change.end, change.units)).join("と"),
+            始発: [...new Set(group.map(change => change.end))].join("と"),
+            両数: countOf(group.flatMap(change => change.units)) ? `${countOf(group.flatMap(change => change.units))}両` : "一部の車両",
           })).join("")}</span>
         ) : null
       }
