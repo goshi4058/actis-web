@@ -83,7 +83,7 @@ export const GUIDE_PARTS = [
 ]
 
 export const DEFAULT_GUIDE = {
-  order: [{ key: "through", on: true }, { key: "change", on: true }, { key: "coupling", on: true }, { key: "wait", on: true }, { key: "connection", on: true }, { key: "stops", on: true }, { key: "terminal", on: true }],
+  order: [{ key: "through", on: true }, { key: "coupling", on: true }, { key: "change", on: true }, { key: "wait", on: true }, { key: "connection", on: true }, { key: "stops", on: true }, { key: "terminal", on: true }],
   // 停車駅は、待ち合わせ・乗り換えの案内がないときだけ出す（これまでの出し方）
   stopsOnlyAlone: true,
   joiner: "　",

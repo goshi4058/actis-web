@@ -74,5 +74,5 @@ test("ご案内の順番: 設定がなければ既定の順、足りない項目
   const keys = settings => guideOf(settings).order.map(item => item.key)
   assert.deepEqual(keys(undefined), DEFAULT_GUIDE.order.map(item => item.key))
   assert.deepEqual(keys({ guide: { order: [{ key: "stops", on: true }, { key: "wait", on: false }] } }),
-    ["through", "change", "coupling", "stops", "wait", "connection", "terminal"])
+    ["through", "coupling", "change", "stops", "wait", "connection", "terminal"])
 })
