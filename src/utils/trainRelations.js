@@ -138,6 +138,18 @@ function isSameDataset(a, b) {
   return !a?.datasetId || !b?.datasetId || String(a.datasetId) === String(b.datasetId)
 }
 
+// 途中で番号が変わる列車は、すべての番号
+function trainNumbers(train) {
+  return train?.parts ? train.parts.map(part => getTrainNumber(part.train)) : [getTrainNumber(train)]
+}
+
+// 同じ列車（通した列車どうしは、同じ列車を含んでいれば同じ）
+function isSameRun(current, other) {
+  if (!current?.parts && !other?.parts) return false
+  const own = trainNumbers(current)
+  return trainNumbers(other).some(no => no && own.includes(no))
+}
+
 // 分割・併合の相手（もとは同じ列車なので、その駅での待避や乗り換えの案内には出さない）
 function isCoupledPartner(current, other, stationName) {
   const partners = [
@@ -147,20 +159,22 @@ function isCoupledPartner(current, other, stationName) {
   ]
   return partners.some(item =>
     item &&
-    String(item.trainNo || "") === getTrainNumber(other) &&
+    trainNumbers(other).includes(String(item.trainNo || "")) &&
     (!item.direction || !other?.direction || item.direction === other.direction) &&
     normalizeName(item.station) === normalizeName(stationName)
   )
 }
 
-function makeRelation(kind, stationName, train) {
+function makeRelation(kind, stationName, train, station = null) {
+  // 途中で種別が変わる列車（throughTrain.js）は、その駅での種別を出す
+  const typed = station?.runType || train
   return {
     kind,
     stationName,
     trainId: String(train?.id || ""),
     trainNo: getTrainNumber(train),
-    trainType: getTrainType(train),
-    trainTypeColor: getTypeColor(train),
+    trainType: getTrainType(typed),
+    trainTypeColor: getTypeColor(typed),
     destination: getDestination(train)
   }
 }
@@ -194,6 +208,7 @@ export function getWaitAndConnectionRelations(currentTrain, trains = []) {
       ) continue
       if (!isSameDataset(currentTrain, otherTrain)) continue
       if (!isSameDirection(currentTrain, otherTrain)) continue
+      if (isSameRun(currentTrain, otherTrain)) continue
       if (isCoupledPartner(currentTrain, otherTrain, stationName)) continue
 
       const otherStation = stationAt(otherTrain, stationName)
@@ -226,7 +241,8 @@ export function getWaitAndConnectionRelations(currentTrain, trains = []) {
           makeRelation(
             other.pass ? "wait-pass" : "wait",
             stationName,
-            otherTrain
+            otherTrain,
+            otherStation
           )
         )
         continue
@@ -246,7 +262,8 @@ export function getWaitAndConnectionRelations(currentTrain, trains = []) {
           makeRelation(
             "connection",
             stationName,
-            otherTrain
+            otherTrain,
+            otherStation
           )
         )
       }

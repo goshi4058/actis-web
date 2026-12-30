@@ -15,6 +15,7 @@
 //   coupledUnits: [{ unyo, fromIndex, toIndex }]  本体（unyo）以外につながっている運用。null は始発から・終着まで
 //   unyoToIndex: 本体の運用が途中で切り離されるときの rawIndex
 //   couplings:   [{ kind: "join"|"split", rawIndex, station, trainNo, direction, end, units }] この列車に併合する・分かれる列車
+//   through: { trainNo, direction, merged } 乗ったまま先へ行ける続きの列車（番号・種別だけ変わる、または併合先）
 //   joinsTrain / splitsTrain: { trainNo, direction, station, destination|origin } 併合先・分割元の列車
 
 const typeOf = event => event.type
@@ -340,6 +341,17 @@ export function assignCoupledUnits(trains, match, { nextTrainOf, previousTrainOf
     label(host, event, `${kind === "join" ? "増結" : "解結"} ●レ`, partner.trainNo)
     // 併合元の列車の記事（5/…$2・$3 から付いた「増結 ●レ」）も、相手の番号にする
     if (kind === "join") label(partner, { rawIndex: Number(rows[rows.length - 1]?.rawIndex) }, "増結 ●レ", host.trainNo)
+  }
+  // 乗ったまま先へ行ける続きの列車（種別変更などで番号だけ変わる・併合する）。種類 0 は別列車＝折返し
+  for (const train of trains) {
+    const last = Number(lastOf(train.stations || [])?.rawIndex)
+    const link = ownEvents(train).find(event => event.side === "A" && event.type === 5 && event.rawIndex === last)
+    if (!link || connection(link.value).mode < 1) continue
+    const host = match.mergedInto.get(train)?.host
+    const next = host || nextTrainOf.get(train)
+    if (next?.trainNo && next.direction === train.direction) {
+      train.through = { trainNo: String(next.trainNo), direction: next.direction, merged: Boolean(host) }
+    }
   }
   // 記事の「●レ」を、わかった列車番号にする
   function label(train, event, text, trainNo) {
