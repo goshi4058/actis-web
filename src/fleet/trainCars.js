@@ -17,7 +17,8 @@ export function coupledUnitsOf(train) {
 // その駅を発車するときに、つながっている運用（本体が先）
 export function unitsAt(train, rawIndex) {
   const at = Number(rawIndex)
-  const own = has(train?.unyo) ? [String(train.unyo)] : []
+  // 本体の運用が途中で切り離されたあとは、残りの編成だけ
+  const own = has(train?.unyo) && !(has(train.unyoToIndex) && Number(train.unyoToIndex) <= at) ? [String(train.unyo)] : []
   return [...own, ...coupledUnitsOf(train)
     .filter(unit => (unit.from === null || unit.from <= at) && (unit.to === null || at < unit.to))
     .map(unit => unit.unyo)]
@@ -60,4 +61,26 @@ export function carsPlan(train, carsOf) {
     if (!plan.length || plan[plan.length - 1].cars !== cars) plan.push({ from: row.name, cars })
   })
   return plan
+}
+
+const listOf = value => (Array.isArray(value) ? value : Object.values(value || {})).filter(Boolean)
+
+// この列車から分かれる・この列車に併合する列車（fromIndex を渡すと、その駅から先のものだけ）
+export function couplingsOf(train, fromIndex = null) {
+  return listOf(train?.couplings)
+    .filter(item => fromIndex === null || Number(item.rawIndex) >= Number(fromIndex))
+    .map(item => ({ ...item, units: listOf(item.units) }))
+}
+
+// 分割先も含めた行先（久野山・宮之橋）。fromIndex より先で分かれる列車だけ（分かれる駅では、分割先は別の列車として出る）
+export function branchDestinations(train, fromIndex) {
+  return [...new Set(couplingsOf(train, fromIndex)
+    .filter(item => item.kind === "split" && item.end && Number(item.rawIndex) > Number(fromIndex)).map(item => item.end))]
+}
+
+// 編成（運番の一覧）の両数の合計。わからないものがあれば null
+export function carsOfUnits(units, carsOf) {
+  if (!units.length) return null
+  const cars = units.map(carsOf)
+  return cars.every(Boolean) ? cars.reduce((sum, value) => sum + value, 0) : null
 }

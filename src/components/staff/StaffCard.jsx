@@ -1,7 +1,7 @@
 import StaffTable from "./StaffTable"
 import { useNavigate } from "react-router-dom"
 import { useStaffNightMode } from "./useStaffNightMode"
-import { useMemo, useState } from "react"
+import { Fragment, useMemo, useState } from "react"
 import { useDataSource } from "../../data/dataSource"
 import { useDataset } from "../../context/DatasetContext"
 import { noteKey, staffSettingsOf, trainNotesOf } from "../../utils/staffText"
@@ -9,7 +9,7 @@ import { saveDatasetField } from "../../utils/displaySettings"
 import { datasetSiblings } from "../shell/navConfig"
 import { useFleet } from "../../fleet/useFleet"
 import { formationList, opKey } from "../../fleet/fleetModel"
-import { carsLookup, carsPlan } from "../../fleet/trainCars"
+import { carsLookup, carsPlan, couplingsOf } from "../../fleet/trainCars"
 import { useBizFont } from "../../utils/bizFont"
 import { trainIdOf } from "../../utils/trainId"
 import "./StaffSheet.css"
@@ -217,6 +217,18 @@ function StaffCard({
     return range ? `${unit.unyo}（${range}）` : String(unit.unyo)
   })
 
+  // 分割・併合の相手の列車。先にある「前列車・次列車」がない側は、相手の列車でつなぐ
+  const partnerId = item => trainIdOf(String(train?.datasetId || ""), item.direction, item.trainNo)
+  const openPartner = item => navigate(source.to(`/staff/${encodeURIComponent(partnerId(item))}`))
+  const partners = [
+    ...(train?.splitsTrain ? [{ ...train.splitsTrain, text: `${train.splitsTrain.station}で分割（${train.splitsTrain.origin}から）` }] : []),
+    ...couplingsOf(train).map(item => ({
+      ...item,
+      text: item.kind === "split" ? `${item.station}で分割（${item.end}行き）` : `${item.station}で併合（${item.end}から）`,
+    })),
+    ...(train?.joinsTrain ? [{ ...train.joinsTrain, text: `${train.joinsTrain.station}で併合（${train.joinsTrain.destination}行き）` }] : []),
+  ]
+
   const sequence = train?.operationSequence !== undefined && train?.operationSequence !== null
     ? String(train.operationSequence)
     : ""
@@ -347,6 +359,17 @@ function StaffCard({
               <dd>{coupled.join("、")}</dd>
             </>
           )}
+          {partners.map((item, index) => (
+            <Fragment key={`${item.trainNo}-${index}`}>
+              <dt>{index === 0 ? "分割・併合" : ""}</dt>
+              <dd>
+                {rosterId ? <b>{item.trainNo}</b> : (
+                  <button type="button" className="sf-partner" onClick={() => openPartner(item)} title={`${item.trainNo}列車のスタフを表示`}>{item.trainNo}</button>
+                )}
+                <small> {item.text}</small>
+              </dd>
+            </Fragment>
+          ))}
           <dt>順序</dt>
           <dd>{sequence ? (operationLength ? `${sequence} / ${operationLength}` : sequence) : "—"}</dd>
           {rosterName && (

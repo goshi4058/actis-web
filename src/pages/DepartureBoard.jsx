@@ -3,7 +3,7 @@ import {useDataset} from "../context/DatasetContext"
 import {useDataSource} from "../data/dataSource"
 import {datasetSiblings} from "../components/shell/navConfig"
 import {useFleet} from "../fleet/useFleet"
-import {carsAt,carsLookup} from "../fleet/trainCars"
+import {branchDestinations,carsAt,carsLookup,carsOfUnits,couplingsOf,unitsAt} from "../fleet/trainCars"
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
 import Flap from "../components/board/Flap.jsx"
@@ -392,6 +392,8 @@ export default function DepartureBoard(){
         actual,
         diff:actual-nowSec,
         dest:destination(t),
+        // 途中で分かれる列車は、分割先の行先も並べる（パタパタの札は本体の行先だけ）
+        branches:branchDestinations(t,s.rawIndex).filter(name=>name!==destination(t)),
         track:s.track||s.trackName||"",
         // その駅を発車するときの両数（増結・解結のあと）
         cars:carsAt(t,s.rawIndex,carsOf)||"",
@@ -478,6 +480,22 @@ export default function DepartureBoard(){
     const hasRelation = x.relations.waitParts.length > 0 || x.relations.connectionParts.length > 0
     const parts = guide.order.filter(item => item.on).map(item => {
       if (item.key === "stops") return x.msg && (!guide.stopsOnlyAlone || !hasRelation) ? <span key="stops">{x.msg}</span> : null
+      if (item.key === "coupling") {
+        const changes = x.nonRevenue ? [] : couplingsOf(x.t, x.t.stations?.[x.rowIndex]?.rawIndex)
+          .filter(change => change.kind === "join" || change.station !== station)
+        const withCars = (end, units) => {
+          const count = cars ? carsOfUnits(units, carsOf) : null
+          return `${end}行き${count ? `（${count}両）` : ""}`
+        }
+        return changes.length > 0 ? (
+          <span key="coupling">{changes.map(change => fillText(change.kind === "split" ? tpl.split : tpl.join, {
+            駅: change.station === station ? tpl.here : change.station,
+            行先: withCars(x.dest, unitsAt(x.t, change.rawIndex)),
+            分割先: withCars(change.end, change.units),
+            始発: change.end,
+          })).join("")}</span>
+        ) : null
+      }
       if (item.key === "through") return x.through.length > 0 ? <span key="through">{fillText(tpl.through, { 路線: x.through.join("・") })}</span> : null
       if (item.key === "wait") return x.relations.waitParts.length > 0 ? (
         <span key="wait" className="departure-relation-text">
@@ -625,7 +643,7 @@ export default function DepartureBoard(){
           {rows.map(x=><div className={"departure-row "+(cars?"cars ":"")+(x.diff<=5&&x.diff>=-5?"blink":"")} key={x.id}>
             <b style={badgeStyle(x.color)} title={x.type}><TypeName text={x.type}/></b>
             <strong>{x.time}</strong>
-            <span>{x.nonRevenue?"":x.dest}</span>
+            <span className={x.branches.length&&!x.nonRevenue?"dest-branches":undefined}>{x.nonRevenue?"":[x.dest,...x.branches].join("・")}</span>
             {cars&&<span>{x.nonRevenue?"":x.cars||"—"}</span>}
             <span>{x.track||"—"}</span>
             <span className="departure-message">

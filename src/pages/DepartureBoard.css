@@ -12,3 +12,6 @@
 .type-name{display:flex;width:100%;justify-content:center;overflow:visible;font-size:min(1em,25cqw);line-height:1.2}
 .type-name.spread{justify-content:space-between}
 .type-name.squeeze>span{display:inline-block;white-space:nowrap;transform-origin:center}
+
+/* 途中で分かれる列車の行先（久野山・宮之橋）。長いときは2行にする */
+.departure-row .dest-branches{font-size:.78em;line-height:1.15;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}

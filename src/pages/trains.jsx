@@ -22,6 +22,7 @@ import PageHead from "../components/shell/PageHead.jsx"
 import { datasetSiblings } from "../components/shell/navConfig"
 import { useFleet } from "../fleet/useFleet"
 import { assignmentIssues, autoAssign, displayCars, formationList, opKey } from "../fleet/fleetModel"
+import { couplingsOf } from "../fleet/trainCars"
 import "./Fleet.css"
 
 
@@ -806,7 +807,11 @@ function OperationChain({ trains }) {
               {index > 0 && (
                 <div className="ax-link">
                   {gap !== null && gap >= 0 ? `${gap}分` : "—"}
-                  <span>{previous && getDestination(previous) === getOrigin(train) ? "折返" : "接続"}</span>
+                  <span>{
+                    previous?.joinsTrain && previous.joinsTrain.trainNo === train.trainNo ? "併合"
+                      : train.splitsTrain && train.splitsTrain.trainNo === previous?.trainNo ? "分割"
+                        : previous && getDestination(previous) === getOrigin(train) ? "折返" : "接続"
+                  }</span>
                 </div>
               )}
               <Link className="ax-leg" to={source.to(`/staff/${train.id}`)}>
@@ -818,6 +823,11 @@ function OperationChain({ trains }) {
                   </span>
                 </div>
                 <div className="ax-leg-2">{getOrigin(train)} → {getDestination(train)}</div>
+                {couplingsOf(train).map((item, index) => (
+                  <div className="ax-leg-3" key={index}>{item.station}で{item.trainNo}{item.kind === "split" ? `（${item.end}行き）を分割` : `（${item.end}から）と併合`}</div>
+                ))}
+                {train.splitsTrain && <div className="ax-leg-3">{train.splitsTrain.station}で{train.splitsTrain.trainNo}から分割</div>}
+                {train.joinsTrain && <div className="ax-leg-3">{train.joinsTrain.station}で{train.joinsTrain.trainNo}に併合</div>}
                 {train.coupledPartOf !== undefined && (
                   <div className="ax-leg-3">
                     {train.coupledPartOf ? `${train.coupledPartOf}運用に併結` : "併結"}
@@ -1129,7 +1139,10 @@ function Trains() {
           groups[
             operation
           ].push(
-            train
+            // 本体の運用が途中で切り離される列車は、その駅まで
+            train.unyoToIndex !== undefined && train.unyoToIndex !== null
+              ? { ...coupledPart(train, { fromIndex: null, toIndex: train.unyoToIndex }), coupledPartOf: undefined }
+              : train
           )
 
 

@@ -24,6 +24,8 @@ export const TEMPLATE_FIELDS = [
   { key: "terminalStart", label: "終点での乗り換え（はじめ）", vars: ["駅"], sample: { 駅: "織本" } },
   { key: "terminal", label: "終点での乗り換え（1件分）", vars: ["路線", "種別", "行先", "時刻"], sample: { 路線: "宮之橋線 ", 種別: "普通", 行先: "宮之橋", 時刻: "06:47" } },
   { key: "terminalEnd", label: "終点での乗り換えの結び", vars: [], sample: {} },
+  { key: "split", label: "途中で列車が分かれる", vars: ["駅", "行先", "分割先"], sample: { 駅: "織本", 行先: "久野山行き（4両）", 分割先: "宮之橋行き（2両）" } },
+  { key: "join", label: "途中でほかの列車と連結する", vars: ["駅", "始発"], sample: { 駅: "織本", 始発: "宮之橋" } },
   { key: "through", label: "ほかの路線への直通", vars: ["路線"], sample: { 路線: "宮之橋線" } },
   { key: "here", label: "この駅のことを指す言葉", vars: [], sample: {} },
 ]
@@ -44,6 +46,8 @@ export const DEFAULT_TEMPLATES = {
   terminalStart: "終点{駅}で",
   terminal: "{路線}{種別} {行先}行き",
   terminalEnd: "にお乗り換えができます。",
+  split: "{駅}で列車が分かれます。{行先}と{分割先}があります。",
+  join: "{駅}で{始発}からの列車を連結します。",
   through: "{路線}直通",
   here: "当駅",
 }
@@ -66,6 +70,7 @@ export const DEFAULT_TICKER = {
 // ご案内に出す文の順番。stops=停車駅、wait=待ち合わせ・通過待ち、connection=乗り換え
 export const GUIDE_PARTS = [
   { key: "through", label: "ほかの路線への直通（路線名を付けた区間だけ）", sample: "宮之橋線直通" },
+  { key: "coupling", label: "列車の分割・連結", sample: "織本で列車が分かれます。久野山行き（4両）と宮之橋行き（2両）があります。" },
   { key: "wait", label: "待ち合わせ・通過待ち", sample: "中町で快速 久野山行きの通過待ちをいたします。" },
   { key: "connection", label: "乗り換え", sample: "織本で普通 宮之橋行きにお乗り換えができます。" },
   { key: "stops", label: "停車駅", sample: "停車駅は、織本までの各駅と、久野山です" },
@@ -73,7 +78,7 @@ export const GUIDE_PARTS = [
 ]
 
 export const DEFAULT_GUIDE = {
-  order: [{ key: "through", on: true }, { key: "wait", on: true }, { key: "connection", on: true }, { key: "stops", on: true }, { key: "terminal", on: true }],
+  order: [{ key: "through", on: true }, { key: "coupling", on: true }, { key: "wait", on: true }, { key: "connection", on: true }, { key: "stops", on: true }, { key: "terminal", on: true }],
   // 停車駅は、待ち合わせ・乗り換えの案内がないときだけ出す（これまでの出し方）
   stopsOnlyAlone: true,
   joiner: "　",
@@ -91,8 +96,8 @@ export function guideOf(settings) {
   const order = savedOrder
     .filter(item => item && GUIDE_PARTS.some(part => part.key === item.key))
     .map(item => ({ key: item.key, on: item.on !== false }))
-  // 足りないもの（あとで増えた項目など）は後ろに足す。直通は先頭に
-  DEFAULT_GUIDE.order.forEach(item => { if (!order.some(entry => entry.key === item.key)) order[item.key === "through" ? "unshift" : "push"]({ ...item }) })
+  // 足りないもの（あとで増えた項目など）は後ろに足す。直通と、乗り間違いにかかわる分割・連結は先頭に
+  DEFAULT_GUIDE.order.forEach(item => { if (!order.some(entry => entry.key === item.key)) order[item.key === "through" || item.key === "coupling" ? "unshift" : "push"]({ ...item }) })
   return {
     order,
     stopsOnlyAlone: saved.stopsOnlyAlone !== undefined ? saved.stopsOnlyAlone !== false : DEFAULT_GUIDE.stopsOnlyAlone,
