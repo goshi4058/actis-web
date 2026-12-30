@@ -140,6 +140,12 @@
   color: var(--sf-ink);
 }
 
+.sf-car small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--sf-ink2);
+}
+
 .sf-label {
   font-size: 11.5px;
   color: var(--sf-ink2);

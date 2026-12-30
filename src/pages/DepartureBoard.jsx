@@ -1,6 +1,9 @@
 import {useEffect,useMemo,useState} from "react"
 import {useDataset} from "../context/DatasetContext"
 import {useDataSource} from "../data/dataSource"
+import {datasetSiblings} from "../components/shell/navConfig"
+import {useFleet} from "../fleet/useFleet"
+import {carsAt,carsLookup} from "../fleet/trainCars"
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
 import Flap from "../components/board/Flap.jsx"
@@ -222,11 +225,17 @@ const savedRowCount=()=>{
 }
 
 export default function DepartureBoard(){
-  const {selectedDatasetId,selectedDataset}=useDataset()
+  const {datasets,selectedDatasetId,selectedDataset}=useDataset()
   const tpl=useMemo(()=>templatesOf(selectedDataset?.boardSettings),[selectedDataset])
   const ticker=useMemo(()=>tickerOf(selectedDataset?.boardSettings),[selectedDataset])
   const guide=useMemo(()=>guideSettingsOf(selectedDataset?.boardSettings),[selectedDataset])
   const source=useDataSource()
+  // 運用ごとの両数。共有ダイヤでは編成表を読めないので、運用の両数だけを使う
+  const siblings=useMemo(()=>datasetSiblings(datasets,selectedDataset),[datasets,selectedDataset])
+  const fleetState=useFleet(source.isShared?null:selectedDataset,siblings)
+  const {fleet:fleetData,assign:fleetAssign}=fleetState
+  const opCars=source.isShared?selectedDataset?.opCars:fleetState.opCars
+  const carsOf=useMemo(()=>carsLookup({fleet:fleetData,assign:fleetAssign,opCars}),[fleetData,fleetAssign,opCars])
   const [lines,setLines]=useState([])
   const [trains,setTrains]=useState([])
   const [station,setStation]=useState("")
@@ -384,7 +393,8 @@ export default function DepartureBoard(){
         diff:actual-nowSec,
         dest:destination(t),
         track:s.track||s.trackName||"",
-        cars:t.cars||t.carCount||t.carsCount||"",
+        // その駅を発車するときの両数（増結・解結のあと）
+        cars:carsAt(t,s.rawIndex,carsOf)||"",
         rowIndex,
         nonRevenue:isNonRevenue(t),
         heading:heading?.key||"",
@@ -393,7 +403,7 @@ export default function DepartureBoard(){
     })
     .filter(Boolean)
     .sort((a,b)=>a.actual-b.actual),
-    [departures,headings,dir,byHeading,nowSec,led]
+    [departures,headings,dir,byHeading,nowSec,led,carsOf]
   )
 
   // ご案内（停車駅・待ち合わせ・乗り換え）は重いので、表示する列車の分だけ求めて使い回す
@@ -528,9 +538,9 @@ export default function DepartureBoard(){
       type:flapDeck(frames.type,types,flapTypeStyles(departures.map(({t})=>t))),
       dest:flapDeck(frames.dest,departures.filter(({t})=>!isNonRevenue(t)).map(({t})=>destination(t))),
       track:deckOf(departures.map(({s})=>s.track||s.trackName||"")),
-      cars:deckOf(departures.map(({t})=>t.cars||t.carCount||""))
+      cars:deckOf(departures.map(({t,s})=>carsAt(t,s.rawIndex,carsOf)||""))
     }
-  },[departures,frames])
+  },[departures,frames,carsOf])
 
   const allGroups=byHeading
     ?headings.map(h=>[h.key,h.label,h.route])
@@ -596,7 +606,7 @@ export default function DepartureBoard(){
                   <Flap value={digits[2]} deck={DIGIT_DECK}/><Flap value={digits[3]} deck={DIGIT_DECK}/>
                 </span>
                 <Flap value={!x||x.nonRevenue?"":x.dest} {...decks.dest}/>
-                {cars&&<Flap value={!x||x.nonRevenue?"":x.t.cars||x.t.carCount} deck={decks.cars}/>}
+                {cars&&<Flap value={!x||x.nonRevenue?"":x.cars} deck={decks.cars}/>}
                 <Flap value={x?.track} deck={decks.track}/>
               </div>
               <div className="flap-guide">
@@ -616,7 +626,7 @@ export default function DepartureBoard(){
             <b style={badgeStyle(x.color)} title={x.type}><TypeName text={x.type}/></b>
             <strong>{x.time}</strong>
             <span>{x.nonRevenue?"":x.dest}</span>
-            {cars&&<span>{x.nonRevenue?"":x.t.cars||x.t.carCount||"—"}</span>}
+            {cars&&<span>{x.nonRevenue?"":x.cars||"—"}</span>}
             <span>{x.track||"—"}</span>
             <span className="departure-message">
               <span className="departure-message-track">

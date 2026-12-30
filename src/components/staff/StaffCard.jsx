@@ -8,7 +8,8 @@ import { noteKey, staffSettingsOf, trainNotesOf } from "../../utils/staffText"
 import { saveDatasetField } from "../../utils/displaySettings"
 import { datasetSiblings } from "../shell/navConfig"
 import { useFleet } from "../../fleet/useFleet"
-import { displayCars, formationList, opKey } from "../../fleet/fleetModel"
+import { formationList, opKey } from "../../fleet/fleetModel"
+import { carsLookup, carsPlan } from "../../fleet/trainCars"
 import { useBizFont } from "../../utils/bizFont"
 import { trainIdOf } from "../../utils/trainId"
 import "./StaffSheet.css"
@@ -186,14 +187,18 @@ function StaffCard({
   const origin = train?.origin || stations[0]?.name || "—"
   const destination = train?.destination || train?.finalDest || stations.at(-1)?.name || "—"
   const operation = getOperationNumber(train)
+  const { fleet, assign } = fleetState
+  const opCars = source.isShared ? dataset?.opCars : fleetState.opCars
   const vehicle = useMemo(() => {
     if (!operation || operation === "運用未設定") return null
     const key = opKey(operation)
-    const formation = formationList(fleetState.fleet).find(item => item.id === fleetState.assign?.[key]) || null
-    const shown = displayCars(formation, fleetState.opCars?.[key])
-    if (!formation && !shown.cars) return null
-    return { series: formation?.series?.name || "", cars: shown.cars }
-  }, [operation, fleetState.fleet, fleetState.assign, fleetState.opCars])
+    const formation = formationList(fleet).find(item => item.id === assign?.[key]) || null
+    // 増結・解結があれば「4両 → 織本から 8両」のように変わり方を出す。共有ダイヤは運用の両数だけがわかる
+    const plan = carsPlan(train, carsLookup({ fleet, assign, opCars }))
+    const known = plan.some(item => item.cars)
+    if (!formation && !known) return null
+    return { series: formation?.series?.name || "", plan: known ? plan : [] }
+  }, [operation, train, fleet, assign, opCars])
   // ACTIS/OUD2の方向表記は Nobori=上り、Kudari=下り。
   // Firebaseの列車IDにもこの値をそのまま使用する。
   const directionKey = train?.direction === "Nobori"
@@ -203,6 +208,14 @@ function StaffCard({
       : ""
   const direction = directionKey === "Kudari" ? "下り" : directionKey === "Nobori" ? "上り" : ""
   const operationRemarks = getOperationRemarks(train, rosterItem)
+  // 増結車の運用（どこから・どこまで併結するか）
+  const stationName = rawIndex => stations.find(station => Number(station?.rawIndex) === Number(rawIndex))?.name || ""
+  const coupled = (Array.isArray(train?.coupledUnits) ? train.coupledUnits : []).map(unit => {
+    const from = unit.fromIndex === null || unit.fromIndex === undefined ? "" : stationName(unit.fromIndex)
+    const to = unit.toIndex === null || unit.toIndex === undefined ? "" : stationName(unit.toIndex)
+    const range = from && to ? `${from}〜${to}` : from ? `${from}から` : to ? `${to}まで` : ""
+    return range ? `${unit.unyo}（${range}）` : String(unit.unyo)
+  })
 
   const sequence = train?.operationSequence !== undefined && train?.operationSequence !== null
     ? String(train.operationSequence)
@@ -316,13 +329,24 @@ function StaffCard({
           <div className="sf-car">
             <span className="sf-label">車両</span>
             {vehicle.series && <b>{vehicle.series}</b>}
-            {vehicle.cars && <strong>{vehicle.cars}両</strong>}
+            {vehicle.plan.map((item, index) => (
+              <strong key={index} className={vehicle.plan.length > 1 ? "is-part" : undefined}>
+                {index > 0 && <small>{item.from}から </small>}
+                {item.cars ? `${item.cars}両` : "両数未定"}
+              </strong>
+            ))}
           </div>
         )}
 
         <dl className="sf-meta">
           <dt>運用</dt>
           <dd>{operation || "—"}</dd>
+          {coupled.length > 0 && (
+            <>
+              <dt>併結</dt>
+              <dd>{coupled.join("、")}</dd>
+            </>
+          )}
           <dt>順序</dt>
           <dd>{sequence ? (operationLength ? `${sequence} / ${operationLength}` : sequence) : "—"}</dd>
           {rosterName && (
