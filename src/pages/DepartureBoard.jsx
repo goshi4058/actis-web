@@ -3,7 +3,7 @@ import {useDataset} from "../context/DatasetContext"
 import {useDataSource} from "../data/dataSource"
 import {datasetSiblings} from "../components/shell/navConfig"
 import {useFleet} from "../fleet/useFleet"
-import {branchDestinations,carsAt,carsLookup,carsOfUnits,passengerCouplings,unitsAt} from "../fleet/trainCars"
+import {branchDestinations,carsAt,carsLookup,carsOfUnits,passengerCouplings} from "../fleet/trainCars"
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
 import Flap from "../components/board/Flap.jsx"
@@ -13,6 +13,7 @@ import { flapDeck, flapFramesOf } from "../utils/flapFrames"
 import { BADGE_NEAR_BLACK, NON_REVENUE, badgeLuminance, badgeText, color, destination, flapTypeStyles, isNonRevenue, typeColor } from "../utils/boardColor"
 import "./DepartureBoard.css"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
+import { physicalTrains, throughIndex, throughTrain, throughUnitsAt, withFinalEnds } from "../utils/throughTrain"
 import { buildSegments, departureRowIndex, headingOf, lineOfTrain } from "../utils/branchLines"
 import { hiddenStations, isHiddenStation, passengerTrain, stationSettingsOf } from "../utils/passengerStations"
 import { routeInfo, routeMapOf, routesOf, terminalTransfers } from "../utils/boardRoutes"
@@ -321,13 +322,22 @@ export default function DepartureBoard(){
   const passenger=useMemo(()=>trains.map(t=>passengerTrain(t,hidden)),[trains,hidden])
   const board=useMemo(()=>trains.map((t,i)=>isNonRevenue(t)?t:passenger[i]),[trains,passenger])
 
+  // 種別変更や併合で番号が変わっても乗ったまま行ける列車は、終点まで通した列車で行先・ご案内を作る。
+  // 発車標に並べる列車（board）はそのまま。続きの列車は、番号が変わる駅から自分の行で出る
+  const run=useMemo(()=>{
+    const index=throughIndex(trains)
+    const map=new Map(board.map((t,i)=>[t,isNonRevenue(t)?t:passengerTrain(withFinalEnds(throughTrain(trains[i],index),index),hidden)]))
+    return{map,others:physicalTrains(trains,index).map(t=>passengerTrain(t,hidden))}
+  },[trains,board,hidden])
+
   // 支線（分岐駅）: 路線ごとに区間（本線・各支線）を求めておく
   const lineInfo=useMemo(()=>{
     const byTrain=new Map(),segments=new Map()
-    trains.forEach((t,i)=>{const l=lineOfTrain(t,lines);if(l){byTrain.set(board[i],l);byTrain.set(passenger[i],l)}})
+    trains.forEach((t,i)=>{const l=lineOfTrain(t,lines);if(l){byTrain.set(board[i],l);byTrain.set(passenger[i],l);byTrain.set(run.map.get(board[i]),l)}})
+    run.others.forEach(t=>{const l=lineOfTrain(t,lines);if(l)byTrain.set(t,l)})
     lines.forEach(l=>segments.set(l,buildSegments(l,passenger.filter(t=>byTrain.get(t)===l))))
     return{byTrain,segments}
-  },[trains,board,passenger,lines])
+  },[trains,board,passenger,lines,run])
 
   useEffect(()=>{
     if(!station&&stations[0])setStation(stations[0])
@@ -352,8 +362,8 @@ export default function DepartureBoard(){
     const line=lineInfo.byTrain.get(t)
     const heading=line?headingOf(t,rowIndex,line,lineInfo.segments.get(line)):null
     // 車庫へ向かう回送は「〇〇車庫方面」を作らず、下の upcoming で同じ向きの方面に入れる
-    return{t,s,rowIndex,heading:heading&&isHiddenStation(hidden,heading.end)?null:heading}
-  }).filter(Boolean),[board,station,lineInfo,hidden])
+    return{t,s,rowIndex,run:run.map.get(t)||t,heading:heading&&isHiddenStation(hidden,heading.end)?null:heading}
+  }).filter(Boolean),[board,station,lineInfo,hidden,run])
 
   // 方面が3つ以上ある駅（分岐駅）は、上り・下りではなく方面ごとに分けて出す
   const headings=useMemo(()=>{
@@ -378,7 +388,7 @@ export default function DepartureBoard(){
   const upcoming=useMemo(()=>departures
     .map(item=>item.heading?item:{...item,heading:headings.find(h=>(h.down*2>=h.count)===(item.t.direction==="Kudari"))||null})
     .filter(({t,heading})=>dir==="ALL"||(byHeading?heading?.key===dir:t.direction===dir))
-    .map(({t,s,rowIndex,heading})=>{
+    .map(({t,s,rowIndex,heading,run:whole})=>{
       const raw=s.departure||s.single
       const n=sec(raw)
       if(n<0)return null
@@ -387,13 +397,14 @@ export default function DepartureBoard(){
       return{
         id:t.id||t.trainNo,
         t,
+        run:whole,
         type:t.type||t.typeShort||"普通",
         time:fmt(raw),
         actual,
         diff:actual-nowSec,
-        dest:destination(t),
+        dest:destination(whole),
         // 途中で分かれる列車は、分割先の行先も並べる（パタパタの札は本体の行先だけ）
-        branches:branchDestinations(t,s.rawIndex).filter(name=>name!==destination(t)),
+        branches:branchDestinations(whole,s.rawIndex).filter(name=>name!==destination(whole)),
         track:s.track||s.trackName||"",
         // その駅を発車するときの両数（増結・解結のあと）
         cars:carsAt(t,s.rawIndex,carsOf)||"",
@@ -409,9 +420,9 @@ export default function DepartureBoard(){
   )
 
   // ご案内（停車駅・待ち合わせ・乗り換え）は重いので、表示する列車の分だけ求めて使い回す
-  const guideCache=useMemo(()=>({trains:passenger,station,tpl,lineInfo,routeMaps,minutes:guide.terminalMinutes,riders:passenger.filter(t=>!isNonRevenue(t)),map:new Map()}),[passenger,station,tpl,lineInfo,routeMaps,guide.terminalMinutes])
+  const guideCache=useMemo(()=>({trains:run.others,station,tpl,lineInfo,routeMaps,minutes:guide.terminalMinutes,riders:run.others.filter(t=>!isNonRevenue(t)),map:new Map()}),[run,station,tpl,lineInfo,routeMaps,guide.terminalMinutes])
   const routeOfId=(trainId,name)=>{
-    const t=passenger.find(item=>String(item.id||"")===trainId)
+    const t=run.others.find(item=>String(item.id||"")===trainId)
     return t?routeAt(t,departureRowIndex(t,s=>match(s,name))).route:""
   }
   const guideOf=x=>{
@@ -419,9 +430,9 @@ export default function DepartureBoard(){
     const key=(x.t.id||x.t.trainNo)+"@"+x.rowIndex
     const {map}=guideCache
     if(!map.has(key)){
-      const relations=relationMessage(x.t,guideCache.trains,x.rowIndex)
+      const relations=relationMessage(x.run,guideCache.trains,x.rowIndex)
       relations.connectionParts.forEach(part=>{part.route=routeOfId(part.trainId,part.station)})
-      const terminalParts=terminalTransfers(x.t,guideCache.riders,t=>{
+      const terminalParts=terminalTransfers(x.run,guideCache.riders,t=>{
         const line=lineInfo.byTrain.get(t)
         return line?{line,segments:lineInfo.segments.get(line)}:null
       },guideCache.minutes).map(item=>({
@@ -432,7 +443,7 @@ export default function DepartureBoard(){
         time:fmt(item.time),
         route:routeAt(item.train,item.rowIndex).route
       }))
-      map.set(key,{msg:nextMessage(x.t,guideCache.station,x.rowIndex,guideCache.tpl),relations,terminalParts,through:routeAt(x.t,x.rowIndex).through})
+      map.set(key,{msg:nextMessage(x.run,guideCache.station,x.rowIndex,guideCache.tpl),relations,terminalParts,through:routeAt(x.run,x.rowIndex).through})
     }
     return map.get(key)
   }
@@ -480,8 +491,16 @@ export default function DepartureBoard(){
     const hasRelation = x.relations.waitParts.length > 0 || x.relations.connectionParts.length > 0
     const parts = guide.order.filter(item => item.on).map(item => {
       if (item.key === "stops") return x.msg && (!guide.stopsOnlyAlone || !hasRelation) ? <span key="stops">{x.msg}</span> : null
+      if (item.key === "change") {
+        const changes = x.nonRevenue ? [] : (x.run.changes || [])
+        return changes.length > 0 ? (
+          <span key="change">{changes.map((change, i) => (
+            <TemplateLine key={i} template={tpl.change} vars={{ 駅: change.station, 種別: change.type }} typeColor={guideColor(change.color)} />
+          ))}</span>
+        ) : null
+      }
       if (item.key === "coupling") {
-        const changes = x.nonRevenue ? [] : passengerCouplings(x.t, x.t.stations?.[x.rowIndex]?.rawIndex)
+        const changes = x.nonRevenue ? [] : passengerCouplings(x.run, x.t.stations?.[x.rowIndex]?.rawIndex)
         const countOf = units => (cars ? carsOfUnits(units, carsOf) : null)
         const withCars = (end, units) => `${end}行き${countOf(units) ? `（${countOf(units)}両）` : ""}`
         // 同じ駅で3つ以上に分かれる・2本以上を連結するときは、1つの文にまとめる
@@ -494,7 +513,7 @@ export default function DepartureBoard(){
         return groups.length > 0 ? (
           <span key="coupling">{groups.map(group => fillText({ branch: tpl.split, cut: tpl.cut, join: tpl.join }[group[0].mode], {
             駅: group[0].station === station ? tpl.here : group[0].station,
-            行先: withCars(x.dest, unitsAt(x.t, group[0].rawIndex)),
+            行先: withCars(x.dest, throughUnitsAt(x.run, group[0].rawIndex)),
             分割先: group.map(change => withCars(change.end, change.units)).join("と"),
             始発: [...new Set(group.map(change => change.end))].join("と"),
             両数: countOf(group.flatMap(change => change.units)) ? `${countOf(group.flatMap(change => change.units))}両` : "一部の車両",
@@ -559,7 +578,7 @@ export default function DepartureBoard(){
     const types=departures.map(({t})=>t.type||t.typeShort||"普通")
     return{
       type:flapDeck(frames.type,types,flapTypeStyles(departures.map(({t})=>t))),
-      dest:flapDeck(frames.dest,departures.filter(({t})=>!isNonRevenue(t)).map(({t})=>destination(t))),
+      dest:flapDeck(frames.dest,departures.filter(({t})=>!isNonRevenue(t)).map(({run:whole})=>destination(whole))),
       track:deckOf(departures.map(({s})=>s.track||s.trackName||"")),
       cars:deckOf(departures.map(({t,s})=>carsAt(t,s.rawIndex,carsOf)||""))
     }
