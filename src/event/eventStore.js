@@ -1,6 +1,6 @@
 import { get, ref, serverTimestamp, set, update } from "firebase/database"
 import { database } from "../firebase/config"
-import { readDatasetNode, slimFiles } from "../data/datasetStore"
+import { readDatasetNode, readTrainsForCopy, slimFiles } from "../data/datasetStore"
 import { clampDia } from "./eventClock"
 
 // 運転会の保存先
@@ -27,7 +27,7 @@ function newEventId() {
 async function snapshotDataset(uid, datasetId) {
   const [snapshot, trains, lines] = await Promise.all([
     get(ref(database, `users/${uid}/datasets/${datasetId}`)),
-    readDatasetNode(uid, "trains", datasetId),
+    readTrainsForCopy(uid, datasetId), // 保存する形のまま写す（読むときに ShareContext が戻す）
     readDatasetNode(uid, "lines", datasetId),
   ])
   if (!snapshot.exists()) throw new Error("元のダイヤが見つかりません。")

@@ -3,6 +3,9 @@ import {useDataset} from "../context/DatasetContext"
 import {useDataSource} from "../data/dataSource"
 import {useDiaSec,useEvent} from "../context/EventContext"
 import {alignToWindow,daySec,formatDia} from "../event/eventClock"
+import {datasetSiblings} from "../components/shell/navConfig"
+import {useFleet} from "../fleet/useFleet"
+import {branchDestinations,carsAt,carsLookup,carsOfUnits,couplingsOf,unitsAt} from "../fleet/trainCars"
 import Icon from "../components/shell/Icon.jsx"
 import PageHead from "../components/shell/PageHead.jsx"
 import Flap from "../components/board/Flap.jsx"
@@ -223,7 +226,7 @@ const savedRowCount=()=>{
 }
 
 export default function DepartureBoard(){
-  const {selectedDatasetId,selectedDataset}=useDataset()
+  const {datasets,selectedDatasetId,selectedDataset}=useDataset()
   const tpl=useMemo(()=>templatesOf(selectedDataset?.boardSettings),[selectedDataset])
   const ticker=useMemo(()=>tickerOf(selectedDataset?.boardSettings),[selectedDataset])
   const guide=useMemo(()=>guideSettingsOf(selectedDataset?.boardSettings),[selectedDataset])
@@ -231,6 +234,12 @@ export default function DepartureBoard(){
   // 運転会では、端末の時刻ではなく共通の時計（ダイヤ時刻）で動かす
   const {eventId,clock,meta}=useEvent()
   const eventSec=useDiaSec()
+  // 運用ごとの両数。共有ダイヤでは編成表を読めないので、運用の両数だけを使う
+  const siblings=useMemo(()=>datasetSiblings(datasets,selectedDataset),[datasets,selectedDataset])
+  const fleetState=useFleet(source.isShared?null:selectedDataset,siblings)
+  const {fleet:fleetData,assign:fleetAssign}=fleetState
+  const opCars=source.isShared?selectedDataset?.opCars:fleetState.opCars
+  const carsOf=useMemo(()=>carsLookup({fleet:fleetData,assign:fleetAssign,opCars}),[fleetData,fleetAssign,opCars])
   const [lines,setLines]=useState([])
   const [trains,setTrains]=useState([])
   const [station,setStation]=useState("")
@@ -394,8 +403,11 @@ export default function DepartureBoard(){
         actual,
         diff:actual-nowSec,
         dest:destination(t),
+        // 途中で分かれる列車は、分割先の行先も並べる（パタパタの札は本体の行先だけ）
+        branches:branchDestinations(t,s.rawIndex).filter(name=>name!==destination(t)),
         track:s.track||s.trackName||"",
-        cars:t.cars||t.carCount||t.carsCount||"",
+        // その駅を発車するときの両数（増結・解結のあと）
+        cars:carsAt(t,s.rawIndex,carsOf)||"",
         rowIndex,
         nonRevenue:isNonRevenue(t),
         heading:heading?.key||"",
@@ -404,7 +416,7 @@ export default function DepartureBoard(){
     })
     .filter(Boolean)
     .sort((a,b)=>a.actual-b.actual),
-    [departures,headings,dir,byHeading,nowSec,led,eventId,eventEnd,boardOff,meta]
+    [departures,headings,dir,byHeading,nowSec,led,eventId,eventEnd,boardOff,meta,carsOf]
   )
 
   // ご案内（停車駅・待ち合わせ・乗り換え）は重いので、表示する列車の分だけ求めて使い回す
@@ -479,6 +491,22 @@ export default function DepartureBoard(){
     const hasRelation = x.relations.waitParts.length > 0 || x.relations.connectionParts.length > 0
     const parts = guide.order.filter(item => item.on).map(item => {
       if (item.key === "stops") return x.msg && (!guide.stopsOnlyAlone || !hasRelation) ? <span key="stops">{x.msg}</span> : null
+      if (item.key === "coupling") {
+        const changes = x.nonRevenue ? [] : couplingsOf(x.t, x.t.stations?.[x.rowIndex]?.rawIndex)
+          .filter(change => change.kind === "join" || change.station !== station)
+        const withCars = (end, units) => {
+          const count = cars ? carsOfUnits(units, carsOf) : null
+          return `${end}行き${count ? `（${count}両）` : ""}`
+        }
+        return changes.length > 0 ? (
+          <span key="coupling">{changes.map(change => fillText(change.kind === "split" ? tpl.split : tpl.join, {
+            駅: change.station === station ? tpl.here : change.station,
+            行先: withCars(x.dest, unitsAt(x.t, change.rawIndex)),
+            分割先: withCars(change.end, change.units),
+            始発: change.end,
+          })).join("")}</span>
+        ) : null
+      }
       if (item.key === "through") return x.through.length > 0 ? <span key="through">{fillText(tpl.through, { 路線: x.through.join("・") })}</span> : null
       if (item.key === "wait") return x.relations.waitParts.length > 0 ? (
         <span key="wait" className="departure-relation-text">
@@ -539,9 +567,9 @@ export default function DepartureBoard(){
       type:flapDeck(frames.type,types,flapTypeStyles(departures.map(({t})=>t))),
       dest:flapDeck(frames.dest,departures.filter(({t})=>!isNonRevenue(t)).map(({t})=>destination(t))),
       track:deckOf(departures.map(({s})=>s.track||s.trackName||"")),
-      cars:deckOf(departures.map(({t})=>t.cars||t.carCount||""))
+      cars:deckOf(departures.map(({t,s})=>carsAt(t,s.rawIndex,carsOf)||""))
     }
-  },[departures,frames])
+  },[departures,frames,carsOf])
 
   const allGroups=byHeading
     ?headings.map(h=>[h.key,h.label,h.route])
@@ -609,7 +637,7 @@ export default function DepartureBoard(){
                   <Flap value={digits[2]} deck={DIGIT_DECK}/><Flap value={digits[3]} deck={DIGIT_DECK}/>
                 </span>
                 <Flap value={!x||x.nonRevenue?"":x.dest} {...decks.dest}/>
-                {cars&&<Flap value={!x||x.nonRevenue?"":x.t.cars||x.t.carCount} deck={decks.cars}/>}
+                {cars&&<Flap value={!x||x.nonRevenue?"":x.cars} deck={decks.cars}/>}
                 <Flap value={x?.track} deck={decks.track}/>
               </div>
               <div className="flap-guide">
@@ -628,8 +656,8 @@ export default function DepartureBoard(){
           {rows.map(x=><div className={"departure-row "+(cars?"cars ":"")+(x.diff<=5&&x.diff>=-5?"blink":"")} key={x.id}>
             <b style={badgeStyle(x.color)} title={x.type}><TypeName text={x.type}/></b>
             <strong>{x.time}</strong>
-            <span>{x.nonRevenue?"":x.dest}</span>
-            {cars&&<span>{x.nonRevenue?"":x.t.cars||x.t.carCount||"—"}</span>}
+            <span className={x.branches.length&&!x.nonRevenue?"dest-branches":undefined}>{x.nonRevenue?"":[x.dest,...x.branches].join("・")}</span>
+            {cars&&<span>{x.nonRevenue?"":x.cars||"—"}</span>}
             <span>{x.track||"—"}</span>
             <span className="departure-message">
               <span className="departure-message-track">

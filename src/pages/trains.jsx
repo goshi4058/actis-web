@@ -22,6 +22,7 @@ import PageHead from "../components/shell/PageHead.jsx"
 import { datasetSiblings } from "../components/shell/navConfig"
 import { useFleet } from "../fleet/useFleet"
 import { assignmentIssues, autoAssign, displayCars, formationList, opKey } from "../fleet/fleetModel"
+import { couplingsOf } from "../fleet/trainCars"
 import "./Fleet.css"
 
 
@@ -701,6 +702,37 @@ function sortOperationTrains(
 }
 
 
+// 列車のうち、増結車が併結している区間（fromIndex〜toIndex）だけを持つ写し
+function coupledPart(train, unit) {
+  const stations = Array.isArray(train?.stations) ? train.stations : []
+  const indexOf = rawIndex => stations.findIndex(station => Number(station?.rawIndex) === Number(rawIndex))
+  const from = unit.fromIndex === null || unit.fromIndex === undefined ? 0 : Math.max(0, indexOf(unit.fromIndex))
+  const toFound = unit.toIndex === null || unit.toIndex === undefined ? -1 : indexOf(unit.toIndex)
+  const to = toFound < 0 ? stations.length - 1 : toFound
+  const part = stations.slice(from, to + 1).map((station, index, list) => ({
+    ...station,
+    // 区間の端は、併結を始めた駅の発・切り離した駅の着として扱う
+    arrival: index === 0 ? "" : station.arrival,
+    departure: index === list.length - 1 ? "" : station.departure
+  }))
+  return {
+    ...train,
+    stations: part.length ? part : stations,
+    origin: undefined,
+    destination: part.at(-1)?.name || train.destination,
+    coupledPartOf: String(train.unyo || ""),
+    coupledFrom: from > 0 ? stations[from]?.name || "" : "",
+    coupledTo: toFound >= 0 && toFound < stations.length - 1 ? stations[toFound]?.name || "" : ""
+  }
+}
+
+// 運用の列車を時刻順に並べる（増結車の運用は、ほかの運用の列車の一部なので時刻で並べる）
+function sortByStart(a, b) {
+  const sa = getTrainSpan(a)?.start ?? 0
+  const sb = getTrainSpan(b)?.start ?? 0
+  return sa - sb
+}
+
 const DAY_START = 4 * 60
 const DAY_END = 26 * 60
 
@@ -775,7 +807,11 @@ function OperationChain({ trains }) {
               {index > 0 && (
                 <div className="ax-link">
                   {gap !== null && gap >= 0 ? `${gap}分` : "—"}
-                  <span>{previous && getDestination(previous) === getOrigin(train) ? "折返" : "接続"}</span>
+                  <span>{
+                    previous?.joinsTrain && previous.joinsTrain.trainNo === train.trainNo ? "併合"
+                      : train.splitsTrain && train.splitsTrain.trainNo === previous?.trainNo ? "分割"
+                        : previous && getDestination(previous) === getOrigin(train) ? "折返" : "接続"
+                  }</span>
                 </div>
               )}
               <Link className="ax-leg" to={source.to(`/staff/${train.id}`)}>
@@ -787,6 +823,18 @@ function OperationChain({ trains }) {
                   </span>
                 </div>
                 <div className="ax-leg-2">{getOrigin(train)} → {getDestination(train)}</div>
+                {couplingsOf(train).map((item, index) => (
+                  <div className="ax-leg-3" key={index}>{item.station}で{item.trainNo}{item.kind === "split" ? `（${item.end}行き）を分割` : `（${item.end}から）と併合`}</div>
+                ))}
+                {train.splitsTrain && <div className="ax-leg-3">{train.splitsTrain.station}で{train.splitsTrain.trainNo}から分割</div>}
+                {train.joinsTrain && <div className="ax-leg-3">{train.joinsTrain.station}で{train.joinsTrain.trainNo}に併合</div>}
+                {train.coupledPartOf !== undefined && (
+                  <div className="ax-leg-3">
+                    {train.coupledPartOf ? `${train.coupledPartOf}運用に併結` : "併結"}
+                    {train.coupledFrom && `（${train.coupledFrom}で増結）`}
+                    {train.coupledTo && `（${train.coupledTo}で解結）`}
+                  </div>
+                )}
                 <div className="ax-leg-3">{getStartTime(train)} – {getEndTime(train)}</div>
                 <div className="ax-leg-4">スタフを開く →</div>
               </Link>
@@ -847,7 +895,9 @@ function FleetCells({ operation, fleet }) {
 }
 
 function OperationRow({ operation, trains, open, onToggle, fleet = null }) {
-  const sortedTrains = useMemo(() => [...trains].sort(sortOperationTrains), [trains])
+  const hasCoupled = trains.some(train => train.coupledPartOf !== undefined)
+  const allCoupled = trains.length > 0 && trains.every(train => train.coupledPartOf !== undefined)
+  const sortedTrains = useMemo(() => [...trains].sort(hasCoupled ? sortByStart : sortOperationTrains), [trains, hasCoupled])
   const firstTrain = sortedTrains[0]
   const lastTrain = sortedTrains[sortedTrains.length - 1]
   const range = DAY_END - DAY_START
@@ -856,7 +906,10 @@ function OperationRow({ operation, trains, open, onToggle, fleet = null }) {
     <>
       <tr className={`row ${open ? "open" : ""}`} onClick={onToggle}>
         <td><Icon name="chevRight" size={16} className="ax-chev" /></td>
-        <td><b className="ax-num">{operation}</b></td>
+        <td>
+          <b className="ax-num">{operation}</b>
+          {allCoupled && <span className="ax-pill" style={{ height: 18, fontSize: 10.5, marginLeft: 6 }}>増結車</span>}
+        </td>
         <td className="ax-num">{sortedTrains.length}本</td>
         {fleet && <FleetCells operation={operation} fleet={fleet} />}
         <td>
@@ -1086,8 +1139,20 @@ function Trains() {
           groups[
             operation
           ].push(
-            train
+            // 本体の運用が途中で切り離される列車は、その駅まで
+            train.unyoToIndex !== undefined && train.unyoToIndex !== null
+              ? { ...coupledPart(train, { fromIndex: null, toIndex: train.unyoToIndex }), coupledPartOf: undefined }
+              : train
           )
+
+
+          // 増結車の運用: 併結している区間だけを切り出して、その運用にも入れる
+          for (const unit of Array.isArray(train.coupledUnits) ? train.coupledUnits : []) {
+            const name = String(unit?.unyo || "").trim()
+            if (!name) continue
+            if (!groups[name]) groups[name] = []
+            groups[name].push(coupledPart(train, unit))
+          }
 
         }
 

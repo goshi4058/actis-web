@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { useLocation } from "react-router-dom"
 import { get, ref } from "firebase/database"
 import { database } from "../firebase/config"
+import { unpackTrains } from "../data/trainCodec"
 import DatasetContext, { useDataset } from "./DatasetContext"
 
 // 共有ダイヤ（/share/:shareId 以下）を見ているあいだの状態。
@@ -101,7 +102,8 @@ export function ShareProvider({ children }) {
           setState({ id: shareId, data: null, loading: false, error: `この${noun}は存在しないか、公開が終了しています。` })
           return
         }
-        setState({ id: shareId, data: snapshot.val(), loading: false, error: "" })
+        const data = snapshot.val()
+        setState({ id: shareId, data: { ...data, trains: unpackTrains(data?.trains, data?.lines) }, loading: false, error: "" })
       })
       .catch(error => {
         console.error("Shared dataset load error:", error)

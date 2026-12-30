@@ -97,5 +97,10 @@ VPS・Fly.io・Railway・自宅の PC/Raspberry Pi など。止まっている�
 ```sh
 npm test                                   # 文面・番号の並び・深夜判定
 DRY_RUN=true node scripts/announce.js ../.github/update-notes/v0.2.2.1.md   # 送らずに中身を表示
+```
+
+お知らせに画像を付けるときは、同じ場所に `v0.3.1-1.png` 〜 `v0.3.1-4.png` を置く（4枚まで。bot に「ファイルを添付」の権限が要る。断られたら文章だけで送る）。
+
+```sh
 node scripts/deploy-commands.js --dry-run  # 登録するコマンドを表示
 ```

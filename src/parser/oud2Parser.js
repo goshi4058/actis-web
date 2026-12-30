@@ -1,3 +1,5 @@
+import { getTrackDisplay } from "../utils/trackDisplay.js"
+import { assignCoupledUnits, matchCouplings } from "./coupling.js"
 /* ACTIS OUD2 Parser
  *
  * OUD2 -> ACTIS JSON
@@ -53,16 +55,21 @@ function parseCouplingOperation(value, rawIndex, keySide, childSide = "") {
 
   const beforeDollar = String(match[2] || "").trim()
   const afterDollar = String(match[3] || "").trim()
-  const timeToken = type === 1 || type === 2
+  // 増結: 1/位置$時刻　解結: 2/位置$編成数/時刻　出区・入区: 3/時刻$運番
+  const couplingTime = type === 1
     ? afterDollar.split("/")[0]
-    : beforeDollar
+    : type === 2
+      ? afterDollar.split("/")[1]
+      : ""
+  const timeToken = type === 1 || type === 2 ? couplingTime : beforeDollar
   const time = normalizeOperationTime(timeToken)
   if (!time) return null
 
   let label = ""
   if (type === 1) label = "増結 ●レ"
   else if (type === 2) label = "解結 ●レ"
-  else if (type === 3) label = "出区"
+  // 3 は出区・入区のどちらも表す。増結編成の前作業（.nB）なら出区、解結編成の後作業（.nA）なら入区
+  else if (type === 3) label = (childSide || keySide) === "A" ? "入区" : "出区"
   else if (type === 4) label = "入区"
   else return null
 
@@ -80,7 +87,7 @@ function parseCouplingOperation(value, rawIndex, keySide, childSide = "") {
     label,
     // 増解結は駅の記事として表示するため、時刻を記事本文へ重ねない。
     time: type === 1 || type === 2 ? "" : time,
-    matchTime: type === 1 || type === 2 ? normalizeOperationTime(afterDollar.split("/")[0]) : "",
+    matchTime: type === 1 || type === 2 ? normalizeOperationTime(couplingTime) : "",
     trackKey: "",
     source: "oud2-operation"
   }
@@ -97,8 +104,26 @@ function parseOperationLine(train, line) {
   const value = match[5] || ""
   const isChildOperation = Boolean(match[3])
 
-  const couplingOperation = parseCouplingOperation(value, rawIndex, side, childSide)
-  if (couplingOperation) {
+  // 増結・解結と、その編成の作業（子Operation）を、増結車の運用を組み立てるために控えておく
+  if (!Array.isArray(train.couplingEvents)) train.couplingEvents = []
+  value.split(",").forEach((token, tokenIndex) => {
+    const type = Number(String(token).trim().match(/^(\d+)\//)?.[1])
+    if (!Number.isFinite(type)) return
+    train.couplingEvents.push({
+      rawIndex,
+      side,
+      tokenIndex,
+      childIndex: match[3] === undefined ? null : Number(match[3]),
+      childSide,
+      type,
+      value: String(token).trim()
+    })
+  })
+
+  // 1つの駅作業に複数の作業があるときはカンマ区切り（例: 解結のあとに入換）
+  for (const token of value.split(",")) {
+    const couplingOperation = parseCouplingOperation(token.trim(), rawIndex, side, childSide)
+    if (!couplingOperation) continue
     if (!Array.isArray(train.couplingOperations)) train.couplingOperations = []
     train.couplingOperations.push(couplingOperation)
   }
@@ -121,7 +146,8 @@ function parseOperationLine(train, line) {
   if (!Array.isArray(train.operationRemarks)) train.operationRemarks = []
   notes.forEach(note => train.operationRemarks.push({ rawIndex, side, label: note.label, time: normalizeOperationTime(note.time), trackKey: note.trackKey || "" }))
   const operationMatch = value.match(/\$\/([^,]+)/)
-  if (operationMatch && operationMatch[1] && !train.unyo) train.unyo = operationMatch[1].trim()
+  // 始発から2編成以上つながっているときは「01;71」。先頭を列車の運番にして、残りは coupling.js が増結車として扱う
+  if (operationMatch && operationMatch[1] && !train.unyo) train.unyo = operationMatch[1].split(";")[0].trim()
 }
 
 function applyCouplingOperations(train) {
@@ -226,19 +252,6 @@ function parseEkiJikoku(text) {
     return { arrival, departure, single, trackIdx, isPass: stopType === "2", stopType, typeChangeRef: null }
   })
 }
-function getTrackDisplay(station, trackIdx) {
-  if (trackIdx === "" || trackIdx === null || trackIdx === undefined) return ""
-  const tracks = Array.isArray(station?.tracks) ? station.tracks : []; if (!tracks.length) return ""
-  const raw = String(trackIdx).trim(); if (!raw) return ""
-  const numeric = /^-?\d+$/.test(raw) ? Number(raw) : NaN
-  if (Number.isInteger(numeric)) {
-    if (numeric >= 0 && numeric < tracks.length && String(tracks[numeric] ?? "").trim() !== "") return String(tracks[numeric]).trim()
-    const oneBased = numeric - 1
-    if (oneBased >= 0 && oneBased < tracks.length && String(tracks[oneBased] ?? "").trim() !== "") return String(tracks[oneBased]).trim()
-  }
-  const exact = tracks.find(value => String(value ?? "").trim() === raw)
-  return exact !== undefined ? String(exact).trim() : ""
-}
 function createStationTimes(stations, ekiJikoku, direction, operationRemarks = []) {
   const result = [], count = Math.min(stations.length, ekiJikoku.length)
   for (let i = 0; i < count; i++) {
@@ -300,11 +313,11 @@ function linkTrainsByOperation(sortedTrains) {
   sortedTrains.forEach(train => { train.operationTurnback = null; buildOperationEvents(train).forEach(event => event.role === "in" ? inEvents.push(event) : outEvents.push(event)) })
   inEvents.sort((a, b) => a.sec - b.sec); outEvents.sort((a, b) => a.sec - b.sec)
   inEvents.forEach(inEvent => {
-    const current = inEvent.train; if (!current || nextTrainOf.has(current)) return
+    const current = inEvent.train; if (!current || nextTrainOf.has(current) || joined.mergedInto.has(current)) return
     let best = null, bestDiff = Infinity
     outEvents.forEach(outEvent => {
       const candidate = outEvent.train
-      if (!candidate || candidate === current || previousTrainOf.has(candidate)) return
+      if (!candidate || candidate === current || previousTrainOf.has(candidate) || joined.splitFrom.has(candidate)) return
       if (normalizeStation(inEvent.station) !== normalizeStation(outEvent.station)) return
       if (outEvent.sec < inEvent.sec) return
       if (inEvent.trackKey && outEvent.trackKey && String(inEvent.trackKey) !== String(outEvent.trackKey)) return
@@ -317,11 +330,11 @@ function linkTrainsByOperation(sortedTrains) {
 }
 function linkPhysicalTrains(sortedTrains) {
   sortedTrains.forEach(train => {
-    if (nextTrainOf.has(train) || hasOperationSide(train, "A") || !Array.isArray(train.stations) || !train.stations.length) return
+    if (nextTrainOf.has(train) || joined.mergedInto.has(train) || hasOperationSide(train, "A") || !Array.isArray(train.stations) || !train.stations.length) return
     const last = train.stations[train.stations.length - 1], endTime = timeToSec(last.arrival || last.departure || last.single); if (endTime < 0) return
     let best = null, bestDiff = Infinity
     sortedTrains.forEach(candidate => {
-      if (candidate === train || hasOperationSide(candidate, "B") || previousTrainOf.has(candidate) || !Array.isArray(candidate.stations) || !candidate.stations.length) return
+      if (candidate === train || hasOperationSide(candidate, "B") || previousTrainOf.has(candidate) || joined.splitFrom.has(candidate) || !Array.isArray(candidate.stations) || !candidate.stations.length) return
       const first = candidate.stations[0], startTime = timeToSec(first.departure || first.arrival || first.single); if (startTime < 0 || startTime < endTime) return
       if (normalizeStation(last.name) !== normalizeStation(first.name)) return
       if (last.track && first.track && String(last.track) !== String(first.track)) return
@@ -376,7 +389,10 @@ function assignOperations(trains) {
   })
   return groups
 }
-function analyzeOperations(trains) {
+// 併合元の列車は次の列車へ、分割先の列車は前の列車から、折返しとしてはつながない（相手は coupling.js が決めている）
+let joined = { mergedInto: new Map(), splitFrom: new Map() }
+function analyzeOperations(trains, match = { mergedInto: new Map(), splitFrom: new Map() }) {
+  joined = match
   trains.forEach(train => { nextTrainOf.delete(train); previousTrainOf.delete(train); train.nextTrainNo = ""; train.previousTrainNo = ""; train.operationSequence = null; train.operationLength = null; train.operationTurnback = null })
   const sortedTrains = [...trains].sort((a, b) => { const aFirst = a.stations?.[0], bFirst = b.stations?.[0]; return timeToSec(aFirst?.departure || aFirst?.arrival || aFirst?.single) - timeToSec(bFirst?.departure || bFirst?.arrival || bFirst?.single) })
   linkTrainsByOperation(sortedTrains); linkPhysicalTrains(sortedTrains); return assignOperations(sortedTrains)
@@ -467,7 +483,11 @@ function parseOud2(text, fileName = "") {
   }
   for (const trains of trainsByDia.values()) {
     linkCoupledContinuationTrains(trains)
-    analyzeOperations(trains)
+    const explicit = new Set(trains.filter(train => String(train.unyo || "").trim()))
+    const match = matchCouplings(trains, { timeToSec, normalizeStation })
+    analyzeOperations(trains, match)
+    assignCoupledUnits(trains, match, { nextTrainOf, previousTrainOf, explicit })
+    trains.forEach(train => { delete train.couplingEvents })
   }
   for (const diagram of result.diagrams) {
     const trains = trainsByDia.get(diagram.index) || []

@@ -138,6 +138,21 @@ function isSameDataset(a, b) {
   return !a?.datasetId || !b?.datasetId || String(a.datasetId) === String(b.datasetId)
 }
 
+// 分割・併合の相手（もとは同じ列車なので、その駅での待避や乗り換えの案内には出さない）
+function isCoupledPartner(current, other, stationName) {
+  const partners = [
+    ...(Array.isArray(current?.couplings) ? current.couplings : Object.values(current?.couplings || {})),
+    current?.joinsTrain,
+    current?.splitsTrain
+  ]
+  return partners.some(item =>
+    item &&
+    String(item.trainNo || "") === getTrainNumber(other) &&
+    (!item.direction || !other?.direction || item.direction === other.direction) &&
+    normalizeName(item.station) === normalizeName(stationName)
+  )
+}
+
 function makeRelation(kind, stationName, train) {
   return {
     kind,
@@ -179,6 +194,7 @@ export function getWaitAndConnectionRelations(currentTrain, trains = []) {
       ) continue
       if (!isSameDataset(currentTrain, otherTrain)) continue
       if (!isSameDirection(currentTrain, otherTrain)) continue
+      if (isCoupledPartner(currentTrain, otherTrain, stationName)) continue
 
       const otherStation = stationAt(otherTrain, stationName)
       if (!otherStation) continue

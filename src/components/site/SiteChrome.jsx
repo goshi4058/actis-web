@@ -1,6 +1,7 @@
 import { useEffect } from "react"
 import { Link } from "react-router-dom"
 import DiscordSymbol from "../brand/DiscordSymbol.jsx"
+import { useBizFont } from "../../utils/bizFont"
 import { useAuthUser } from "../shell/useAuthUser.js"
 import "../../pages/Landing.css"
 
@@ -32,6 +33,7 @@ const DEFAULT_NAV = [
 
 // トップページと同じ見た目のヘッダー・フッター（ツール・規約・お問い合わせ・アップデート履歴で共通）
 export default function SiteChrome({ children, className = "", nav = DEFAULT_NAV }) {
+  useBizFont()
   const { user, authChecked } = useAuthUser()
   const signedIn = authChecked && Boolean(user)
 

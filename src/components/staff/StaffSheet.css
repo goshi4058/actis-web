@@ -140,6 +140,12 @@
   color: var(--sf-ink);
 }
 
+.sf-car small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--sf-ink2);
+}
+
 .sf-label {
   font-size: 11.5px;
   color: var(--sf-ink2);
@@ -607,3 +613,26 @@
 .sf-edit-actions .is-primary { border-color: #1f5fae; background: #1f5fae; color: #fff; }
 .sf-tag.is-custom { border-style: dashed; }
 @media print { .sf-edit, .sf-edit-box { display: none; } }
+
+/* 分割・併合の相手の列車 */
+.sf-meta .sf-partner {
+  min-height: 0;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #1f5fae;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.sf-sheet.is-night .sf-meta .sf-partner {
+  color: #9cc4ff;
+}
+
+.sf-meta dd small {
+  font-size: 11.5px;
+  font-weight: 400;
+}

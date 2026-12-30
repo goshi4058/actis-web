@@ -4,7 +4,7 @@ import { get, ref } from "firebase/database"
 import { auth, database } from "../firebase/config"
 import { sharePath, useShare } from "../context/ShareContext"
 import { useDataset } from "../context/DatasetContext"
-import { readDatasetNode } from "./datasetStore"
+import { readDatasetSnapshot, readTrain } from "./datasetStore"
 
 // ページがダイヤのデータを読むときの窓口。
 // ふだんは users/{uid}/... を読み、共有ダイヤを見ているときは
@@ -68,9 +68,9 @@ export function useDataSource() {
         const user = await currentUser()
         if (!user) return null
         const datasetId = options.datasetId || selectedDatasetId
-        if ((subpath === "trains" || subpath === "lines") && datasetId) {
-          return snapshotOf(await readDatasetNode(user.uid, subpath, datasetId))
-        }
+        if (subpath === "trains" || subpath === "lines") return readDatasetSnapshot(user.uid, subpath, datasetId)
+        // "trains/{列車ID}"
+        if (subpath.startsWith("trains/")) return snapshotOf(await readTrain(user.uid, subpath.slice("trains/".length)))
         return get(ref(database, `users/${user.uid}/${subpath}`))
       },
     }

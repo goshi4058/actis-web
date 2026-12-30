@@ -12,6 +12,7 @@ import {
 import StaffCard from "../components/staff/StaffCard"
 import { useDataset } from "../context/DatasetContext"
 import { useDataSource } from "../data/dataSource"
+import { parseTrainId, trainNoKey } from "../utils/trainId"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
 
 
@@ -370,8 +371,10 @@ function Staff() {
   const source = useDataSource()
 
 
+  // /staff/:trainId（列車のID）と /staff/train/:trainNo（列車番号）
   const {
-    trainId
+    trainId,
+    trainNo: trainNoParam
   } =
     useParams()
 
@@ -383,6 +386,7 @@ function Staff() {
 
   const trainNo =
     searchParams.get("trainNo") ||
+    trainNoParam ||
     trainId ||
     ""
 
@@ -395,6 +399,8 @@ function Staff() {
   const rosterIdFromUrl =
     searchParams.get("rosterId") ||
     ""
+  // 向き（上り・下り）を番号の奇数・偶数から決めて作ったIDのとき。その向きになければ反対も探す
+  const anyDirection = Boolean(searchParams.get("anydir"))
   // 行路の何番目の項目か（同じ列車が行路に2回あるときに取り違えないため。前列車・次列車のボタンが付ける）
   const rosterItemFromUrl = searchParams.get("item") || ""
 
@@ -486,16 +492,19 @@ function Staff() {
             }
           }
 
-          if (!data && trainNo) {
+          // 列車のIDで開いて見つからないとき、向きを決めつけて作ったID（anydir）なら同じ番号の列車を探す。
+          // それ以外のIDは、別の列車を出してしまわないよう探さない
+          const idParts = parseTrainId(trainId)
+          const wantedKey = idParts ? (anyDirection ? idParts.numberKey : "") : trainNoKey(trainNo)
+          const searchDatasetId = datasetFromUrl || idParts?.datasetId || selectedDatasetId || ""
+
+          if (!data && wantedKey) {
             const snapshot =
-              await source.read("trains", { datasetId: datasetFromUrl || selectedDatasetId || "" })
+              await source.read("trains", { datasetId: searchDatasetId })
 
             if (snapshot.exists()) {
               const allTrains = snapshot.val() || {}
-              const wantedDataset =
-                datasetFromUrl || selectedDatasetId || ""
-
-              const wantedTrainNo = String(trainNo || "").trim()
+              const wantedDataset = searchDatasetId
 
               const candidates = Object.entries(allTrains)
                 .map(([id, value]) => ({ id, ...(value || {}) }))
@@ -510,7 +519,7 @@ function Staff() {
                   ).trim()
 
                   const sameTrainNo =
-                    itemTrainNo === wantedTrainNo
+                    trainNoKey(itemTrainNo) === wantedKey
 
                   const sameDataset =
                     !wantedDataset ||
@@ -521,7 +530,7 @@ function Staff() {
 
               data = candidates[0] || null
 
-              if (!data && wantedTrainNo) {
+              if (!data) {
                 const fallbackCandidates = Object.entries(allTrains)
                   .map(([id, value]) => ({ id, ...(value || {}) }))
                   .filter(item => {
@@ -534,7 +543,7 @@ function Staff() {
                       ""
                     ).trim()
 
-                    return itemTrainNo === wantedTrainNo
+                    return trainNoKey(itemTrainNo) === wantedKey
                   })
 
                 if (fallbackCandidates.length === 1) {
@@ -1006,7 +1015,7 @@ function Staff() {
 
     }
 
-  }, [trainId, trainNo, datasetFromUrl, rosterIdFromUrl, rosterItemFromUrl, selectedDatasetId, source])
+  }, [trainId, trainNo, anyDirection, datasetFromUrl, rosterIdFromUrl, rosterItemFromUrl, selectedDatasetId, source])
 
 
   if (

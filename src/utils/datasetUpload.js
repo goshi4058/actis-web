@@ -2,6 +2,9 @@
 import { ref, update } from "firebase/database"
 import { database } from "../firebase/config"
 import { pickDiagram } from "../parser/oud2Parser"
+import { dropUnused, packTrain } from "../data/trainCodec"
+import { canSavePacked } from "../data/storageFormat"
+import { trainIdOf } from "./trainId"
 import { clearDatasetCache, readDatasetNode, slimFiles } from "../data/datasetStore"
 
 // アップロードの単位（ファイル × ダイヤ）を作る
@@ -111,7 +114,7 @@ export function missingRosterTrains(plan) {
     for (const unit of entry.units) {
       for (const direction of ["Kudari", "Nobori"]) {
         for (const train of unit.data?.trains?.[direction] || []) {
-          if (train?.trainNo) ids.add(`${entry.datasetId}_${direction}_${train.trainNo}`)
+          if (train?.trainNo) ids.add(trainIdOf(entry.datasetId, direction, train.trainNo))
         }
       }
     }
@@ -163,15 +166,18 @@ export function buildShareRefresh(uid, shareId, entry, writes, now) {
 
 // 1つのデータセット分の書き込み内容を作る
 // overwrite: 既存のデータセットに上書きするとき true。名前・作成日時・行路・共有などは残し、ダイヤの中身だけ入れ替える
-export function buildDatasetWrites(uid, datasetId, datasets, meta, now, overwrite = false) {
+// packed: 列車を短い形（trainCodec.js）にする
+export function buildDatasetWrites(uid, datasetId, datasets, meta, now, overwrite = false, packed = canSavePacked()) {
   const updates = {}
   let trainCount = 0
 
   for (const dataset of datasets) {
+    const railwayName = dataset?.railwayName || dataset?.fileName || "路線"
+    const lineKey = `${datasetId}_` + String(railwayName).replace(/[.#$/[\]]/g, "_")
     for (const direction of ["Kudari", "Nobori"]) {
       for (const train of dataset?.trains?.[direction] || []) {
         if (!train?.trainNo) continue
-        const trainId = `${datasetId}_${direction}_${train.trainNo}`
+        const trainId = trainIdOf(datasetId, direction, train.trainNo)
         const trainForFirebase = {
           ...train,
           trainId,
@@ -188,13 +194,11 @@ export function buildDatasetWrites(uid, datasetId, datasets, meta, now, overwrit
         // 循環参照防止
         delete trainForFirebase.nextTrain
         delete trainForFirebase.previousTrain
-        updates[`users/${uid}/trains/${trainId}`] = trainForFirebase
+        updates[`users/${uid}/trains/${trainId}`] = packed ? packTrain(trainForFirebase, lineKey, dataset?.stations) : dropUnused(trainForFirebase)
         trainCount++
       }
     }
 
-    const railwayName = dataset?.railwayName || dataset?.fileName || "路線"
-    const lineKey = `${datasetId}_` + String(railwayName).replace(/[.#$/[\]]/g, "_")
     updates[`users/${uid}/lines/${lineKey}`] = {
       name: railwayName,
       fileName: dataset?.fileName || "",
@@ -379,7 +383,7 @@ export async function overwriteDiff(uid, plan) {
   const result = []
   for (const entry of plan) {
     const label = entry.meta?.diaName || entry.existing?.diaName || entry.existing?.name || "ダイヤ"
-    const built = buildDatasetWrites(uid, entry.datasetId, entry.units.map(unit => unit.data), {}, 0, Boolean(entry.existing))
+    const built = buildDatasetWrites(uid, entry.datasetId, entry.units.map(unit => unit.data), {}, 0, Boolean(entry.existing), false)
     const prefix = `users/${uid}/trains/`
     const next = new Map()
     Object.entries(built.updates).forEach(([path, value]) => {

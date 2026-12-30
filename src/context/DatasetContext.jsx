@@ -254,6 +254,21 @@ export function DatasetProvider({ children }) {
   }
 
 
+  // 保存した項目だけを手元の一覧にも入れる（設定を1つ変えるたびに一覧を全部読み直さないように）。
+  // field は "boardSettings" や "staffNotes/{キー}" のようなパス
+  const patchDataset = (ids, field, value) => {
+    const targets = new Set(ids)
+    const [head, tail] = field.split("/")
+    setDatasets(current => current.map(item => {
+      if (!targets.has(item.id)) return item
+      if (!tail) return { ...item, [head]: value }
+      const next = { ...(item[head] || {}), [tail]: value }
+      if (value === null || value === undefined) delete next[tail]
+      return { ...item, [head]: next }
+    }))
+  }
+
+
   // ログイン中の人が変わるたびに読み直す。
   // 以前は最初に開いたときの1回だけだったので、ログインした直後は「ダイヤなし」のまま、
   // ログアウトしたあとは前の人のダイヤが（再読み込みするまで）残っていた
@@ -316,6 +331,7 @@ export function DatasetProvider({ children }) {
         selectedDatasetId,
         setSelectedDatasetId,
         reloadDatasets,
+        patchDataset,
         loading,
         error
       }),
