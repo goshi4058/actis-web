@@ -444,11 +444,11 @@ export default function DepartureBoard(){
   const guideText=x=>{
     // ご案内の文を、表示の設定の順番で並べる
     const hasRelation = x.relations.waitParts.length > 0 || x.relations.connectionParts.length > 0
-    // 途中で分かれる列車は、分割の案内と停車駅を1つの文（行先別の停車駅）にする。どちらかを出さない設定なら別々のまま
+    // 途中で分かれる列車は、分割の案内と停車駅を1つの文（行先別の停車駅）にする。乗り間違いにかかわるので、分割・連結の位置に出す。どちらかを出さない設定なら別々のまま
     const isOn = key => guide.order.some(item => item.key === key && item.on)
     const splitStops = isOn("stops") && isOn("coupling") ? x.splitStops : ""
     const parts = guide.order.filter(item => item.on).map(item => {
-      if (item.key === "stops" && splitStops) return <span key="stops">{splitStops}</span>
+      if (item.key === "stops" && splitStops) return null
       if (item.key === "stops") return x.msg && (!guide.stopsOnlyAlone || !hasRelation) ? <span key="stops">{x.msg}</span> : null
       if (item.key === "change") {
         const changes = x.nonRevenue ? [] : (x.run.changes || [])
@@ -469,14 +469,14 @@ export default function DepartureBoard(){
           if (group) group.push(change)
           else groups.push([change])
         }
-        return groups.length > 0 ? (
+        return groups.length > 0 || splitStops ? (
           <span key="coupling">{groups.map(group => fillText({ branch: tpl.split, cut: tpl.cut, join: tpl.join }[group[0].mode], {
             駅: group[0].station === station ? tpl.here : group[0].station,
             行先: `${x.dest}行き`,
             分割先: [...new Set(group.map(change => `${change.end}行き`))].join("と"),
             始発: [...new Set(group.map(change => change.end))].join("と"),
             両数: countOf(group.flatMap(change => change.units)) ? `${countOf(group.flatMap(change => change.units))}両` : "一部の車両",
-          })).join("")}</span>
+          })).join("")}{groups.length > 0 && splitStops ? guide.joiner : ""}{splitStops}</span>
         ) : null
       }
       if (item.key === "through") return x.through.length > 0 ? <span key="through">{fillText(tpl.through, { 路線: x.through.join("・") })}</span> : null
