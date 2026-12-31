@@ -16,6 +16,7 @@ import { BADGE_NEAR_BLACK, NON_REVENUE, badgeLuminance, badgeText, color, destin
 import "./DepartureBoard.css"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
 import { physicalTrains, throughIndex, throughTrain, withFinalEnds } from "../utils/throughTrain"
+import { futureStops, isStop, splitStopsText } from "../utils/stopText"
 import { buildSegments, departureRowIndex, headingOf, lineOfTrain } from "../utils/branchLines"
 import { hiddenStations, isHiddenStation, passengerTrain, stationSettingsOf } from "../utils/passengerStations"
 import { routeInfo, routeMapOf, routesOf, terminalTransfers } from "../utils/boardRoutes"
@@ -90,67 +91,8 @@ const relationMessage=(train,trains,fromIndex=0)=>{
   }))
   return {waitParts,connectionParts}
 }
-const isStop=s=>{
-  if(!s)return false;
-  if(s.isPass===true)return false;
-  const type=String(s.stopType??"1");
-  if(type==="0"||type==="2"||type==="3")return false;
-  return Boolean(s.arrival||s.departure||s.single);
-}
-const isRouteStation=s=>{
-  if(!s)return false;
-  const type=String(s.stopType??"1");
-  return type!=="0"&&type!=="3";
-}
 const nextMessage=(t,n,rowIndex=-1,tpl=DEFAULT_TEMPLATES)=>{
-  const guide=Array.isArray(t?.stopGuide)?t.stopGuide:[]
-  const route=Array.isArray(t?.stations)?t.stations:[]
-  if(!guide.length)return""
-
-  // 発車標で選択している駅を「列車の実際の駅順」から特定する。
-  // stopGuide側の同名駅を単純にfindIndexすると、途中駅で案内の起点が
-  // ずれる可能性があるため、まず列車のstationsを基準にする。
-  // 分岐駅（同じ駅が2行ある）では、発車する行（rowIndex）を使う。
-  let stationIndex=rowIndex>=0?rowIndex:route.findIndex(s=>match(s,n))
-  let guideIndex=-1
-
-  // stopGuide は OUD2 の行の順（rawIndex）なので、発車する行の rawIndex がそのまま位置になる
-  const rawIndex=Number(route[stationIndex]?.rawIndex)
-  if(stationIndex>=0&&Number.isInteger(rawIndex)&&match(guide[rawIndex],n)){
-    guideIndex=rawIndex
-  }else if(stationIndex>=0){
-    // stopGuideとstationsが同じ駅順で対応している場合は、その位置を優先。
-    if(stationIndex<guide.length && match(guide[stationIndex],n)){
-      guideIndex=stationIndex
-    }else{
-      // 対応位置がずれるデータでは、現在駅より前の候補を除外して検索する。
-      guideIndex=guide.findIndex((s,i)=>i>=stationIndex&&match(s,n))
-    }
-  }
-
-  if(guideIndex<0){
-    guideIndex=guide.findIndex(s=>match(s,n))
-  }
-  if(guideIndex<0)return""
-
-  // 現在駅より前の駅は案内対象に絶対に含めない。
-  let endIndex=-1
-  for(let j=guide.length-1;j>guideIndex;j--){
-    if(isRouteStation(guide[j])){endIndex=j;break}
-  }
-  if(endIndex<=guideIndex)return""
-
-  // 走らない行（支線の別の区間など）を除き、分岐駅の2行（同じ駅名が続く）は1駅にまとめる
-  const future=[]
-  for(const item of guide.slice(guideIndex+1,endIndex+1)){
-    if(!isRouteStation(item))continue
-    const previous=future.length?future[future.length-1]:{name:n}
-    if(match(previous,item.name)||match(item,previous.name)){
-      if(future.length&&isStop(item)&&!isStop(previous))future[future.length-1]=item
-      continue
-    }
-    future.push(item)
-  }
+  const future=futureStops(t,n,rowIndex)
   if(!future.length)return""
   const stopFlags=future.map(isStop)
   const stopCount=stopFlags.filter(Boolean).length
@@ -334,7 +276,9 @@ export default function DepartureBoard(){
   const run=useMemo(()=>{
     const index=throughIndex(trains)
     const map=new Map(board.map((t,i)=>[t,isNonRevenue(t)?t:passengerTrain(withFinalEnds(throughTrain(trains[i],index),index),hidden)]))
-    return{map,others:physicalTrains(trains,index).map(t=>passengerTrain(t,hidden))}
+    // 分割先の列車を番号から引く（行先別の停車駅の案内用）
+    const byNo=new Map([...map].map(([t,whole])=>[`${t.direction}/${t.trainNo}`,whole]))
+    return{map,find:item=>byNo.get(`${item.direction}/${item.trainNo}`),others:physicalTrains(trains,index).map(t=>passengerTrain(t,hidden))}
   },[trains,board,hidden])
 
   // 支線（分岐駅）: 路線ごとに区間（本線・各支線）を求めておく
@@ -437,7 +381,7 @@ export default function DepartureBoard(){
     return t?routeAt(t,departureRowIndex(t,s=>match(s,name))).route:""
   }
   const guideOf=x=>{
-    if(x.nonRevenue)return{msg:"",relations:{waitParts:[],connectionParts:[]},terminalParts:[],through:[]}
+    if(x.nonRevenue)return{msg:"",splitStops:"",relations:{waitParts:[],connectionParts:[]},terminalParts:[],through:[]}
     const key=(x.t.id||x.t.trainNo)+"@"+x.rowIndex
     const {map}=guideCache
     if(!map.has(key)){
@@ -454,7 +398,7 @@ export default function DepartureBoard(){
         time:fmt(item.time),
         route:routeAt(item.train,item.rowIndex).route
       }))
-      map.set(key,{msg:nextMessage(x.run,guideCache.station,x.rowIndex,guideCache.tpl),relations,terminalParts,through:routeAt(x.run,x.rowIndex).through})
+      map.set(key,{splitStops:splitStopsText(x.run,x.rowIndex,guideCache.tpl,run.find),msg:nextMessage(x.run,guideCache.station,x.rowIndex,guideCache.tpl),relations,terminalParts,through:routeAt(x.run,x.rowIndex).through})
     }
     return map.get(key)
   }
@@ -500,7 +444,11 @@ export default function DepartureBoard(){
   const guideText=x=>{
     // ご案内の文を、表示の設定の順番で並べる
     const hasRelation = x.relations.waitParts.length > 0 || x.relations.connectionParts.length > 0
+    // 途中で分かれる列車は、分割の案内と停車駅を1つの文（行先別の停車駅）にする。どちらかを出さない設定なら別々のまま
+    const isOn = key => guide.order.some(item => item.key === key && item.on)
+    const splitStops = isOn("stops") && isOn("coupling") ? x.splitStops : ""
     const parts = guide.order.filter(item => item.on).map(item => {
+      if (item.key === "stops" && splitStops) return <span key="stops">{splitStops}</span>
       if (item.key === "stops") return x.msg && (!guide.stopsOnlyAlone || !hasRelation) ? <span key="stops">{x.msg}</span> : null
       if (item.key === "change") {
         const changes = x.nonRevenue ? [] : (x.run.changes || [])
@@ -512,6 +460,7 @@ export default function DepartureBoard(){
       }
       if (item.key === "coupling") {
         const changes = x.nonRevenue ? [] : passengerCouplings(x.run, x.t.stations?.[x.rowIndex]?.rawIndex)
+          .filter(change => !splitStops || change.mode !== "branch")
         const countOf = units => (cars ? carsOfUnits(units, carsOf) : null)
         // 同じ駅で3つ以上に分かれる・2本以上を連結するときは、1つの文にまとめる
         const groups = []
