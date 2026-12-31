@@ -13,7 +13,7 @@ import { flapDeck, flapFramesOf } from "../utils/flapFrames"
 import { BADGE_NEAR_BLACK, NON_REVENUE, badgeLuminance, badgeText, color, destination, flapTypeStyles, isNonRevenue, typeColor } from "../utils/boardColor"
 import "./DepartureBoard.css"
 import { getWaitAndConnectionRelations } from "../utils/trainRelations"
-import { physicalTrains, throughIndex, throughTrain, throughUnitsAt, withFinalEnds } from "../utils/throughTrain"
+import { physicalTrains, throughIndex, throughTrain, withFinalEnds } from "../utils/throughTrain"
 import { buildSegments, departureRowIndex, headingOf, lineOfTrain } from "../utils/branchLines"
 import { hiddenStations, isHiddenStation, passengerTrain, stationSettingsOf } from "../utils/passengerStations"
 import { routeInfo, routeMapOf, routesOf, terminalTransfers } from "../utils/boardRoutes"
@@ -502,7 +502,6 @@ export default function DepartureBoard(){
       if (item.key === "coupling") {
         const changes = x.nonRevenue ? [] : passengerCouplings(x.run, x.t.stations?.[x.rowIndex]?.rawIndex)
         const countOf = units => (cars ? carsOfUnits(units, carsOf) : null)
-        const withCars = (end, units) => `${end}行き${countOf(units) ? `（${countOf(units)}両）` : ""}`
         // 同じ駅で3つ以上に分かれる・2本以上を連結するときは、1つの文にまとめる
         const groups = []
         for (const change of changes) {
@@ -513,8 +512,8 @@ export default function DepartureBoard(){
         return groups.length > 0 ? (
           <span key="coupling">{groups.map(group => fillText({ branch: tpl.split, cut: tpl.cut, join: tpl.join }[group[0].mode], {
             駅: group[0].station === station ? tpl.here : group[0].station,
-            行先: withCars(x.dest, throughUnitsAt(x.run, group[0].rawIndex)),
-            分割先: group.map(change => withCars(change.end, change.units)).join("と"),
+            行先: `${x.dest}行き`,
+            分割先: [...new Set(group.map(change => `${change.end}行き`))].join("と"),
             始発: [...new Set(group.map(change => change.end))].join("と"),
             両数: countOf(group.flatMap(change => change.units)) ? `${countOf(group.flatMap(change => change.units))}両` : "一部の車両",
           })).join("")}</span>
