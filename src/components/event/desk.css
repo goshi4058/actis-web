@@ -52,3 +52,5 @@
 .desk .ax-table-wrap { min-width: 0; overflow-x: auto; }
 .desk .event-control { grid-template-columns: minmax(0, 1fr); }
 .desk-alarm .ax-table { table-layout: auto; }
+/* 見出しの固定は、横に動く枠の中では1行目に重なるので使わない */
+.desk .ax-table th { position: static; }
