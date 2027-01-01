@@ -93,7 +93,7 @@ function LegTable({ leg, delay, position }) {
  * 乗務員の画面の中身。乗務員画面と、最前面の小窓（compact）で同じものを使う。
  * run は useEventRun() の戻り値、legs は担当の列車、muted は警報音を止めた防護無線のID
  */
-function CrewView({ run, legs, compact = false, timerWindow = window, muted, onMute, children = null }) {
+function CrewView({ run, legs, compact = false, dark = false, timerWindow = window, muted, onMute, children = null }) {
   const sec = useDiaSec(timerWindow)
   const [tab, setTab] = useState("run")
   const [busy, setBusy] = useState(false)
@@ -154,7 +154,7 @@ function CrewView({ run, legs, compact = false, timerWindow = window, muted, onM
 
   if (alarm) {
     return (
-      <div className={`crew ${compact ? "is-compact" : ""}`}>
+      <div className={`crew ${compact ? "is-compact" : ""} ${dark ? "is-dark" : ""}`}>
         <AlarmView
           alarm={alarm}
           sec={sec}
@@ -178,7 +178,7 @@ function CrewView({ run, legs, compact = false, timerWindow = window, muted, onM
   const showNotice = compact && unread.length > 0
 
   return (
-    <div className={`crew ${compact ? "is-compact" : ""}`}>
+    <div className={`crew ${compact ? "is-compact" : ""} ${dark ? "is-dark" : ""}`}>
       <header className="crew-head">
         <time>{formatDia(sec ?? NaN)}</time>
         {leg && <span className={`crew-state ${delayMinutes(delay) ? "is-late" : ""}`}>{delayText(delay)}</span>}

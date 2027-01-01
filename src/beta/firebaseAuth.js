@@ -29,6 +29,8 @@ function loadInitialUser() {
   try {
     // タブごとに別のアカウントで試せるように、このタブで選んだものを先に見る（指令と乗務員を並べるときなど）
     const saved = sessionStorage.getItem(STORAGE_KEY) || localStorage.getItem(STORAGE_KEY)
+    // 開いたときのアカウントをこのタブに覚える（ほかのタブで切り替えたあと読み直しても、変わらないように）
+    sessionStorage.setItem(STORAGE_KEY, saved || JSON.stringify(BETA_ACCOUNTS[0]))
     if (saved === "signed-out") return null
     if (saved) return makeUser(JSON.parse(saved))
   } catch {

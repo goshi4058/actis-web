@@ -8,6 +8,7 @@ import { useEventRun } from "../event/useDesk"
 import { formatDia } from "../event/eventClock"
 import { delayMinutes, destinationOf, timelineOf, trainKeyOf, typeOf } from "../event/runState"
 import { HALF, betweenY, placeTrain, tidLayout } from "../event/tidLayout"
+import { useDarkView } from "../components/event/useDarkView"
 import "../components/event/tid.css"
 
 const WIDTH = 92, HEIGHT = 34
@@ -64,13 +65,14 @@ function EventTid() {
   const { data } = useShare()
   const sec = useDiaSec()
   const { eventId, meta, clock, isOwner, trains, delays, desk } = run
+  const [dark, toggleDark] = useDarkView()
   const [editing, setEditing] = useState(false)
   const [error, setError] = useState("")
 
   const lines = useMemo(() => Object.values(data?.lines || {}).filter(line => line?.stations?.length > 1), [data])
   const layout = useMemo(() => tidLayout(lines, trains), [lines, trains])
   const items = useMemo(() => trains.map(train => ({ key: trainKeyOf(train), train, line: timelineOf(train, meta) })).filter(item => item.line.length > 1), [trains, meta])
-  if (!meta || !clock) return <div className="tid-page"><p className="tid-empty">読み込み中…</p></div>
+  if (!meta || !clock) return <div className={`tid-page ${dark ? "is-dark" : ""}`}><p className="tid-empty">読み込み中…</p></div>
 
   const single = meta.tidSingle || {}
   const toggle = (key, on) => {
@@ -93,12 +95,13 @@ function EventTid() {
   const alarmTrains = new Set(alarms.map(alarm => alarm.trainNo).filter(Boolean))
 
   return (
-    <div className="tid-page">
+    <div className={`tid-page ${dark ? "is-dark" : ""}`}>
       <header className="tid-head">
         <div><h1>{meta.title}</h1><p>位置はダイヤと乗務員の報告からの推定です。線路は簡略図です。</p></div>
         <ul aria-label="色の意味"><li className="is-ok">定時</li><li className="is-late">遅れ</li></ul>
         <nav>
           {isOwner && <button type="button" aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? "設定を終える" : "単線・複線の設定"}</button>}
+          <button type="button" onClick={toggleDark}>{dark ? "白い画面" : "暗い画面"}</button>
           <button type="button" onClick={() => document.documentElement.requestFullscreen?.()}>全画面</button>
           <Link to={eventPath(eventId)}>運転会のページ</Link>
         </nav>

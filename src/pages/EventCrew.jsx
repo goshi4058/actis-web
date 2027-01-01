@@ -7,6 +7,7 @@ import { useEventRun } from "../event/useDesk"
 import { isNoticeFor } from "../event/runState"
 import { rememberReturnPath } from "../utils/returnPath"
 import CrewView from "../components/event/CrewView.jsx"
+import { useDarkView } from "../components/event/useDarkView"
 import { canPin, useMiniWindow } from "../components/event/useMiniWindow"
 import "../components/event/crew.css"
 
@@ -53,6 +54,7 @@ function useCrewSound({ desk, uid, rosterIds, on }) {
 function EventCrew() {
   const run = useEventRun()
   const { eventId, meta, user, uid, mine, desk } = run
+  const [dark, toggleDark] = useDarkView()
   const [started, setStarted] = useState(false)
   const [error, setError] = useState("")
   const legs = useMemo(() => mine.flatMap(duty => duty.legs).sort((a, b) => a.line[0].dep - b.line[0].dep), [mine])
@@ -71,7 +73,7 @@ function EventCrew() {
 
   if (!user || !mine.length) {
     return (
-      <div className="crew-gate">
+      <div className={`crew-gate ${dark ? "is-dark" : ""}`}>
         <h1>乗務員画面</h1>
         {!user ? (
           <>
@@ -86,7 +88,7 @@ function EventCrew() {
 
   if (!started) {
     return (
-      <div className="crew-gate">
+      <div className={`crew-gate ${dark ? "is-dark" : ""}`}>
         <h1>{meta?.title}</h1>
         <p><b>{mine.map(duty => duty.rosterName).join("・")}</b> / {legs.length}本</p>
         <p>防護無線を受けると警報音が鳴ります。音量を確かめてください。</p>
@@ -96,13 +98,14 @@ function EventCrew() {
     )
   }
 
-  const view = { run, legs, muted, onMute: mute }
+  const view = { dark, run, legs, muted, onMute: mute }
   return (
-    <div className="crew-page">
+    <div className={`crew-page ${dark ? "is-dark" : ""}`}>
       <CrewView {...view}>
         <footer className="crew-foot">
           <button type="button" onClick={mini ? close : openMini}>{mini ? "小窓を閉じる" : canPin() ? "最前面の小窓を開く" : "小窓を開く"}</button>
-          <Link to={eventPath(eventId)}>運転会のページ</Link>
+          <button type="button" onClick={toggleDark}>{dark ? "白い画面" : "暗い画面"}</button>
+          <Link to={eventPath(eventId)}>運転会へ</Link>
         </footer>
         {error && <p className="crew-error" role="alert">{error}</p>}
       </CrewView>
