@@ -186,8 +186,8 @@ function CrewView({ run, legs, compact = false, timerWindow = window, muted, onM
               <div className="crew-train">
                 <span className="crew-type" style={leg.train.trainTypeColor ? { borderColor: "currentColor" } : undefined}>{typeOf(leg.train)}</span>
                 <h1>{leg.train.trainNo}</h1>
-                <span>{destinationOf(leg.train)} ゆき{leg.deadhead ? "（便乗）" : ""}</span>
-                {!compact && <small>{rosterOf(leg)?.rosterName}{leg.train.unyo ? ` / ${leg.train.unyo}運用` : ""}</small>}
+                <span>{destinationOf(leg.train)} ゆき{leg.coupled ? "（併結）" : leg.deadhead ? "（便乗）" : ""}</span>
+                {!compact && <small>{rosterOf(leg)?.rosterName}{leg.train.unyo && run.unitWord === "行路" ? ` / ${leg.train.unyo}運用` : ""}</small>}
               </div>
               {next && (
                 <section className="crew-next">

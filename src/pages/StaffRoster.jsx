@@ -211,8 +211,10 @@ function StaffRoster() {
                           <div className="staff-roster-train-title">
                             <strong>{train.trainNo || item.trainNo || "—"}</strong>
                             <span>{train.typeShort || train.type || "—"}</span>
+                            {/* 運転しない列車（つながっているだけ・客として乗る） */}
+                            {item.deadhead && <span>{item.coupled ? "併結" : "便乗"}</span>}
                           </div>
-                          <div>{firstStation(train)} → {lastStation(train)}</div>
+                          <div>{firstStation(train)} → {lastStation(train)}{item.coupled || item.endDutyStation || item.startDutyStation ? `（担当 ${item.startDutyStation || firstStation(train)}〜${item.endDutyStation || lastStation(train)}）` : ""}</div>
                         </div>
                         <span className="staff-roster-arrow">›</span>
                       </button>

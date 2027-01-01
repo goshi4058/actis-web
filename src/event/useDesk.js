@@ -59,5 +59,6 @@ export function useEventRun() {
   })).sort((a, b) => a.rosterName.localeCompare(b.rosterName, "ja", { numeric: true })), [data, people.assignments, meta])
   const mine = useMemo(() => duties.filter(duty => uid && duty.uid === uid), [duties, uid])
   const name = people.mine?.name || (event.isOwner ? "主催者" : "指令")
-  return { ...event, user, uid, name, people, member, desk, trains, delays, duties, mine }
+  const unitWord = data?.rostersByUnit ? "運用" : "行路"
+  return { ...event, unitWord, user, uid, name, people, member, desk, trains, delays, duties, mine }
 }

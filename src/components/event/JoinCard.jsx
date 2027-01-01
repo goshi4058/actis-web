@@ -129,7 +129,7 @@ function ChooseList({ rosters, assignments, uid, application, busy, onChoose }) 
 }
 
 // 参加する人の画面: 申請・申請の状態・自分の担当
-function JoinCard({ people, rosters }) {
+function JoinCard({ people, rosters, unitWord }) {
   const { eventId, meta, clock, isOwner, isDispatcher } = useEvent()
   const { user, authChecked } = useAuthUser()
   const [editing, setEditing] = useState(false)
@@ -165,7 +165,7 @@ function JoinCard({ people, rosters }) {
   }
   const submit = form => run(() => submitApplication({ eventId, meta, uid, form, previous: mine }))
   const withdraw = () => {
-    if (window.confirm("参加を辞退しますか？\n担当の行路があれば空きに戻ります。")) {
+    if (window.confirm("参加を辞退しますか？\n担当があれば空きに戻ります。")) {
       run(() => withdrawApplication({ eventId, uid, application: mine, rosterIds: myRosters.map(roster => roster.id) }))
     }
   }
@@ -205,12 +205,12 @@ function JoinCard({ people, rosters }) {
           <p className="event-join-state">{myRosters.length || isDispatcher ? "担当が決まりました" : "申請を受け付けました"}</p>
           {isDispatcher && <p className="event-hint">あなたは指令です。</p>}
           {!myRosters.length && !isDispatcher && (
-            <p className="event-hint">{methods.choose && !closed ? "下から行路を選んでください。" : "担当が決まると、サイトの右下でお知らせします。"}</p>
+            <p className="event-hint">{methods.choose && !closed ? `下から${unitWord}を選んでください。` : "担当が決まると、サイトの右下でお知らせします。"}</p>
           )}
         </div>
         {myRosters.map(roster => (
           <div className="event-mine" key={roster.id}>
-            <span><b>{roster.name}</b><small>{roster.missing ? "この行路は今のダイヤにありません。主催者に確認してください" : `${rosterTime(roster)} / ${roster.trainCount}本 / ${roster.startStation}から`}</small></span>
+            <span><b>{roster.name}</b><small>{roster.missing ? "この担当は今のダイヤにありません。主催者に確認してください" : `${rosterTime(roster)} / ${roster.trainCount}本 / ${roster.startStation}から`}</small></span>
             {!roster.missing && <Link className="ax-btn primary" to={eventPath(eventId, "/crew")}>乗務員画面を開く</Link>}
             {!roster.missing && <Link className="ax-btn" to={`${eventPath(eventId, "/staff")}?roster=${encodeURIComponent(roster.id)}`}>スタフを開く</Link>}
             {methods.choose && !closed && <button type="button" className="ax-btn" disabled={busy} onClick={() => release(roster)}>選び直す</button>}

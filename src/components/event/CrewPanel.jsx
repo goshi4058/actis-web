@@ -13,7 +13,7 @@ function toLocalInput(value) {
 }
 
 // 主催者・指令の画面: 受付の設定、行路の担当、申請の一覧
-function CrewPanel({ people, rosters }) {
+function CrewPanel({ people, rosters, unitWord }) {
   const { eventId, meta, isOwner } = useEvent()
   const { applications, assignments, dispatchers } = people
   // 確定前の変更だけを持つ { 行路ID: uid（空は担当なし） }。ほかの行路は届いた最新のまま
@@ -54,7 +54,7 @@ function CrewPanel({ people, rosters }) {
     const plan = proposeAssignments(rosters, applications, decided)
     const count = Object.keys(plan).length
     setDraft({ ...draft, ...plan })
-    setMessage(count ? `${count}行路の案を入れました。確かめてから確定してください。` : "新しく割り当てられる人がいませんでした。")
+    setMessage(count ? `${count}${unitWord}の案を入れました。確かめてから確定してください。` : "新しく割り当てられる人がいませんでした。")
   }
   const save = async () => {
     const saved = await run(
@@ -81,15 +81,15 @@ function CrewPanel({ people, rosters }) {
   return (
     <section className="ax-card event-card" id="crew">
       <div className="ax-card-head">
-        <h2>参加者と行路</h2>
-        <span className="sub">申請 {active.length}人 / {rosters.length}行路{emptyCount ? `（空き ${emptyCount}）` : ""}</span>
+        <h2>参加者と{unitWord}</h2>
+        <span className="sub">申請 {active.length}人 / {rosters.length}{unitWord}{emptyCount ? `（空き ${emptyCount}）` : ""}</span>
       </div>
       <div className="ax-card-body event-control">
         {error && <p className="event-error" role="alert">{error}</p>}
 
         {isOwner && (
           <>
-            <MethodsField value={methods} disabled={busy} onChange={value => run(() => writeMethods(eventId, value), "行路の決め方を変えました")} />
+            <MethodsField unitWord={unitWord} value={methods} disabled={busy} onChange={value => run(() => writeMethods(eventId, value), "担当の決め方を変えました")} />
             <div className="event-row">
               <label className="event-check">
                 <input type="checkbox" checked={recruit.open === true} disabled={busy} onChange={event => run(() => writeRecruit(eventId, { ...recruit, open: event.target.checked }), event.target.checked ? "参加の受付を始めました" : "参加の受付を止めました")} />
@@ -114,13 +114,13 @@ function CrewPanel({ people, rosters }) {
         )}
 
         {!rosters.length ? (
-          <p className="event-hint">このダイヤには行路がありません。元のダイヤで行路を組み立てて「ダイヤを取り込み直す」と、担当を決められます。</p>
+          <p className="event-hint">このダイヤには、割り当てられる列車がありません。</p>
         ) : (
           <>
             {methods.apply && (
               <div className="event-row">
                 <button type="button" className="ax-btn" disabled={busy || !active.length || !emptyCount} onClick={propose}>申請から割り当て案を作る</button>
-                <span className="event-hint">空いている行路に、希望・参加できる時間・申請順から入れます。</span>
+                <span className="event-hint">空いている{unitWord}に、希望・参加できる時間・申請順から入れます。</span>
               </div>
             )}
             <ul className="event-rosters">
@@ -147,14 +147,14 @@ function CrewPanel({ people, rosters }) {
               })}
               {orphans.map(([id, item]) => (
                 <li key={id}>
-                  <span><b>{item.rosterName}</b><small><em>今のダイヤにない行路です</em></small></span>
+                  <span><b>{item.rosterName}</b><small><em>今のダイヤにない担当です</em></small></span>
                   <span className="event-holder">{item.name}<button type="button" className="ax-btn" disabled={busy} onClick={() => clear({ id, name: item.rosterName })}>外す</button></span>
                 </li>
               ))}
             </ul>
             {changes.length > 0 && (
               <div className="event-row event-save">
-                <button type="button" className="ax-btn primary" disabled={busy} onClick={save}>{changes.length}行路の変更を確定して知らせる</button>
+                <button type="button" className="ax-btn primary" disabled={busy} onClick={save}>{changes.length}{unitWord}の変更を確定して知らせる</button>
                 <button type="button" className="ax-btn" disabled={busy} onClick={() => { setDraft({}); setMessage("") }}>変更を取り消す</button>
               </div>
             )}
@@ -179,7 +179,7 @@ function CrewPanel({ people, rosters }) {
                     <small>
                       希望: {ROLES[person.role] || "乗務員"}
                       {methods.apply && ` / ${availableText(person)}`}
-                      {methods.apply && person.role !== "dispatcher" && ` / ${person.wishes.map(id => rosters.find(roster => roster.id === id)?.name).filter(Boolean).join(" → ") || "行路はおまかせ"}`}
+                      {methods.apply && person.role !== "dispatcher" && ` / ${person.wishes.map(id => rosters.find(roster => roster.id === id)?.name).filter(Boolean).join(" → ") || `${unitWord}はおまかせ`}`}
                       {person.roblox && ` / Roblox: ${person.roblox}`}
                       {person.discord && ` / Discord: ${person.discord}`}
                     </small>

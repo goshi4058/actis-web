@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom"
 import { get, ref } from "firebase/database"
 import { database } from "../firebase/config"
 import { unpackTrains } from "../data/trainCodec"
+import { hasRosters, unitRosters } from "../event/unitRosters"
 import DatasetContext, { useDataset } from "./DatasetContext"
 
 // 共有ダイヤ（/share/:shareId 以下）を見ているあいだの状態。
@@ -103,7 +104,15 @@ export function ShareProvider({ children }) {
           return
         }
         const data = snapshot.val()
-        setState({ id: shareId, data: { ...data, trains: unpackTrains(data?.trains, data?.lines) }, loading: false, error: "" })
+        const trains = unpackTrains(data?.trains, data?.lines)
+        // 運転会で行路がなければ、運用ごとの担当を行路の代わりにする
+        const byUnit = Boolean(eventId) && !hasRosters(data?.crewRosters)
+        setState({
+          id: shareId,
+          data: { ...data, trains, ...(byUnit ? { crewRosters: unitRosters(trains), rostersByUnit: true } : {}) },
+          loading: false,
+          error: "",
+        })
       })
       .catch(error => {
         console.error("Shared dataset load error:", error)

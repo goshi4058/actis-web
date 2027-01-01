@@ -52,6 +52,8 @@ function EventHome() {
   const { user } = useAuthUser()
   const { data } = useShare()
   const people = useEventPeople(eventId, user?.uid || "", canControl)
+  // 行路のないダイヤでは、運用ごとに担当を決める
+  const unitWord = data?.rostersByUnit ? "運用" : "行路"
   const rosters = useMemo(() => eventRosters(data?.crewRosters, data?.trains), [data])
 
   // お知らせから来たとき（#crew・#join）は、その欄まで動かす
@@ -136,9 +138,9 @@ function EventHome() {
         </div>
       </section>
 
-      <JoinCard key={eventId} people={people} rosters={rosters} />
+      <JoinCard key={eventId} people={people} rosters={rosters} unitWord={unitWord} />
 
-      {canControl && <CrewPanel people={people} rosters={rosters} />}
+      {canControl && <CrewPanel unitWord={unitWord} people={people} rosters={rosters} />}
 
       {canControl && (
         <section className="ax-card event-card">
@@ -208,7 +210,7 @@ function EventHome() {
         <section className="ax-card event-card">
           <div className="ax-card-head"><h2>運転会の管理</h2></div>
           <div className="ax-card-body event-control">
-            <p className="event-hint">この運転会は、作ったときのダイヤの写しで動きます。元のダイヤや行路を直したときは取り込み直してください。</p>
+            <p className="event-hint">この運転会は、作ったときのダイヤの写しで動きます。元のダイヤや行路を直したときは取り込み直してください。{unitWord === "運用" && "このダイヤには行路がないので、運用ごとに担当を決めます。行路を作って取り込み直すと、行路ごとに変わります。"}</p>
             <div className="event-row">
               <button type="button" className="ax-btn" disabled={busy} onClick={refresh}>ダイヤを取り込み直す</button>
               <button type="button" className="ax-btn event-danger" disabled={busy} onClick={remove}>運転会を削除</button>

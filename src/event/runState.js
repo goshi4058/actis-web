@@ -126,7 +126,7 @@ export function crewLegs(roster, trains, window = null) {
         return found < 0 ? fallback : found
       }
       const from = find(row.segment.from, 0), to = find(row.segment.to, line.length - 1)
-      return { key: trainKeyOf(row.train), train: row.train, line: line.slice(from, to + 1), deadhead: row.item.deadhead === true }
+      return { key: trainKeyOf(row.train), train: row.train, line: line.slice(from, to + 1), deadhead: row.item.deadhead === true, coupled: row.item.coupled === true }
     })
     .filter(leg => leg.line.length > 1)
     .sort((a, b) => a.line[0].dep - b.line[0].dep)
@@ -171,6 +171,8 @@ export function alarmTargets(duties, sec, delays) {
     const index = currentLeg(duty.legs, sec, delays)
     if (index < 0) return []
     const leg = duty.legs[index]
+    // 便乗・併結で乗っているだけの人は、列車を止める人ではない
+    if (leg.deadhead) return []
     const position = positionAt(leg.line, sec, delays.get(leg.key)?.sec || 0)
     // 発車まで5分より長い列車は、まだ運転していない
     if (position.phase === "before" && leg.line[0].dep + (delays.get(leg.key)?.sec || 0) - sec > 300) return []

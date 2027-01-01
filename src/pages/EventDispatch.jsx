@@ -129,7 +129,7 @@ function EventDispatch() {
   const run = useEventRun()
   const { data } = useShare()
   const sec = useDiaSec()
-  const { eventId, meta, clock, canControl, uid, name, desk, trains, delays, duties } = run
+  const { eventId, meta, clock, canControl, unitWord, uid, name, desk, trains, delays, duties } = run
   const [form, setForm] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
@@ -203,6 +203,7 @@ function EventDispatch() {
           nextNo={nextNumber(desk.notices)}
           stations={stations}
           duties={duties}
+          unitWord={unitWord}
           trains={base}
           busy={busy}
           onClose={() => setForm(false)}
@@ -233,7 +234,7 @@ function EventDispatch() {
                     <td><b>{item.train.trainNo}</b></td>
                     <td>{typeOf(item.train)} {destinationOf(item.train)}</td>
                     <td>{item.train.unyo || "—"}</td>
-                    <td>{crew.length ? crew.map(duty => `${duty.name || "担当なし"}（${duty.rosterName}）`).join("・") : <span className="desk-wait">行路なし</span>}</td>
+                    <td>{crew.length ? crew.map(duty => `${duty.name || "担当なし"}（${duty.rosterName}）`).join("・") : <span className="desk-wait">{unitWord}なし</span>}</td>
                     <td>{next ? `${next.name} ${hm(item.position.leaving ? next.dep : next.arr)}${item.position.leaving ? "発" : ""}${delayMinutes(item.delay) > 0 ? ` → ${hm((item.position.leaving ? next.dep : next.arr) + item.delay)}` : ""}` : "—"}</td>
                     <td><span className={`desk-tag is-${state.tone}`}>{state.text}</span></td>
                     <td>
@@ -304,7 +305,7 @@ function EventDispatch() {
                 <b>全列車を止める</b><small>2秒長押し</small>
               </HoldButton>
               <p className="event-hint">乗務員全員の画面に、防護無線と同じ停止の表示と警報音が出ます。終了まで {formatSpan(Math.max(0, meta.diaEnd - sec))}。</p>
-              <Link to={eventPath(eventId)}>時計の操作・行路の割り当ては運転会のページへ</Link>
+              <Link to={eventPath(eventId)}>時計の操作・担当の割り当ては運転会のページへ</Link>
             </div>
           </section>
         </div>

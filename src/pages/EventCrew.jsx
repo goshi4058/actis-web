@@ -75,10 +75,10 @@ function EventCrew() {
         <h1>乗務員画面</h1>
         {!user ? (
           <>
-            <p>担当の行路を見るには、ログインが必要です。</p>
+            <p>担当の列車を見るには、ログインが必要です。</p>
             <Link className="crew-big" to="/login" onClick={() => rememberReturnPath(eventPath(eventId, "/crew"))}>ログイン</Link>
           </>
-        ) : <p>{run.people.mine === undefined || !run.member ? "担当の行路がありません。運転会のページから参加を申請してください。" : "まだ担当の行路が決まっていません。決まるとここに出ます。"}</p>}
+        ) : <p>{run.people.mine === undefined || !run.member ? "担当の列車がありません。運転会のページから参加を申請してください。" : "まだ担当が決まっていません。決まるとここに出ます。"}</p>}
         <Link className="crew-plain" to={eventPath(eventId)}>運転会のページへ</Link>
       </div>
     )

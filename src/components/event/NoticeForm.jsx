@@ -4,7 +4,7 @@ import { NOTICE_TYPES, destinationOf } from "../../event/runState"
 const REASONS = ["", "線路の点検", "車両の点検", "信号の確認", "列車の遅れ", "人の立ち入り", "トラブルの確認"]
 
 // 通告を作る。種類・区間・列車・理由から本文を下書きし、書き直せる
-function NoticeForm({ nextNo, stations, duties, trains, busy, onSend, onClose }) {
+function NoticeForm({ nextNo, stations, duties, unitWord, trains, busy, onSend, onClose }) {
   const [type, setType] = useState("slow")
   const [from, setFrom] = useState(stations[0] || "")
   const [to, setTo] = useState("")
@@ -76,7 +76,7 @@ function NoticeForm({ nextNo, stations, duties, trains, busy, onSend, onClose })
         </label>
         <fieldset className="event-modes three">
           <legend>送る相手</legend>
-          {[["all", "全員", "行路を担当している人すべて"], ["train", "この列車の担当", trainNo ? `${trainNo} に乗務する人` : "列車を選んだときに使えます"], ["pick", "行路を選ぶ", "下で選びます"]].map(([key, label, note]) => (
+          {[["all", "全員", "担当のある人すべて"], ["train", "この列車の担当", trainNo ? `${trainNo} に乗務する人` : "列車を選んだときに使えます"], ["pick", `${unitWord}を選ぶ`, "下で選びます"]].map(([key, label, note]) => (
             <label key={key}><input type="radio" name="notice-to" checked={mode === key} disabled={key === "train" && !kind.trains} onChange={() => setMode(key)} /><span><b>{label}</b><small>{note}</small></span></label>
           ))}
         </fieldset>

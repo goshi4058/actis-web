@@ -7,6 +7,7 @@ import { eventPath } from "../context/ShareContext"
 import { readDatasetNode } from "../data/datasetStore"
 import PageHead from "../components/shell/PageHead.jsx"
 import ClockModeField from "../components/event/ClockModeField.jsx"
+import { hasRosters } from "../event/unitRosters"
 import MethodsField from "../components/event/MethodsField.jsx"
 import { DEFAULT_METHODS } from "../event/assign"
 import Icon from "../components/shell/Icon.jsx"
@@ -60,6 +61,8 @@ function CreateForm({ user }) {
   const plannedSec = planned ? daySec(planned.slice(11, 16)) : -1
   const gap = Math.abs(plannedSec - start) % DAY_LENGTH
   const mismatch = clockMode === "real" && plannedSec >= 0 && start >= 0 && Math.min(gap, DAY_LENGTH - gap) > 1800
+
+  const byUnit = Boolean(dataset) && !hasRosters(dataset.crewRosters)
 
   const submit = async event => {
     event.preventDefault()
@@ -125,7 +128,8 @@ function CreateForm({ user }) {
           開始予定が {planned.slice(11, 16)}、ダイヤの開始が {toTimeValue(start).slice(0, 5)} です。このままだと、始まる時刻がダイヤの開始と合いません。時刻を見直すか「ダイヤの時刻から始める」を選んでください。
         </p>
       )}
-      <MethodsField value={methods} onChange={setMethods} />
+      <MethodsField value={methods} unitWord={byUnit ? "運用" : "行路"} onChange={setMethods} />
+      {byUnit && <p className="event-hint wide">このダイヤには行路がないので、運用ごとに人を割り当てます。</p>}
       {error && <p className="event-error wide" role="alert">{error}</p>}
       <div className="wide">
         <button type="submit" className="ax-btn primary" disabled={busy || !ready || !span || !title.trim()}>
