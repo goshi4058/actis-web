@@ -52,8 +52,13 @@
 .crew-delay-form button { flex: 1; }
 .crew-delay-form output { min-width: 62px; font-size: 22px; font-weight: 700; text-align: center; }
 .crew-delay-form .is-send { border-color: #ffd37a; background: #ffd37a; color: #3d2900; }
+.crew-marks { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.crew-marks button { height: 54px; padding: 4px 8px; overflow: hidden; border: 1px solid #4f8f80; border-radius: 8px; background: #17302c; font-size: 17px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.crew-marks small { margin-right: 8px; color: #b9d9d0; font-size: 14px; font-weight: 400; }
+.crew-marks .on { background: #6fd6b8; color: #06271e; }
+.crew-marks .on small { color: inherit; }
 .crew-prev { margin: 0 0 10px; color: #aab8c3; font-size: 14px; }
-.crew-prev button { padding: 4px 10px; border: 1px solid #3a4a58; border-radius: 6px; background: transparent; font-size: 13px; }
+.crew-prev button { margin-left: 8px !important; padding: 4px 10px; border: 1px solid #3a4a58; border-radius: 6px; background: transparent; font-size: 13px; }
 
 .crew .crew-hold { position: relative; overflow: hidden; width: 100%; height: 72px; padding: 0; border: 0; border-radius: 10px; background: #c22727; color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .crew-alarm-button { margin-top: 14px !important; }
@@ -136,6 +141,9 @@ body:has(.crew-page) .st-toasts { display: none; }
 .is-compact .crew-delays { gap: 5px; }
 .is-compact .crew-delays button, .is-compact .crew-delay-form button { height: 40px; font-size: 14px; }
 .is-compact .crew-hold { height: 56px; }
+.is-compact .crew-marks { gap: 5px; margin-bottom: 6px; }
+.is-compact .crew-marks button { height: 38px; font-size: 14px; }
+.is-compact .crew-marks small { margin-right: 5px; font-size: 12px; }
 .is-compact .crew-alarm-button { margin-top: 8px !important; }
 .is-compact .crew-prev { display: none; }
 .is-compact .crew-notice { margin: 8px 14px; padding: 12px; overflow-y: auto; }

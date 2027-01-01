@@ -7,7 +7,7 @@ import { eventIdOf, useShare } from "./ShareContext"
 
 // 運転会（/event/:eventId 以下）を見ているあいだの、開催の内容と共通の時計。
 // ダイヤの中身は ShareContext が sessionData/{eventId} から読む（共有ダイヤと同じ扱い）
-const NO_LIVE = { delays: {}, changes: {} }
+const NO_LIVE = { delays: {}, changes: {}, marks: {} }
 const EMPTY = { id: "", meta: null, clock: null, dispatcher: false, live: NO_LIVE }
 const EventContext = createContext({ eventId: "", meta: null, clock: null, live: NO_LIVE, offset: 0, isOwner: false, isDispatcher: false, canControl: false })
 

@@ -8,7 +8,7 @@ import NoticeForm from "../components/event/NoticeForm.jsx"
 import { formatDia, formatSpan } from "../event/eventClock"
 import { clearAlarms, confirmStop, raiseAlarm, remindNotice, reportDelay, sendNotice, setCancelled, setReportDone } from "../event/deskStore"
 import { useEventRun } from "../event/useDesk"
-import { alarmTargets, delayMinutes, destinationOf, isNoticeFor, noticeLabel, placeOf, positionAt, timelineOf, trainKeyOf, typeOf } from "../event/runState"
+import { alarmTargets, delayMinutes, destinationOf, isNoticeFor, noticeLabel, positionOf, timelineOf, trainKeyOf, typeOf } from "../event/runState"
 import "../components/event/crew.css"
 import "../components/event/desk.css"
 
@@ -171,7 +171,7 @@ function EventDispatch() {
   }
   const items = base.map(item => {
     const state = delays.get(item.key) || { sec: 0 }
-    return { ...item, delay: state.sec, reported: state.reported, cancelled: state.cancelled, position: positionAt(item.line, sec, state.sec) }
+    return { ...item, delay: state.sec, reported: state.reported, cancelled: state.cancelled, position: positionOf(item.line, sec, state) }
   })
   const running = items.filter(item => !item.cancelled && ["run", "stop"].includes(item.position.phase))
   const waiting = items.filter(item => item.position.phase === "before")
@@ -183,7 +183,9 @@ function EventDispatch() {
   // 通告ごとの受領（同じ人が2つの行路を持っていても1人）
   const targetsOf = notice => [...new Map(holders.filter(duty => isNoticeFor(notice, [duty.rosterId])).map(duty => [duty.uid, duty.name])).entries()]
   const pending = desk.notices.map(notice => ({ ...notice, targets: targetsOf(notice) })).filter(notice => notice.targets.some(([id]) => !desk.acks[notice.id]?.[id]))
-  const reports = [...desk.reports].reverse()
+  const history = [...desk.reports].reverse()
+  // 到着・出発は数が多いので、「すべて見る」のときだけ
+  const reports = allReports ? history : history.filter(report => report.type !== "arr" && report.type !== "dep")
   const open = reports.filter(report => report.type === "delay" && !report.done)
 
   return (
@@ -212,7 +214,7 @@ function EventDispatch() {
       )}
 
       <section className="ax-card event-card">
-        <div className="ax-card-head"><h2>列車の位置</h2><span className="sub">ダイヤと報告からの推定</span></div>
+        <div className="ax-card-head"><h2>列車の位置</h2><span className="sub">ダイヤと報告からの推定　<Link to={eventPath(eventId, "/tid")} target="_blank" rel="noreferrer">TIDを別のタブで開く</Link></span></div>
         <div className="ax-card-body desk-maps">
           {lines.map((line, index) => <PositionMap key={index} line={line} items={running.filter(item => !item.train.lineId || !line.id || lines.length === 1 || item.train.lineId === line.id)} />)}
           {!running.length && <p className="event-hint">{clock.state === "running" ? "走っている列車はありません。" : "運転を開始すると、走っている列車が出ます。"}</p>}
@@ -287,7 +289,7 @@ function EventDispatch() {
           <section className="ax-card event-card">
             <div className="ax-card-head"><h2>乗務員からの報告</h2><span className="sub">{open.length ? `未確認 ${open.length}件` : ""}</span></div>
             <ul className="event-list desk-list">
-              {(allReports ? reports : reports.slice(0, 6)).map(report => (
+              {(allReports ? history : reports.slice(0, 6)).map(report => (
                 <li key={report.id}>
                   <div><p><b>{report.text}</b> <small>{hm(report.diaSec)} {report.name}</small></p></div>
                   {report.type === "delay" && !report.done && <button type="button" className="ax-btn sm" disabled={busy} onClick={() => act(() => setReportDone(eventId, report.id))}>了解</button>}
@@ -295,7 +297,7 @@ function EventDispatch() {
               ))}
               {!reports.length && <li><small className="event-hint">報告はまだありません。</small></li>}
             </ul>
-            {reports.length > 6 && <button type="button" className="ax-btn ghost desk-more" onClick={() => setAllReports(!allReports)}>{allReports ? "新しいものだけ" : `すべて見る（${reports.length}件）`}</button>}
+            {history.length > Math.min(6, reports.length) || allReports ? <button type="button" className="ax-btn ghost desk-more" onClick={() => setAllReports(!allReports)}>{allReports ? "新しいものだけ" : `到着・出発も含めてすべて見る（${history.length}件）`}</button> : null}
           </section>
 
           <section className="ax-card event-card">

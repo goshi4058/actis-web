@@ -1,0 +1,41 @@
+/* TID（列車の位置の図。クラス接頭辞 tid-） */
+body:has(.tid-page) { background: #0b1218; }
+.tid-page { display: flex; flex-direction: column; box-sizing: border-box; min-height: 100dvh; padding: 14px 18px; background: #0b1218; color: #e8eef2; }
+.tid-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
+.tid-head h1 { margin: 0; color: inherit; font-size: 20px; }
+.tid-head p { margin: 2px 0 0; color: #a3b3bf; font-size: 12.5px; }
+.tid-head ul { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; font-weight: 700; }
+.tid-head li { padding: 3px 10px; border-radius: 4px; background: #2f8f76; color: #fff; }
+.tid-head li.is-late { background: #ffd37a; color: #3d2900; }
+.tid-head nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; font-size: 13px; }
+.tid-head nav button { margin: 0; padding: 7px 12px; border: 1px solid #3a4a58; border-radius: 6px; background: #16212c; color: inherit; font: inherit; cursor: pointer; }
+.tid-head nav button[aria-pressed="true"] { border-color: #6fd6b8; color: #6fd6b8; }
+.tid-head nav a { color: #c6d3dc; }
+.tid-head time { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.tid-page :focus-visible { outline: 3px solid #6fd6b8; outline-offset: 2px; }
+.tid-alarm { margin: 10px 0 0; padding: 10px 16px; border-radius: 6px; background: #c22727; color: #fff; font-size: 19px; font-weight: 700; }
+.tid-hint { margin: 10px 0 0; color: #ffd37a; font-size: 14px; }
+.tid-empty { margin: auto; padding: 40px; }
+.tid-map { display: flex; flex: 1; align-items: center; margin-top: 14px; overflow-x: auto; }
+/* 幅いっぱい。縦にはみ出すなら、高さに合わせて小さくする */
+.tid-map svg { display: block; flex: none; width: min(100%, calc((100dvh - 110px) * var(--ratio))); margin: 0 auto; }
+.tid-track { fill: none; stroke: #6d8191; stroke-width: 4; stroke-linejoin: round; }
+.tid-track.is-side { stroke: #43535f; stroke-width: 3; }
+.tid-no { fill: #8fa1ae; font-size: 11px; }
+.tid-station { fill: #e8eef2; font-size: 19px; font-weight: 700; }
+.tid-note { fill: #8fa1ae; font-size: 12px; }
+.tid-repeat .tid-station { fill: #a3b3bf; }
+.tid-toggle { box-sizing: border-box; width: 100%; height: 100%; margin: 0; padding: 0; border: 1px solid #6fd6b8; border-radius: 5px; background: #12302a; color: #c9f1e5; font-size: 13px; cursor: pointer; }
+.tid-toggle[aria-pressed="true"] { background: #6fd6b8; color: #06271e; }
+.tid-train { transition: transform .95s linear; }
+.tid-train path { fill: #2f8f76; stroke: #0b1218; stroke-width: 2; }
+.tid-train text { fill: #fff; }
+.tid-train.is-late path { fill: #ffd37a; }
+.tid-train.is-late text { fill: #3d2900; }
+.tid-train.is-alarm path { fill: #d52b2b; stroke: #fff; }
+.tid-train.is-alarm text { fill: #fff; }
+.tid-train-no { font-size: 15px; font-weight: 700; }
+.tid-train-dest { font-size: 11px; }
+@media (prefers-reduced-motion: reduce) { .tid-train { transition: none; } }
+/* 右下のお知らせは、図に重なるので出さない */
+body:has(.tid-page) .st-toasts { display: none; }

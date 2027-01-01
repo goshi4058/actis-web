@@ -34,7 +34,7 @@ export function useDeskData(eventId, enabled) {
 /** 列車ごとの遅れ（Map）。運転会でなければ空 */
 export function useDelays(trains) {
   const { eventId, meta, live } = useEvent()
-  return useMemo(() => (eventId ? delaysOf(trains, live.delays, live.changes, meta) : NO_DELAYS), [eventId, trains, live, meta])
+  return useMemo(() => (eventId ? delaysOf(trains, live.delays, live.changes, meta, live.marks) : NO_DELAYS), [eventId, trains, live, meta])
 }
 
 /** 運転会の当日の画面（乗務員・指令）で使うものをまとめて */

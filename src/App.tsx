@@ -40,6 +40,7 @@ const Events = lazy(() => import('./pages/Events.jsx'))
 const EventHome = lazy(() => import('./pages/EventHome.jsx'))
 const EventCrew = lazy(() => import('./pages/EventCrew.jsx'))
 const EventDispatch = lazy(() => import('./pages/EventDispatch.jsx'))
+const EventTid = lazy(() => import('./pages/EventTid.jsx'))
 const Terms = lazy(() => import('./pages/Terms.jsx'))
 const Contact = lazy(() => import('./pages/site/Contact.jsx'))
 const Updates = lazy(() => import('./pages/site/Updates.jsx'))
@@ -84,6 +85,7 @@ function App() {
                 <Route path="/event/:eventId" element={<ShareGate><EventHome /></ShareGate>} />
                 {/* 当日の画面: 乗務員（自分の行路）と指令（主催者・指名された指令） */}
                 <Route path="/event/:eventId/crew" element={<ShareGate><EventCrew /></ShareGate>} />
+                <Route path="/event/:eventId/tid" element={<ShareGate><EventTid /></ShareGate>} />
                 <Route path="/event/:eventId/dispatch" element={<ShareGate><EventDispatch /></ShareGate>} />
                 {sharedPageRoutes('/event/:eventId')}
                 <Route path="/events" element={<BetaGuard><Events /></BetaGuard>} />

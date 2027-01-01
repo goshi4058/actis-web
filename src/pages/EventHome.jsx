@@ -200,6 +200,7 @@ function EventHome() {
       <section className="ax-card event-card">
         <div className="ax-card-head"><h2>ダイヤを見る</h2></div>
         <div className="ax-card-body event-links">
+          <Link className="ax-btn" to={eventPath(eventId, "/tid")}><Icon name="route" size={16} />TID（列車の位置）</Link>
           {SHARE_NAV_ITEMS.filter(item => item.path).map(item => (
             <Link key={item.path} className="ax-btn" to={eventPath(eventId, item.path)}><Icon name={item.icon} size={16} />{item.label}</Link>
           ))}

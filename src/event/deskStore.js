@@ -3,6 +3,7 @@ import { database } from "../firebase/config"
 
 // 当日のやり取りの保存先
 // - sessions/{id}/live/delays/{列車のキー}  遅れ { sec, uid, name, rosterId?, at, diaSec }。だれでも読める（発車標に出す）
+// - sessions/{id}/live/marks/{列車のキー}   最後の到着・出発の報告 { stop, station, kind, uid, name, rosterId?, at, diaSec }。だれでも読める
 // - sessions/{id}/live/changes/{列車のキー} 運休など { cancelled, reason?, at, diaSec }。だれでも読める。主催者と指令が書く
 // - sessions/{id}/desk/notices/{id}  通告 { no, type, body, to?: { 行路ID: true }, uid, name, at, diaSec }
 // - sessions/{id}/desk/acks/{通告ID}/{uid}  受領 { name, at, diaSec }
@@ -23,6 +24,20 @@ export function reportDelay({ eventId, who, train, trainKey, sec, diaSec }) {
     [`${base(eventId)}/desk/reports/${newId(`${base(eventId)}/desk/reports`)}`]: clean({
       type: "delay", trainNo: String(train.trainNo), rosterId: who.rosterId,
       text: minutes > 0 ? `${train.trainNo} が${minutes}分遅れ` : `${train.trainNo} は定時`,
+      ...stamp(who, diaSec),
+    }),
+  })
+}
+
+// 到着・出発の報告。押した時刻から計算した遅れ（delay、秒）も一緒に直す
+export function reportMark({ eventId, who, train, trainKey, stop, kind, delay, diaSec }) {
+  const word = kind === "arr" ? "到着" : "出発", minutes = Math.floor(delay / 60)
+  return update(ref(database), {
+    [`${base(eventId)}/live/marks/${trainKey}`]: clean({ stop: stop.index, station: stop.name, kind, rosterId: who.rosterId, ...stamp(who, diaSec) }),
+    [`${base(eventId)}/live/delays/${trainKey}`]: clean({ sec: Math.round(delay), rosterId: who.rosterId, ...stamp(who, diaSec) }),
+    [`${base(eventId)}/desk/reports/${newId(`${base(eventId)}/desk/reports`)}`]: clean({
+      type: kind, trainNo: String(train.trainNo), rosterId: who.rosterId, done: true,
+      text: `${train.trainNo} ${stop.name} ${word}（${minutes > 0 ? `${minutes}分遅れ` : "定時"}）`,
       ...stamp(who, diaSec),
     }),
   })

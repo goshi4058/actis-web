@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { useDiaSec } from "../../context/EventContext"
 import { formatDia } from "../../event/eventClock"
-import { ackNotice, confirmStop, raiseAlarm, reportDelay } from "../../event/deskStore"
-import { currentLeg, delayMinutes, delayText, destinationOf, isNoticeFor, noticeLabel, placeOf, positionAt, previousLeg, typeOf } from "../../event/runState"
+import { ackNotice, confirmStop, raiseAlarm, reportDelay, reportMark } from "../../event/deskStore"
+import { currentLeg, delayFromMark, delayMinutes, delayText, destinationOf, isNoticeFor, markChoices, noticeLabel, placeOf, positionOf, previousLeg, typeOf } from "../../event/runState"
 import HoldButton from "./HoldButton.jsx"
 
 const DELAYS = [0, 1, 2, 3]
@@ -109,7 +109,7 @@ function CrewView({ run, legs, compact = false, timerWindow = window, muted, onM
   const previous = previousLeg(legs, index)
   const upcoming = index < 0 ? [] : legs.slice(index + 1).filter(item => !delays.get(item.key)?.cancelled)
   const delay = leg ? delays.get(leg.key)?.sec || 0 : 0
-  const position = leg && sec !== null ? positionAt(leg.line, sec, delay) : null
+  const position = leg && sec !== null ? positionOf(leg.line, sec, delays.get(leg.key)) : null
   const rosterOf = item => mine.find(duty => duty.legs.includes(item))
   const who = item => ({ uid, name, rosterId: (item && rosterOf(item)?.rosterId) || rosterIds[0] })
 
@@ -132,6 +132,17 @@ function CrewView({ run, legs, compact = false, timerWindow = window, muted, onM
     () => reportDelay({ eventId, who: who(item), train: item.train, trainKey: item.key, sec: minutes * 60, diaSec: sec }),
     minutes ? `${minutes}分遅れと報告しました` : "定時と報告しました"
   )
+
+  const mark = (item, stop, kind) => {
+    const late = delayFromMark(stop, kind, sec)
+    act(() => reportMark({ eventId, who: who(item), train: item.train, trainKey: item.key, stop, kind, delay: late, diaSec: sec }), `${stop.name} ${kind === "arr" ? "到着" : "出発"}（${delayText(late)}）`)
+  }
+  const isMarked = (item, stop, kind) => {
+    const last = delays.get(item.key)?.mark
+    return Boolean(last) && last.stop === stop.index && (last.kind === kind || kind === "arr")
+  }
+  // 乗務する区間の最初の駅の到着と、最後の駅の出発は、前後の人の担当
+  const choices = leg && position ? markChoices(leg.line, position) : []
 
   const active = desk.alarms.filter(item => !item.cleared)
   const waiting = active.find(item => !desk.stops[item.id]?.[uid])
@@ -226,7 +237,7 @@ function CrewView({ run, legs, compact = false, timerWindow = window, muted, onM
             return (
               <details key={`${item.key}-${i}`} open={i === Math.max(0, index)} className={state?.cancelled ? "is-cancelled" : ""}>
                 <summary><b>{item.train.trainNo}</b> {typeOf(item.train)} {destinationOf(item.train)}<span>{state?.cancelled ? "運休" : `${hm(item.line[0].dep)}〜${hm(item.line.at(-1).arr)}`}</span></summary>
-                <LegTable leg={item} delay={state?.sec || 0} position={sec === null ? null : positionAt(item.line, sec, state?.sec || 0)} />
+                <LegTable leg={item} delay={state?.sec || 0} position={sec === null ? null : positionOf(item.line, sec, state)} />
               </details>
             )
           })}
@@ -246,7 +257,15 @@ function CrewView({ run, legs, compact = false, timerWindow = window, muted, onM
             <>
               {/* 着いた直後は、終わった列車の遅れも直せるようにする */}
               {position?.phase === "before" && previous && !previous.deadhead && sec - previous.line.at(-1).arr < 900 && (
-                <p className="crew-prev">{previous.train.trainNo} は {delayText(delays.get(previous.key)?.sec)}で到着 <button type="button" disabled={busy} onClick={() => report(previous)(0)}>定時に直す</button></p>
+                <p className="crew-prev">{previous.train.trainNo} は {delayText(delays.get(previous.key)?.sec)}{!isMarked(previous, previous.line.at(-1), "arr") && <button type="button" disabled={busy} onClick={() => mark(previous, previous.line.at(-1), "arr")}>今 {previous.line.at(-1).name} に到着</button>}<button type="button" disabled={busy} onClick={() => report(previous)(0)}>定時に直す</button></p>
+              )}
+              {run.clock?.state === "running" && choices.length > 0 && (
+                <div className="crew-marks" role="group" aria-label="到着・出発の報告">
+                  {choices.map(({ index: i, kind }) => {
+                    const stop = leg.line[i], on = isMarked(leg, stop, kind)
+                    return <button type="button" key={`${i}-${kind}`} className={on ? "on" : ""} disabled={busy} onClick={() => mark(leg, stop, kind)}><small>{stop.name}</small>{kind === "arr" ? "到着" : "出発"}{on ? " ✓" : ""}</button>
+                  })}
+                </div>
               )}
               <h3>{leg.train.trainNo} の遅れを報告</h3>
               <DelayButtons value={delays.get(leg.key)?.reported ? delay : null} onReport={report(leg)} busy={busy} />

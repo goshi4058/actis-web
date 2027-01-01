@@ -64,6 +64,54 @@ export function positionAt(timeline, sec, delay = 0) {
   return { phase: "stop", next: end, leaving: false, at: end, to: null, progress: 0 }
 }
 
+/**
+ * 遅れと到着・出発の報告を合わせた位置。state は delaysOf の値。
+ * 報告した駅より手前にいる計算になるときは、報告した駅（出発なら、出てすぐ）に合わせる
+ */
+export function positionOf(timeline, sec, state) {
+  const position = positionAt(timeline, sec, state?.sec || 0)
+  const mark = state?.mark
+  // 時計を報告より前に戻したときは使わない
+  if (!mark || sec < mark.diaSec - 1) return position
+  const at = timeline.findIndex(stop => stop.index === mark.stop)
+  if (at < 0 || position.phase === "done") return position
+  const end = timeline.length - 1
+  const here = position.phase === "before" ? -1 : position.at
+  if (mark.kind === "arr" && here < at) {
+    return at === end
+      ? { phase: "done", next: -1, leaving: false, at, to: null, progress: 0 }
+      : { phase: "stop", next: at, leaving: true, at, to: null, progress: 0 }
+  }
+  if (mark.kind === "dep" && at < end && (here < at || (here === at && position.to === null))) {
+    const next = timeline.findIndex((stop, i) => i > at && (!stop.pass || i === end))
+    return { phase: "run", next, leaving: false, at, to: at + 1, progress: 0.05 }
+  }
+  return position
+}
+
+// 到着が遅れたとき、停車時間を最低これだけは取る（ダイヤの停車時間が短ければ、その時間）
+const DWELL_SECONDS = 20
+
+/** 到着・出発を押した時刻から、その先の遅れ（秒、0以上） */
+export function delayFromMark(stop, kind, sec) {
+  return kind === "arr" && stop.dep > stop.arr
+    ? Math.max(0, sec + Math.min(DWELL_SECONDS, stop.dep - stop.arr) - stop.dep)
+    : Math.max(0, sec - (kind === "arr" ? stop.arr : stop.dep))
+}
+
+/** 今、報告できるもの（走行中は前の駅の出発と次の駅の到着、停車中はその駅の到着と出発） */
+export function markChoices(timeline, position) {
+  if (!timeline.length || position.at === null || position.phase === "done") return []
+  const end = timeline.length - 1
+  if (position.phase === "run") {
+    let from = position.at
+    while (from > 0 && timeline[from].pass) from--
+    return [{ index: from, kind: "dep" }, { index: position.next, kind: "arr" }]
+  }
+  return [{ index: position.at, kind: "arr" }, { index: position.at, kind: "dep" }]
+    .filter(item => (item.kind === "arr" ? item.index > 0 : item.index < end))
+}
+
 /** 場所の言葉（中町〜織本 / 織本） */
 export function placeOf(timeline, position) {
   if (position.at === null || !timeline[position.at]) return ""
@@ -76,9 +124,10 @@ const TURN_SECONDS = 60
 /**
  * 列車ごとの遅れ。報告のある列車はその値、ない列車は同じ運用の前の列車から受ける遅れ（見込み）。
  * reported: { 列車のキー: { sec } }、changes: { 列車のキー: { cancelled } }
- * 戻り値: Map(キー → { sec, reported, cancelled })
+ * marks: { 列車のキー: 最後の到着・出発の報告 { stop（train.stations の番号）, kind, diaSec } }
+ * 戻り値: Map(キー → { sec, reported, cancelled, mark? })
  */
-export function delaysOf(trains, reported = {}, changes = {}, window = null) {
+export function delaysOf(trains, reported = {}, changes = {}, window = null, marks = {}) {
   const result = new Map()
   const chains = new Map()
   for (const train of trains) {
@@ -102,7 +151,8 @@ export function delaysOf(trains, reported = {}, changes = {}, window = null) {
         const gap = item.line[0].dep - prev.line.at(-1).arr
         if (gap >= 0) sec = Math.max(0, prev.line.at(-1).arr + prev.sec + Math.min(TURN_SECONDS, gap) - item.line[0].dep)
       }
-      result.set(item.key, { sec, reported: Boolean(own), cancelled })
+      const mark = marks?.[item.key]
+      result.set(item.key, { sec, reported: Boolean(own), cancelled, ...(mark ? { mark } : {}) })
       // 運休の列車は走らないので、その先へは遅れを伝えない
       prev = cancelled ? null : { ...item, sec }
     }
@@ -136,7 +186,10 @@ export function crewLegs(roster, trains, window = null) {
 export function currentLeg(legs, sec, delays) {
   return legs.findIndex(leg => {
     const delay = delays.get(leg.key)
-    return !delay?.cancelled && sec < leg.line.at(-1).arr + (delay?.sec || 0)
+    if (delay?.cancelled) return false
+    // 終着駅の到着を報告したら、時刻の前でも次の列車へ
+    const arrived = delay?.mark?.kind === "arr" && delay.mark.stop === leg.line.at(-1).index && sec >= delay.mark.diaSec - 1
+    return !arrived && sec < leg.line.at(-1).arr + (delay?.sec || 0)
   })
 }
 
@@ -173,7 +226,7 @@ export function alarmTargets(duties, sec, delays) {
     const leg = duty.legs[index]
     // 便乗・併結で乗っているだけの人は、列車を止める人ではない
     if (leg.deadhead) return []
-    const position = positionAt(leg.line, sec, delays.get(leg.key)?.sec || 0)
+    const position = positionOf(leg.line, sec, delays.get(leg.key))
     // 発車まで5分より長い列車は、まだ運転していない
     if (position.phase === "before" && leg.line[0].dep + (delays.get(leg.key)?.sec || 0) - sec > 300) return []
     return [{ ...duty, leg, place: placeOf(leg.line, position) }]
