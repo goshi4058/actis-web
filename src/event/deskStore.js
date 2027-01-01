@@ -5,7 +5,7 @@ import { database } from "../firebase/config"
 // - sessions/{id}/live/delays/{列車のキー}  遅れ { sec, uid, name, rosterId?, at, diaSec }。だれでも読める（発車標に出す）
 // - sessions/{id}/live/marks/{列車のキー}   最後の到着・出発の報告 { stop, station, kind, uid, name, rosterId?, at, diaSec }。だれでも読める
 // - sessions/{id}/live/changes/{列車のキー} 運休など { cancelled, reason?, at, diaSec }。だれでも読める。主催者と指令が書く
-// - sessions/{id}/desk/notices/{id}  通告 { no, type, body, to?: { 行路ID: true }, uid, name, at, diaSec }
+// - sessions/{id}/desk/notices/{id}  通告 { no, type, title?（自由に書くとき）, body, to?: { 行路ID: true }, uid, name, at, diaSec }
 // - sessions/{id}/desk/acks/{通告ID}/{uid}  受領 { name, at, diaSec }
 // - sessions/{id}/desk/reports/{id}  報告の記録 { type, text, trainNo?, rosterId?, uid, name, at, diaSec, done? }
 // - sessions/{id}/desk/alarms/{id}   防護無線 { trainNo?, place, rosterId?, uid, name, at, diaSec, cleared?: { name, at, diaSec } }
@@ -57,9 +57,9 @@ export function setCancelled({ eventId, who, train, trainKey, on, diaSec }) {
   })
 }
 
-export async function sendNotice({ eventId, who, no, type, body, to, diaSec }) {
+export async function sendNotice({ eventId, who, no, type, title, body, to, diaSec }) {
   const id = newId(`${base(eventId)}/desk/notices`)
-  await set(ref(database, `${base(eventId)}/desk/notices/${id}`), clean({ no, type, body, to, ...stamp(who, diaSec) }))
+  await set(ref(database, `${base(eventId)}/desk/notices/${id}`), clean({ no, type, title, body, to, ...stamp(who, diaSec) }))
   return id
 }
 

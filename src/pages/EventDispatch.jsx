@@ -8,7 +8,7 @@ import NoticeForm from "../components/event/NoticeForm.jsx"
 import { formatDia, formatSpan } from "../event/eventClock"
 import { clearAlarms, confirmStop, raiseAlarm, remindNotice, reportDelay, sendNotice, setCancelled, setReportDone } from "../event/deskStore"
 import { useEventRun } from "../event/useDesk"
-import { alarmTargets, delayMinutes, destinationOf, isNoticeFor, noticeLabel, positionOf, timelineOf, trainKeyOf, typeOf } from "../event/runState"
+import { alarmTargets, delayMinutes, destinationOf, isNoticeFor, noticeTitle, positionOf, timelineOf, trainKeyOf, typeOf } from "../event/runState"
 import "../components/event/crew.css"
 import "../components/event/desk.css"
 
@@ -275,7 +275,7 @@ function EventDispatch() {
               {[...pending].reverse().map(notice => (
                 <li key={notice.id}>
                   <div>
-                    <p><b>第{notice.no}号 {noticeLabel(notice.type)}</b> <small>{hm(notice.diaSec)}</small></p>
+                    <p><b>第{notice.no}号 {noticeTitle(notice)}</b> <small>{hm(notice.diaSec)}</small></p>
                     <p>{notice.body}</p>
                     <p>{notice.targets.map(([id, person]) => desk.acks[notice.id]?.[id] ? <span className="desk-ok" key={id}>{person} 受領</span> : <span className="desk-wait" key={id}>{person} 未受領</span>)}</p>
                     <button type="button" className="ax-btn sm" disabled={busy} onClick={() => act(() => remindNotice(eventId, notice.id), "もう一度知らせました")}>もう一度知らせる</button>

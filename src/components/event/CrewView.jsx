@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { useDiaSec } from "../../context/EventContext"
 import { formatDia } from "../../event/eventClock"
 import { ackNotice, confirmStop, raiseAlarm, reportDelay, reportMark } from "../../event/deskStore"
-import { currentLeg, delayFromMark, delayMinutes, delayText, destinationOf, isNoticeFor, markChoices, noticeLabel, placeOf, positionOf, previousLeg, typeOf } from "../../event/runState"
+import { currentLeg, delayFromMark, delayMinutes, delayText, destinationOf, isNoticeFor, markChoices, noticeTitle, placeOf, positionOf, previousLeg, typeOf } from "../../event/runState"
 import HoldButton from "./HoldButton.jsx"
 
 const DELAYS = [0, 1, 2, 3]
@@ -58,7 +58,7 @@ function AlarmView({ alarm, sec, stopped, busy, muted, onStop, onMute, more }) {
 function NoticeCard({ notice, acked, busy, onAck }) {
   return (
     <article className={`crew-notice ${acked ? "is-acked" : ""}`}>
-      <header><b>{noticeLabel(notice.type)}</b><span>第{notice.no}号</span><time>指令 {hm(notice.diaSec)}</time></header>
+      <header><b>{noticeTitle(notice)}</b><span>第{notice.no}号</span><time>指令 {hm(notice.diaSec)}</time></header>
       <p>{notice.body}</p>
       {acked ? <small>{hm(acked.diaSec)} 受領</small> : <button type="button" className="crew-big" disabled={busy} onClick={onAck}>受領しました</button>}
     </article>

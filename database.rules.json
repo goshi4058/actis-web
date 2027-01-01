@@ -198,7 +198,10 @@
               "type": {
                 ".validate": "newData.isString() && newData.val().length <= 20"
               },
-              "body": {
+              "title": {
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
+            },
+            "body": {
                 ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 500"
               },
               "to": {

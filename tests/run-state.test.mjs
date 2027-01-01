@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { alarmTargets, crewLegs, currentLeg, delayText, delaysOf, isNoticeFor, placeOf, positionAt, timelineOf, trainKeyOf } from "../src/event/runState.js"
+import { alarmTargets, crewLegs, currentLeg, delayText, delaysOf, isNoticeFor, noticeTitle, placeOf, positionAt, timelineOf, trainKeyOf } from "../src/event/runState.js"
 
 const H = 3600
 const train = (trainNo, unyo, stops, extra = {}) => ({
@@ -68,4 +68,10 @@ test("通告の相手", () => {
   assert.equal(isNoticeFor({}, ["r1"]), true)
   assert.equal(isNoticeFor({ to: { r1: true } }, ["r1", "r2"]), true)
   assert.equal(isNoticeFor({ to: { r3: true } }, ["r1"]), false)
+})
+
+test("通告の見出し", () => {
+  assert.equal(noticeTitle({ type: "slow" }), "徐行")
+  assert.equal(noticeTitle({ type: "free" }), "連絡")
+  assert.equal(noticeTitle({ type: "free", title: "お昼休み" }), "お昼休み")
 })

@@ -10,6 +10,7 @@ function NoticeForm({ nextNo, stations, duties, unitWord, trains, busy, onSend, 
   const [to, setTo] = useState("")
   const [reason, setReason] = useState("")
   const [trainNo, setTrainNo] = useState("")
+  const [title, setTitle] = useState("")
   const [edited, setEdited] = useState(null)
   const [mode, setMode] = useState("all")
   const [picked, setPicked] = useState({})
@@ -32,7 +33,7 @@ function NoticeForm({ nextNo, stations, duties, unitWord, trains, busy, onSend, 
 
   const submit = event => {
     event.preventDefault()
-    onSend({ no: nextNo, type, body: body.trim(), to: mode === "all" ? null : Object.fromEntries(targets.map(duty => [duty.rosterId, true])) })
+    onSend({ no: nextNo, type, title: type === "free" ? title.trim() : "", body: body.trim(), to: mode === "all" ? null : Object.fromEntries(targets.map(duty => [duty.rosterId, true])) })
   }
 
   return (
@@ -70,6 +71,11 @@ function NoticeForm({ nextNo, stations, duties, unitWord, trains, busy, onSend, 
               </label>
             )}
           </div>
+        )}
+        {type === "free" && (
+          <label className="event-form-field">見出し（空欄なら「連絡」）
+            <input maxLength="20" value={title} placeholder="連絡" onChange={event => setTitle(event.target.value)} />
+          </label>
         )}
         <label className="event-form-field">本文
           <textarea rows="3" maxLength="500" required value={body} onChange={event => setEdited(event.target.value)} />

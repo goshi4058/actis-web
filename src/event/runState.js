@@ -209,7 +209,8 @@ export const NOTICE_TYPES = [
   { key: "stop", label: "臨時停車・通過", trains: true, body: ({ trains, section }) => `${trains}は、${section}に臨時停車してください。` },
   { key: "free", label: "自由に書く", body: () => "" },
 ]
-export const noticeLabel = key => NOTICE_TYPES.find(item => item.key === key)?.label || "連絡"
+// 通告の見出し。自由に書いたものは、入れた見出し（なければ「連絡」）
+export const noticeTitle = notice => notice?.title || (notice?.type !== "free" && NOTICE_TYPES.find(item => item.key === notice?.type)?.label) || "連絡"
 
 /** 送る相手にこの行路が入っているか（to がなければ全員） */
 export const isNoticeFor = (notice, rosterIds) => !notice?.to || rosterIds.some(id => notice.to[id] === true)
