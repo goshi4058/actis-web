@@ -17,3 +17,8 @@
 
 /* 途中で分かれる列車の行先（久野山・宮之橋）。長いときは2行にする */
 .departure-row .dest-branches{font-size:.78em;line-height:1.15;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+
+/* 運転会の遅れ・運休 */
+.departure-board .departure-late{color:#ffd37a}
+.departure-board .departure-cancelled{color:#ff6b5e;font-weight:700}
+.departure-row.is-cancelled>strong,.departure-row.is-cancelled>span:not(.departure-message){opacity:.55;text-decoration:line-through}

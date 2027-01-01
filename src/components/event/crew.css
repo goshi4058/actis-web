@@ -1,0 +1,151 @@
+/* 乗務員画面と小窓（クラス接頭辞 crew-）。運転中に見るので、暗い地に大きい文字 */
+.crew-page { min-height: 100dvh; background: #0f1720; }
+.crew {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 520px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  background: #0f1720;
+  color: #f1f4f6;
+  font-variant-numeric: tabular-nums;
+}
+.crew button { margin: 0; font: inherit; color: inherit; cursor: pointer; }
+.crew button:disabled { opacity: .5; cursor: default; }
+.crew :focus-visible, .crew-gate :focus-visible { outline: 3px solid #6fd6b8; outline-offset: 2px; }
+.crew-head { display: flex; align-items: flex-end; justify-content: space-between; padding: 18px 20px 12px; }
+.crew-head time { font-size: 50px; font-weight: 700; line-height: 1; letter-spacing: -1.5px; }
+.crew-state { padding: 6px 12px; border-radius: 6px; background: #1d3a34; color: #8fe3ca; font-size: 16px; font-weight: 700; }
+.crew-state.is-late { background: #ffd37a; color: #3d2900; }
+.crew .crew-banner { width: 100%; margin: 0; padding: 10px 20px; border: 0; border-radius: 0; background: #223140; color: #d5dee5; font-size: 15px; text-align: left; }
+.crew .crew-banner.is-notice { background: #ffd37a; color: #3d2900; font-weight: 700; }
+.crew-body { flex: 1; min-height: 0; }
+.crew-train { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 12px 20px; background: #16212c; font-size: 17px; }
+.crew-train h1 { margin: 0; color: inherit; font-size: 26px; font-weight: 700; line-height: 1; }
+.crew-train small { margin-left: auto; color: #aab8c3; font-size: 13px; }
+.crew-type { padding: 4px 9px; border: 1.5px solid currentColor; border-radius: 4px; font-size: 14px; font-weight: 700; }
+.crew-next { padding: 16px 20px; }
+.crew-next > div { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.crew-next > div:first-child { color: #aab8c3; font-size: 14px; }
+.crew-next h2 { min-width: 0; margin: 4px 0 0; color: inherit; font-size: clamp(30px, 11vw, 46px); font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; }
+.crew-next p { flex: none; margin: 0; font-size: 17px; font-weight: 700; text-align: right; }
+.crew-next p b { font-size: 38px; line-height: 1; }
+.crew-next em { display: block; margin-top: 6px; color: #ffd37a; font-size: 15px; font-style: normal; }
+.crew-later { margin: 0 20px; padding: 0; border-top: 1px solid #2a3947; list-style: none; }
+.crew-later li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #2a3947; font-size: 17px; }
+.crew-later b { flex: 1; font-weight: 400; }
+.crew-later span { color: #aab8c3; font-size: 14px; }
+.crew-later time { min-width: 108px; text-align: right; }
+.crew-more { margin: 6px 20px 0; color: #aab8c3; font-size: 13px; }
+.crew-after { margin: 12px 20px 0; padding: 10px 14px; border-radius: 7px; background: #16212c; color: #d5dee5; font-size: 14px; line-height: 1.5; }
+.crew-empty { margin: 0; padding: 40px 24px; color: #d5dee5; font-size: 17px; line-height: 1.7; text-align: center; }
+
+.crew-actions { padding: 14px 20px 12px; }
+.crew-actions h3 { margin: 0 0 8px; color: #d5dee5; font-size: 14px; font-weight: 700; }
+.crew-delays { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.crew-delays button, .crew-delay-form button { height: 54px; padding: 0 4px; border: 1px solid #3a4a58; border-radius: 8px; background: #16212c; font-size: 16px; font-weight: 700; }
+.crew-delays button.on { border-color: #ffd37a; background: #ffd37a; color: #3d2900; }
+.crew-delay-form { display: flex; align-items: center; gap: 8px; }
+.crew-delay-form button { flex: 1; }
+.crew-delay-form output { min-width: 62px; font-size: 22px; font-weight: 700; text-align: center; }
+.crew-delay-form .is-send { border-color: #ffd37a; background: #ffd37a; color: #3d2900; }
+.crew-prev { margin: 0 0 10px; color: #aab8c3; font-size: 14px; }
+.crew-prev button { padding: 4px 10px; border: 1px solid #3a4a58; border-radius: 6px; background: transparent; font-size: 13px; }
+
+.crew .crew-hold { position: relative; overflow: hidden; width: 100%; height: 72px; padding: 0; border: 0; border-radius: 10px; background: #c22727; color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.crew-alarm-button { margin-top: 14px !important; }
+.crew-hold-fill { position: absolute; inset: 0; background: #7c0f0f; transform: scaleX(0); transform-origin: left; }
+.is-holding .crew-hold-fill { transform: scaleX(1); transition: transform var(--hold) linear; }
+.crew-hold-label { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; }
+.crew-hold-label b { font-size: 21px; }
+.crew-hold-label small { font-size: 13px; }
+
+.crew-big { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 100%; min-height: 60px; padding: 0 20px; border: 0; border-radius: 10px; background: #6fd6b8; color: #06271e !important; font-size: 19px !important; font-weight: 700 !important; text-decoration: none; }
+.crew-big.is-white { min-height: 84px; background: #fff; color: #7c0f0f !important; font-size: 26px !important; }
+.crew-plain { width: 100%; padding: 12px; border: 0; background: transparent; color: inherit; font-size: 15px; text-align: center; text-decoration: underline; }
+
+.crew-notice { margin: 16px 20px; padding: 16px; border-radius: 10px; background: #fff; color: #16212c; }
+.crew-notice header { display: flex; align-items: baseline; gap: 10px; }
+.crew-notice header b { font-size: 24px; }
+.crew-notice header time { margin-left: auto; color: #51606d; font-size: 13px; }
+.crew-notice p { margin: 10px 0 14px; font-size: 19px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.crew-notice.is-acked { background: #16212c; color: #d5dee5; }
+.crew-notice.is-acked header b { font-size: 16px; }
+.crew-notice.is-acked header time, .crew-notice small { color: #aab8c3; }
+.crew-notice.is-acked p { margin: 8px 0; font-size: 15px; }
+
+.crew details { border-bottom: 1px solid #2a3947; }
+.crew summary { display: flex; align-items: center; gap: 10px; padding: 14px 20px; font-size: 16px; cursor: pointer; }
+.crew summary b { font-size: 20px; }
+.crew summary span { margin-left: auto; color: #aab8c3; }
+.crew details.is-cancelled summary { text-decoration: line-through; opacity: .65; }
+.crew-table { width: 100%; padding: 0 20px 14px; border-spacing: 0; font-size: 16px; }
+.crew-table th, .crew-table td { padding: 8px 4px; border-top: 1px solid #22303c; text-align: right; font-weight: 400; white-space: nowrap; }
+.crew-table th { width: 40%; text-align: left; white-space: normal; }
+.crew-table td:nth-child(2) { color: #aab8c3; font-size: 13px; }
+.crew-table .is-passed { opacity: .45; }
+.crew-table .is-next { background: #1d3a34; }
+.crew-table .is-next th { font-weight: 700; }
+.crew-late { color: #ffd37a; }
+
+.crew-alarm { display: flex; flex: 1; flex-direction: column; padding: 18px 20px 20px; background: #b01818; color: #fff; }
+.crew-alarm header { display: flex; align-items: center; justify-content: space-between; font-size: 20px; }
+.crew-alarm-word { margin: auto 0 8px; font-size: clamp(50px, 19vw, 84px); font-weight: 700; line-height: 1.1; text-align: center; }
+.crew-alarm-note { margin: 0 0 18px; font-size: 17px; line-height: 1.6; text-align: center; }
+.crew-alarm dl { display: grid; grid-template-columns: 64px 1fr; gap: 8px; margin: 0 0 auto; padding: 14px 16px; border-radius: 8px; background: #8b1010; font-size: 18px; }
+.crew-alarm dt { color: #ffd9d9; }
+.crew-alarm dd { margin: 0; font-weight: 700; }
+.crew-alarm .crew-big { margin-top: 20px; }
+
+.crew-tabs { position: sticky; bottom: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid #2a3947; background: #0f1720; }
+.crew-tabs button { height: 58px; padding: 0 4px; border: 0; background: transparent; color: #d5dee5; font-size: 15px; }
+.crew-tabs .on { color: #6fd6b8; font-weight: 700; }
+.crew-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; border-top: 1px solid #22303c; font-size: 14px; }
+.crew-foot button { padding: 8px 14px; border: 1px solid #3a4a58; border-radius: 7px; background: #16212c; }
+.crew-foot a { color: #d5dee5; }
+.crew-error { margin: 0; padding: 10px 20px; background: #ffe1e1; color: #8b1010; font-size: 14px; }
+.crew-done { height: 20px; margin: 0; color: #8fe3ca; font-size: 14px; text-align: center; opacity: 0; }
+.crew-done.is-on { opacity: 1; }
+
+.crew-gate { display: grid; align-content: center; gap: 14px; box-sizing: border-box; width: 100%; max-width: 440px; min-height: 100dvh; margin: 0 auto; padding: 24px; color: #f1f4f6; font-size: 17px; line-height: 1.6; text-align: center; }
+.crew-gate h1 { margin: 0; color: inherit; font-size: 26px; }
+.crew-gate p { margin: 0; }
+body:has(.crew-gate), body:has(.crew-page) { background: #0f1720; }
+/* 右下のお知らせが、報告や防護無線のボタンに重ならないようにする（担当の変更などは、画面の中身が変わるのでわかる） */
+body:has(.crew-page) .st-toasts { display: none; }
+
+/* 最前面の小窓 */
+.crew-mini-body { margin: 0; background: #0f1720; font-family: "Inter", "BIZ UDPGothic", "Noto Sans JP", sans-serif; }
+.crew.is-compact { min-height: 100vh; }
+.is-compact .crew-head { padding: 10px 14px 8px; }
+.is-compact .crew-head time { font-size: 32px; }
+.is-compact .crew-state { padding: 4px 9px; font-size: 14px; }
+.is-compact .crew-banner { padding: 6px 14px; font-size: 13px; }
+.is-compact .crew-train { padding: 7px 14px; font-size: 14px; }
+.is-compact .crew-train h1 { font-size: 20px; }
+.is-compact .crew-type { padding: 2px 7px; font-size: 12px; }
+.is-compact .crew-next { padding: 10px 14px; }
+.is-compact .crew-next h2 { font-size: 28px; }
+.is-compact .crew-next p b { font-size: 26px; }
+.is-compact .crew-next em { margin-top: 2px; font-size: 13px; }
+.is-compact .crew-actions { padding: 6px 14px 4px; }
+.is-compact .crew-actions h3 { margin-bottom: 5px; font-size: 12px; }
+.is-compact .crew-delays { gap: 5px; }
+.is-compact .crew-delays button, .is-compact .crew-delay-form button { height: 40px; font-size: 14px; }
+.is-compact .crew-hold { height: 56px; }
+.is-compact .crew-alarm-button { margin-top: 8px !important; }
+.is-compact .crew-prev { display: none; }
+.is-compact .crew-notice { margin: 8px 14px; padding: 12px; overflow-y: auto; }
+.is-compact .crew-notice header b { font-size: 18px; }
+.is-compact .crew-notice p { margin: 6px 0 10px; font-size: 15px; }
+.is-compact .crew-big { min-height: 48px; font-size: 17px !important; }
+.is-compact .crew-alarm { padding: 12px 14px; }
+.is-compact .crew-alarm-word { font-size: 42px; }
+.is-compact .crew-alarm-word br { display: none; }
+.is-compact .crew-alarm-note { margin-bottom: 8px; font-size: 13px; }
+.is-compact .crew-alarm dl { gap: 3px 8px; padding: 8px 12px; font-size: 14px; }
+.is-compact .crew-alarm .crew-big { margin-top: 10px; }
+@media (prefers-reduced-motion: reduce) { .is-holding .crew-hold-fill { transition-timing-function: steps(4); } }

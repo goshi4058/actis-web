@@ -1,0 +1,54 @@
+/* 指令画面（クラス接頭辞 desk-） */
+.desk-columns { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.desk-columns > *, .desk-columns > div > * { min-width: 0; }
+.desk .ax-table.desk-trains { table-layout: auto; width: 100%; }
+.desk .desk-trains th, .desk .desk-trains td { max-width: none; padding-right: 8px; padding-left: 8px; overflow: visible; text-overflow: clip; white-space: nowrap; }
+.desk .desk-trains td:nth-child(4) { white-space: normal; }
+.desk-trains select { height: 32px; margin: 0; padding: 0 6px; border: 1px solid var(--ax-line-strong); border-radius: var(--ax-radius-sm); background: var(--ax-surface); color: inherit; font: inherit; font-size: 13px; }
+.desk-trains .is-cancelled td:nth-child(-n + 5) { color: var(--ax-text-2); text-decoration: line-through; }
+.desk-tag { display: inline-block; padding: 2px 8px; border-radius: 5px; background: #e9eef2; color: #43525f; font-size: 12.5px; font-weight: 700; }
+.desk-tag.is-ok { background: #e0f3ec; color: #0f5d47; }
+.desk-tag.is-late { background: #ffe9bd; color: #6a4300; }
+.desk-ok { color: #0f6b51; font-weight: 600; }
+.desk-wait { color: #b3261e; font-weight: 600; }
+.desk-more { margin: 8px 12px 12px; }
+.desk-list li { align-items: flex-start; }
+.desk-list li > div { flex: 1; min-width: 0; }
+.desk-list p { margin: 0 0 4px; font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.desk-list p span + span { margin-left: 10px; }
+.desk-list small { color: var(--ax-text-2); font-weight: 400; }
+.desk .crew-hold.desk-stop { position: relative; overflow: hidden; width: 100%; height: 72px; margin: 0; padding: 0; border: 0; border-radius: 10px; background: #c22727; color: #fff; touch-action: none; user-select: none; cursor: pointer; }
+.desk .crew-hold.desk-stop:disabled { opacity: .45; cursor: default; }
+.desk-stop small { font-weight: 400; }
+
+.desk-types { display: flex; flex-wrap: wrap; gap: 8px; }
+.desk-types button { min-height: 40px; margin: 0; padding: 0 14px; border: 1px solid var(--ax-line-strong); border-radius: var(--ax-radius-sm); background: var(--ax-surface); color: var(--ax-text); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.desk-types button.on { border-color: var(--ax-accent); background: var(--ax-accent); color: #fff; }
+.desk-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+
+.desk-maps { overflow-x: auto; }
+.desk-map { min-width: calc(var(--count) * 66px); }
+.desk-map-row { position: relative; height: 30px; }
+.desk-map-row.is-Kudari { order: 1; }
+.desk-map-row span { position: absolute; bottom: 3px; padding: 2px 8px; border-radius: 5px; background: var(--ax-accent); color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; transform: translateX(-50%); transition: left .8s linear; }
+.desk-map-row span.is-late { background: #ffd37a; color: #3d2900; }
+.desk-map-row small { margin-left: 5px; font-size: 11.5px; }
+.desk-map-line { display: grid; grid-template-columns: repeat(var(--count), 1fr); margin-top: 8px; border-top: 3px solid #8796a3; }
+.desk-map-line i { position: relative; padding-top: 9px; color: var(--ax-text-2); font-size: 12px; font-style: normal; text-align: center; }
+.desk-map-line i::before { position: absolute; top: -8px; left: calc(50% - 6px); width: 8px; height: 8px; border: 2px solid #5b6b78; border-radius: 50%; background: var(--ax-surface); content: ""; }
+
+.desk-alarm { border-color: #b01818; }
+.desk-alarm > header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; padding: 16px 18px; border-radius: inherit; border-bottom-left-radius: 0; border-bottom-right-radius: 0; background: #b01818; color: #fff; }
+.desk-alarm > header h2 { margin: 2px 0; color: inherit; font-size: 24px; }
+.desk-alarm > header p { margin: 0; font-size: 14px; }
+.desk-alarm > header b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+.desk-alarm h3 { margin: 0; font-size: 15px; }
+.desk-alarm h3 small { margin-left: 8px; color: var(--ax-text-2); font-weight: 400; }
+
+@media (max-width: 1180px) { .desk-columns { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .desk-map-row span { transition: none; } }
+
+/* 幅が足りないときは、表だけを横に動かす */
+.desk .ax-table-wrap { min-width: 0; overflow-x: auto; }
+.desk .event-control { grid-template-columns: minmax(0, 1fr); }
+.desk-alarm .ax-table { table-layout: auto; }

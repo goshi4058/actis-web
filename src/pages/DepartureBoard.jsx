@@ -2,6 +2,8 @@ import {useEffect,useMemo,useState} from "react"
 import {useDataset} from "../context/DatasetContext"
 import {useDataSource} from "../data/dataSource"
 import {useDiaSec,useEvent} from "../context/EventContext"
+import {useDelays} from "../event/useDesk"
+import {delayMinutes,trainKeyOf} from "../event/runState"
 import {alignToWindow,daySec,formatDia} from "../event/eventClock"
 import {datasetSiblings} from "../components/shell/navConfig"
 import {useFleet} from "../fleet/useFleet"
@@ -185,6 +187,7 @@ export default function DepartureBoard(){
   const carsOf=useMemo(()=>carsLookup({fleet:fleetData,assign:fleetAssign,opCars}),[fleetData,fleetAssign,opCars])
   const [lines,setLines]=useState([])
   const [trains,setTrains]=useState([])
+  const delays=useDelays(trains)
   const [station,setStation]=useState("")
   const [dir,setDir]=useState("ALL")
   const [led,setLed]=useState("full")
@@ -344,10 +347,14 @@ export default function DepartureBoard(){
       const n=sec(raw)
       if(n<0)return null
       let actual=n
+      // 運転会の遅れ・運休（乗務員と指令の報告から）
+      const state=(eventId&&delays.get(trainKeyOf(t)))||{sec:0,cancelled:false}
+      const late=state.cancelled?0:state.sec
       if(eventId){
         // 運転会は1回きりなので、発車した列車を翌日の分として出し直さない
         actual=alignToWindow(daySec(raw),meta)
-        if(boardOff||actual-nowSec<-5||actual>eventEnd)return null
+        // 遅れている列車は、遅れて出るまで残す
+        if(boardOff||actual+late-nowSec<-5||actual>eventEnd)return null
       }else while(actual-nowSec<-5)actual+=86400
       return{
         id:t.id||t.trainNo,
@@ -356,7 +363,9 @@ export default function DepartureBoard(){
         type:t.type||t.typeShort||"普通",
         time:fmt(raw),
         actual,
-        diff:actual-nowSec,
+        diff:actual+late-nowSec,
+        lateMinutes:delayMinutes(late),
+        cancelled:state.cancelled,
         dest:destination(whole),
         // 途中で分かれる列車は、分割先の行先も並べる（パタパタの札は本体の行先だけ）
         branches:branchDestinations(whole,s.rawIndex).filter(name=>name!==destination(whole)),
@@ -371,7 +380,7 @@ export default function DepartureBoard(){
     })
     .filter(Boolean)
     .sort((a,b)=>a.actual-b.actual),
-    [departures,headings,dir,byHeading,nowSec,led,eventId,eventEnd,boardOff,meta,carsOf]
+    [departures,headings,dir,byHeading,nowSec,led,eventId,eventEnd,boardOff,meta,carsOf,delays]
   )
 
   // ご案内（停車駅・待ち合わせ・乗り換え）は重いので、表示する列車の分だけ求めて使い回す
@@ -406,7 +415,7 @@ export default function DepartureBoard(){
   // 表示している列車（各方面の先頭 rowCount 本）。これが変わったらご案内を流すかどうかを測り直す
   const shownKey=useMemo(()=>{
     const keys=byHeading?headings.map(h=>h.key):["Nobori","Kudari"]
-    return keys.map(key=>upcoming.filter(x=>byHeading?x.heading===key:x.t.direction===key).slice(0,rowCount).map(x=>x.id+"@"+x.rowIndex).join(",")).join("|")
+    return keys.map(key=>upcoming.filter(x=>byHeading?x.heading===key:x.t.direction===key).slice(0,rowCount).map(x=>x.id+"@"+x.rowIndex+(x.cancelled?"c":x.lateMinutes||"")).join(",")).join("|")
   },[upcoming,byHeading,headings,rowCount])
 
   useEffect(()=>{
@@ -442,6 +451,7 @@ export default function DepartureBoard(){
   },[shownKey,cars,station,dir,led,tpl,guide])
 
   const guideText=x=>{
+    if(x.cancelled)return <span className="departure-cancelled">{tpl.cancelled}</span>
     // ご案内の文を、表示の設定の順番で並べる
     const hasRelation = x.relations.waitParts.length > 0 || x.relations.connectionParts.length > 0
     // 途中で分かれる列車は、分割の案内と停車駅を1つの文（行先別の停車駅）にする。乗り間違いにかかわるので、分割・連結の位置に出す。どちらかを出さない設定なら別々のまま
@@ -528,6 +538,7 @@ export default function DepartureBoard(){
       ) : null
       return null
     }).filter(Boolean)
+    if(x.lateMinutes>0)parts.unshift(<span key="delay" className="departure-late">{fillText(tpl.delay,{分:x.lateMinutes})}</span>)
     return parts.flatMap((part, i) => (i > 0 ? [<span key={`j${i}`}>{guide.joiner}</span>, part] : [part]))
   }
 
@@ -625,7 +636,7 @@ export default function DepartureBoard(){
             {cars&&<span>両数</span>}
             <span>のりば</span><span>ご案内</span>
           </div>
-          {rows.map(x=><div className={"departure-row "+(cars?"cars ":"")+(x.diff<=5&&x.diff>=-5?"blink":"")} key={x.id}>
+          {rows.map(x=><div className={"departure-row "+(x.cancelled?"is-cancelled ":"")+(cars?"cars ":"")+(x.diff<=5&&x.diff>=-5?"blink":"")} key={x.id}>
             <b style={badgeStyle(x.color)} title={x.type}><TypeName text={x.type}/></b>
             <strong>{x.time}</strong>
             <span className={x.branches.length&&!x.nonRevenue?"dest-branches":undefined}>{x.nonRevenue?"":[x.dest,...x.branches].join("・")}</span>

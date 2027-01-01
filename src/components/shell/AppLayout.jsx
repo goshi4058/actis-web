@@ -11,6 +11,9 @@ import { sharePath, useShare } from "../../context/ShareContext"
 
 const STORAGE_NAV = "actis.navCollapsed"
 
+// 乗務員画面は、運転しながら見るので枠を出さない
+const CREW_PAGE = /^\/event\/[^/]+\/crew\/?$/
+
 const SITE_PAGES = new Set(["/", "/tools", "/tractis", "/dev/tractis", "/privacy", "/terms", "/contact", "/updates"])
 
 function readStorage(key, fallback) {
@@ -119,7 +122,7 @@ function AppLayout({ children }) {
 
   // トップページ・ツール（/tools 以下、TrACTIS のテスト版）・規約類・お問い合わせ・アップデート履歴は
   // アプリの枠を使わない独自デザイン
-  if (SITE_PAGES.has(location.pathname) || location.pathname.startsWith("/tools/")) {
+  if (SITE_PAGES.has(location.pathname) || location.pathname.startsWith("/tools/") || CREW_PAGE.test(location.pathname)) {
     return children
   }
 

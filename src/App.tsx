@@ -38,6 +38,8 @@ const CrewRouteGenerator = lazy(() => import('./pages/CrewRouteGenerator.jsx'))
 const CouplingExperiment = lazy(() => import('./pages/CouplingExperiment.jsx'))
 const Events = lazy(() => import('./pages/Events.jsx'))
 const EventHome = lazy(() => import('./pages/EventHome.jsx'))
+const EventCrew = lazy(() => import('./pages/EventCrew.jsx'))
+const EventDispatch = lazy(() => import('./pages/EventDispatch.jsx'))
 const Terms = lazy(() => import('./pages/Terms.jsx'))
 const Contact = lazy(() => import('./pages/site/Contact.jsx'))
 const Updates = lazy(() => import('./pages/site/Updates.jsx'))
@@ -80,6 +82,9 @@ function App() {
                 {sharedPageRoutes('/share/:shareId')}
                 {/* 運転会: 開催用に写したダイヤを、共有ダイヤと同じページで見る（ログインなしでも見学できる） */}
                 <Route path="/event/:eventId" element={<ShareGate><EventHome /></ShareGate>} />
+                {/* 当日の画面: 乗務員（自分の行路）と指令（主催者・指名された指令） */}
+                <Route path="/event/:eventId/crew" element={<ShareGate><EventCrew /></ShareGate>} />
+                <Route path="/event/:eventId/dispatch" element={<ShareGate><EventDispatch /></ShareGate>} />
                 {sharedPageRoutes('/event/:eventId')}
                 <Route path="/events" element={<BetaGuard><Events /></BetaGuard>} />
                 <Route path="/" element={<Landing />} />

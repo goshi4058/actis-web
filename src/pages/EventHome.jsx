@@ -117,7 +117,12 @@ function EventHome() {
       <PageHead
         title={meta.title}
         description={`${formatPlanned(meta.plannedAt)} / ${meta.datasetName}`}
-        actions={<button type="button" className="ax-btn" onClick={copy}><Icon name="share" size={16} />URLをコピー</button>}
+        actions={(
+          <>
+            {canControl && <Link className="ax-btn primary" to={eventPath(eventId, "/dispatch")}>指令画面を開く</Link>}
+            <button type="button" className="ax-btn" onClick={copy}><Icon name="share" size={16} />URLをコピー</button>
+          </>
+        )}
       />
       {error && <p className="event-error" role="alert">{error}</p>}
 

@@ -7,8 +7,9 @@ import { eventIdOf, useShare } from "./ShareContext"
 
 // 運転会（/event/:eventId 以下）を見ているあいだの、開催の内容と共通の時計。
 // ダイヤの中身は ShareContext が sessionData/{eventId} から読む（共有ダイヤと同じ扱い）
-const EMPTY = { id: "", meta: null, clock: null, dispatcher: false }
-const EventContext = createContext({ eventId: "", meta: null, clock: null, offset: 0, isOwner: false, isDispatcher: false, canControl: false })
+const NO_LIVE = { delays: {}, changes: {} }
+const EMPTY = { id: "", meta: null, clock: null, dispatcher: false, live: NO_LIVE }
+const EventContext = createContext({ eventId: "", meta: null, clock: null, live: NO_LIVE, offset: 0, isOwner: false, isDispatcher: false, canControl: false })
 
 export function EventProvider({ children }) {
   const { shareId, reload } = useShare()
@@ -26,6 +27,8 @@ export function EventProvider({ children }) {
     const stops = [
       onValue(ref(database, `sessions/${eventId}/meta`), snapshot => patch({ meta: snapshot.val() }), onError),
       onValue(ref(database, `sessions/${eventId}/clock`), snapshot => patch({ clock: snapshot.val() }), onError),
+      // 遅れと運休（発車標にも出すので、見学者も読める）
+      onValue(ref(database, `sessions/${eventId}/live`), snapshot => patch({ live: { ...NO_LIVE, ...snapshot.val() } }), onError),
       // 端末の時計のずれ（ミリ秒）
       onValue(ref(database, ".info/serverTimeOffset"), snapshot => setOffset(Number(snapshot.val()) || 0)),
     ]
@@ -62,6 +65,7 @@ export function EventProvider({ children }) {
       eventId,
       meta: current.meta,
       clock: current.clock,
+      live: current.live,
       offset,
       isOwner,
       isDispatcher: current.dispatcher,
@@ -77,7 +81,8 @@ export function useEvent() {
 }
 
 // 今のダイヤ時刻（秒、整数）。運転会でない・まだ読めていないときは null
-export function useDiaSec() {
+// 乗務員の小窓は別のウィンドウなので、そのウィンドウのタイマーで動かす（元のタブが裏に回ると、ブラウザが遅くするため）
+export function useDiaSec(timerWindow = window) {
   const { meta, clock, offset } = useEvent()
   const [sec, setSec] = useState(null)
 
@@ -90,9 +95,9 @@ export function useDiaSec() {
     // 現実の時刻は、開始前や終了後も進む
     if (clock?.state !== "running" && !(clock && isRealClock(meta))) return undefined
     // 秒の変わり目に遅れないよう細かく見る（値が同じなら描き直されない）
-    const timer = setInterval(tick, 200)
-    return () => clearInterval(timer)
-  }, [clock, meta, offset])
+    const timer = timerWindow.setInterval(tick, 200)
+    return () => timerWindow.clearInterval(timer)
+  }, [clock, meta, offset, timerWindow])
 
   return sec
 }

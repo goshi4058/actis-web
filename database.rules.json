@@ -102,6 +102,224 @@
             "$other": { ".validate": false }
           }
         },
+        "live": {
+          ".read": true,
+          "delays": {
+            "$train": {
+              ".write": "auth != null && ((root.child('sessions/' + $eventId).child('meta/ownerUid').val() === auth.uid || root.child('sessions/' + $eventId).child('dispatchers/' + auth.uid).val() === true) || (newData.exists() && root.child('sessions/' + $eventId).child('assignments/' + newData.child('rosterId').val() + '/uid').val() === auth.uid))",
+              ".validate": "newData.hasChildren(['sec', 'uid', 'name', 'at', 'diaSec'])",
+              "sec": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 21600"
+              },
+              "rosterId": {
+                ".validate": "newData.isString() && newData.val().length <= 100"
+              },
+              "uid": {
+                ".validate": "newData.val() === auth.uid"
+              },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 30"
+              },
+              "at": {
+                ".validate": "newData.val() === now"
+              },
+              "diaSec": {
+                ".validate": "newData.isNumber()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "changes": {
+            "$train": {
+              ".write": "auth != null && (root.child('sessions/' + $eventId).child('meta/ownerUid').val() === auth.uid || root.child('sessions/' + $eventId).child('dispatchers/' + auth.uid).val() === true)",
+              ".validate": "newData.hasChildren(['at', 'diaSec'])",
+              "cancelled": {
+                ".validate": "newData.val() === true"
+              },
+              "at": {
+                ".validate": "newData.val() === now"
+              },
+              "diaSec": {
+                ".validate": "newData.isNumber()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "desk": {
+          ".read": "auth != null && ((root.child('sessions/' + $eventId).child('meta/ownerUid').val() === auth.uid || root.child('sessions/' + $eventId).child('dispatchers/' + auth.uid).val() === true) || (root.child('sessions/' + $eventId).child('applications/' + auth.uid).exists() && root.child('sessions/' + $eventId).child('applications/' + auth.uid + '/withdrawn').val() !== true))",
+          "notices": {
+            "$id": {
+              ".write": "auth != null && (root.child('sessions/' + $eventId).child('meta/ownerUid').val() === auth.uid || root.child('sessions/' + $eventId).child('dispatchers/' + auth.uid).val() === true) && newData.exists()",
+              ".validate": "newData.hasChildren(['no', 'type', 'body', 'uid', 'name', 'at', 'diaSec'])",
+              "no": {
+                ".validate": "newData.isNumber()"
+              },
+              "type": {
+                ".validate": "newData.isString() && newData.val().length <= 20"
+              },
+              "body": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 500"
+              },
+              "to": {
+                "$roster": {
+                  ".validate": "newData.val() === true"
+                }
+              },
+              "remindedAt": {
+                ".validate": "newData.val() === now"
+              },
+              "uid": {
+                ".validate": "newData.val() === data.val() || newData.val() === auth.uid"
+              },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 30"
+              },
+              "at": {
+                ".validate": "newData.val() === data.val() || newData.val() === now"
+              },
+              "diaSec": {
+                ".validate": "newData.isNumber()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "acks": {
+            "$id": {
+              "$uid": {
+                ".write": "auth != null && auth.uid === $uid && newData.exists() && ((root.child('sessions/' + $eventId).child('meta/ownerUid').val() === auth.uid || root.child('sessions/' + $eventId).child('dispatchers/' + auth.uid).val() === true) || (root.child('sessions/' + $eventId).child('applications/' + auth.uid).exists() && root.child('sessions/' + $eventId).child('applications/' + auth.uid + '/withdrawn').val() !== true))",
+                ".validate": "newData.hasChildren(['name', 'at', 'diaSec'])",
+                "name": {
+                  ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 30"
+                },
+                "at": {
+                  ".validate": "newData.val() === now"
+                },
+                "diaSec": {
+                  ".validate": "newData.isNumber()"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            }
+          },
+          "reports": {
+            "$id": {
+              ".write": "auth != null && newData.exists() && ((root.child('sessions/' + $eventId).child('meta/ownerUid').val() === auth.uid || root.child('sessions/' + $eventId).child('dispatchers/' + auth.uid).val() === true) || (!data.exists() && root.child('sessions/' + $eventId).child('assignments/' + newData.child('rosterId').val() + '/uid').val() === auth.uid))",
+              ".validate": "newData.hasChildren(['type', 'text', 'uid', 'name', 'at', 'diaSec'])",
+              "type": {
+                ".validate": "newData.isString() && newData.val().matches(/^(delay|change)$/)"
+              },
+              "text": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 100"
+              },
+              "done": {
+                ".validate": "newData.val() === true"
+              },
+              "trainNo": {
+                ".validate": "newData.isString() && newData.val().length <= 40"
+              },
+              "rosterId": {
+                ".validate": "newData.isString() && newData.val().length <= 100"
+              },
+              "uid": {
+                ".validate": "newData.val() === data.val() || newData.val() === auth.uid"
+              },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 30"
+              },
+              "at": {
+                ".validate": "newData.val() === data.val() || newData.val() === now"
+              },
+              "diaSec": {
+                ".validate": "newData.isNumber()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "alarms": {
+            "$id": {
+              ".write": "auth != null && newData.exists() && ((root.child('sessions/' + $eventId).child('meta/ownerUid').val() === auth.uid || root.child('sessions/' + $eventId).child('dispatchers/' + auth.uid).val() === true) || (!data.exists() && !newData.child('cleared').exists() && root.child('sessions/' + $eventId).child('clock/state').val() === 'running' && root.child('sessions/' + $eventId).child('assignments/' + newData.child('rosterId').val() + '/uid').val() === auth.uid))",
+              ".validate": "newData.hasChildren(['uid', 'name', 'at', 'diaSec'])",
+              "place": {
+                ".validate": "newData.isString() && newData.val().length <= 80"
+              },
+              "cleared": {
+                "name": {
+                  ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 30"
+                },
+                "at": {
+                  ".validate": "newData.val() === now"
+                },
+                "diaSec": {
+                  ".validate": "newData.isNumber()"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              },
+              "trainNo": {
+                ".validate": "newData.isString() && newData.val().length <= 40"
+              },
+              "rosterId": {
+                ".validate": "newData.isString() && newData.val().length <= 100"
+              },
+              "uid": {
+                ".validate": "newData.val() === data.val() || newData.val() === auth.uid"
+              },
+              "name": {
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 30"
+              },
+              "at": {
+                ".validate": "newData.val() === data.val() || newData.val() === now"
+              },
+              "diaSec": {
+                ".validate": "newData.isNumber()"
+              },
+              "$other": {
+                ".validate": false
+              }
+            }
+          },
+          "stops": {
+            "$id": {
+              "$uid": {
+                ".write": "auth != null && newData.exists() && ((root.child('sessions/' + $eventId).child('meta/ownerUid').val() === auth.uid || root.child('sessions/' + $eventId).child('dispatchers/' + auth.uid).val() === true) || (auth.uid === $uid && ((root.child('sessions/' + $eventId).child('meta/ownerUid').val() === auth.uid || root.child('sessions/' + $eventId).child('dispatchers/' + auth.uid).val() === true) || (root.child('sessions/' + $eventId).child('applications/' + auth.uid).exists() && root.child('sessions/' + $eventId).child('applications/' + auth.uid + '/withdrawn').val() !== true))))",
+                ".validate": "newData.hasChildren(['name', 'by', 'at', 'diaSec'])",
+                "by": {
+                  ".validate": "newData.val() === auth.uid"
+                },
+                "name": {
+                  ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 30"
+                },
+                "at": {
+                  ".validate": "newData.val() === now"
+                },
+                "diaSec": {
+                  ".validate": "newData.isNumber()"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
         "$other": { ".validate": false },
         ".write": "auth != null && !newData.exists() && data.child('meta/ownerUid').val() === auth.uid"
       }

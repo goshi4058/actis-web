@@ -211,7 +211,8 @@ function JoinCard({ people, rosters }) {
         {myRosters.map(roster => (
           <div className="event-mine" key={roster.id}>
             <span><b>{roster.name}</b><small>{roster.missing ? "この行路は今のダイヤにありません。主催者に確認してください" : `${rosterTime(roster)} / ${roster.trainCount}本 / ${roster.startStation}から`}</small></span>
-            {!roster.missing && <Link className="ax-btn primary" to={`${eventPath(eventId, "/staff")}?roster=${encodeURIComponent(roster.id)}`}>スタフを開く</Link>}
+            {!roster.missing && <Link className="ax-btn primary" to={eventPath(eventId, "/crew")}>乗務員画面を開く</Link>}
+            {!roster.missing && <Link className="ax-btn" to={`${eventPath(eventId, "/staff")}?roster=${encodeURIComponent(roster.id)}`}>スタフを開く</Link>}
             {methods.choose && !closed && <button type="button" className="ax-btn" disabled={busy} onClick={() => release(roster)}>選び直す</button>}
           </div>
         ))}
