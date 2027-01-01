@@ -2,8 +2,10 @@
 # ACTIS Discord bot を Oracle Cloud（Always Free の VM）に入れる初期設定。
 # Ubuntu 22.04/24.04 と Oracle Linux 8/9 に対応。VM に SSH で入って1回だけ実行する:
 #
-#   curl -fsSL https://raw.githubusercontent.com/goshi4058/actis-web/main/bot/deploy/setup-oracle.sh -o setup.sh
-#   sudo bash setup.sh
+#   sudo bash setup-oracle.sh
+#
+# リポジトリは非公開なので、このファイルは GitHub の画面から PC に保存し、scp で VM に送る（bot/README.md）。
+# 途中で GitHub のトークン（actis-web の Contents: Read-only だけのもの）を聞かれる。
 #
 # 終わったら /etc/actis-bot.env にトークンなどを書いて
 #   sudo systemctl restart actis-bot
@@ -13,6 +15,9 @@ REPO_URL="https://github.com/goshi4058/actis-web.git"
 BRANCH="${ACTIS_BRANCH:-main}"
 APP_DIR="/opt/actis-web"
 ENV_FILE="/etc/actis-bot.env"
+# 非公開リポジトリを読むための認証。トークンは設定ファイルの GITHUB_TOKEN から、git が必要なときだけ読む
+GIT_HELPER='!f() { [ "$1" = get ] || exit 0; echo username=x-access-token; sed -n "s/^GITHUB_TOKEN=/password=/p" /etc/actis-bot.env; }; f'
+export GIT_TERMINAL_PROMPT=0
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "sudo bash $0 で実行してください" >&2
@@ -52,13 +57,27 @@ fi
 echo "== 実行用ユーザー actis を作ります"
 id actis >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin actis
 
+echo "== GitHub のトークン"
+if ! grep -qs '^GITHUB_TOKEN=.\+' "$ENV_FILE"; then
+  read -rsp "GitHub のトークンを貼り付けて Enter（画面には出ません）: " TOKEN
+  echo
+  [ -n "$TOKEN" ] || { echo "トークンが空です" >&2; exit 1; }
+  touch "$ENV_FILE"
+  chown root:actis "$ENV_FILE"
+  chmod 640 "$ENV_FILE"
+  sed -i '/^GITHUB_TOKEN=/d' "$ENV_FILE"
+  printf '\nGITHUB_TOKEN=%s\n' "$TOKEN" >> "$ENV_FILE"
+  unset TOKEN
+fi
+
 echo "== リポジトリを取ってきます（$BRANCH）"
 if [ ! -d "$APP_DIR/.git" ]; then
   rm -rf "$APP_DIR"
-  git clone --depth 1 --branch "$BRANCH" "$REPO_URL" "$APP_DIR"
+  git clone -c credential.https://github.com.helper="$GIT_HELPER" --depth 1 --branch "$BRANCH" "$REPO_URL" "$APP_DIR"
 else
   # 前回と違うブランチを指定されたら切り替える
   git config --global --add safe.directory "$APP_DIR"
+  git -C "$APP_DIR" config credential.https://github.com.helper "$GIT_HELPER"
   git -C "$APP_DIR" fetch --depth 1 origin "$BRANCH"
   git -C "$APP_DIR" checkout -B "$BRANCH" FETCH_HEAD
 fi
@@ -70,8 +89,8 @@ chown -R actis:actis "$APP_DIR"
 sudo -u actis bash -c "cd '$APP_DIR/bot' && npm ci --omit=dev"
 
 echo "== 設定ファイル $ENV_FILE"
-if [ ! -f "$ENV_FILE" ]; then
-  cp "$APP_DIR/bot/.env.example" "$ENV_FILE"
+if ! grep -q '^DISCORD_BOT_TOKEN=' "$ENV_FILE"; then
+  grep -v '^GITHUB_TOKEN=' "$APP_DIR/bot/.env.example" >> "$ENV_FILE"
 fi
 chown root:actis "$ENV_FILE"
 chmod 640 "$ENV_FILE"

@@ -56,12 +56,15 @@ main に push ──▶ GitHub Actions ──▶ bot/scripts/announce.js ──(
    ```sh
    ssh -i ダウンロードした鍵 ubuntu@<パブリックIP>
    ```
-3. VM 上で初期設定を実行（Node 22・スワップ・実行ユーザー・自動起動まで入る）
+3. VM 上で初期設定を実行（Node 22・スワップ・実行ユーザー・自動起動まで入る）。
+   リポジトリは非公開なので、先に GitHub の画面で `bot/deploy/setup-oracle.sh` を PC に保存し、
+   `scp -i ダウンロードした鍵 setup-oracle.sh ubuntu@<パブリックIP>:` で VM に送っておく。
+   途中で聞かれるトークンは、GitHub の Settings → Developer settings → Fine-grained tokens で作る
+   （対象は actis-web だけ、権限は Contents: Read-only だけ）
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/goshi4058/actis-web/main/bot/deploy/setup-oracle.sh -o setup.sh
-   sudo bash setup.sh
+   sudo bash setup-oracle.sh
    ```
-   `main` に入る前に試すときは、URL の `main` を `bot/discord-bot` にし、`sudo ACTIS_BRANCH=bot/discord-bot bash setup.sh`
+   `main` に入る前に試すときは、保存するファイルもそのブランチのものにし、`sudo ACTIS_BRANCH=ブランチ名 bash setup-oracle.sh`
 4. 設定を書いてコマンドを登録し、起動
    ```sh
    sudo nano /etc/actis-bot.env    # DISCORD_BOT_TOKEN・DISCORD_APPLICATION_ID・DISCORD_GUILD_ID など
@@ -72,6 +75,8 @@ main に push ──▶ GitHub Actions ──▶ bot/scripts/announce.js ──(
 
 VM を再起動しても自動で立ち上がり、落ちても10秒後に起動し直す。
 bot のコードを更新したら VM で `sudo actis-bot-update`（コマンドの定義も変えたときは `sudo actis-bot-update --commands`）。
+
+GitHub のトークンの期限が切れると、更新と「最新情報」が動かなくなる。作り直して `/etc/actis-bot.env` の `GITHUB_TOKEN` を書き換え、`sudo systemctl restart actis-bot`。
 
 注意: Oracle は使われていない無料 VM を回収することがある（CPU 使用率がずっと極端に低いなど）。止まっていたら、コンソールでインスタンスを起動し直す。止まっていてもお知らせは Actions から届く。
 

@@ -1,4 +1,5 @@
-// GitHub（公開リポジトリ）から最新のお知らせファイルを読む。bot の常駐中に使う。
+// GitHub から最新のお知らせファイルを読む。bot の常駐中に使う。
+// リポジトリは非公開なので、環境変数 GITHUB_TOKEN（Contents: Read-only）が必要。
 import { compareNotePaths, fixFromPath, versionFromPath } from './updateNote.js';
 
 const REPO = process.env.ACTIS_REPO || 'goshi4058/actis-web';
